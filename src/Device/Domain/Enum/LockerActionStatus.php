@@ -8,4 +8,6 @@ enum LockerActionStatus: string
     case SENT = 'sent';
     case SUCCESS = 'success';
     case FAILED = 'failed';
+    // Refused before reaching the device (access rules, #58).
+    case REFUSED = 'refused';
 }

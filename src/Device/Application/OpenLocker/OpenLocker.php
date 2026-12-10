@@ -13,7 +13,7 @@ use App\Device\Domain\Repository\LockerActionRepositoryInterface;
 /**
  * Sends an "open" command to a locker and records the attempt as a LockerAction
  * (who, when, outcome). Access rules (reservation, payment, time slot) are the
- * caller's responsibility (#58).
+ * caller's responsibility: Booking's OpenReservationLocker (#58).
  */
 final class OpenLocker
 {
@@ -33,6 +33,7 @@ final class OpenLocker
             ->setLocker($command->locker)
             ->setType(LockerAction::TYPE_OPEN)
             ->setRequestedByCustomer($command->requestedBy)
+            ->setReservation($command->reservation)
             ->setStatus(LockerActionStatus::PENDING);
         $this->lockerActions->save($action);
 
