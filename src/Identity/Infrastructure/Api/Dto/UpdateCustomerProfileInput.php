@@ -11,11 +11,11 @@ use Symfony\Component\Validator\Constraints as Assert;
  */
 final class UpdateCustomerProfileInput
 {
-    #[Assert\NotBlank(allowNull: true)]
+    #[Assert\NotBlank(allowNull: true, normalizer: 'trim')]
     #[Assert\Length(max: 255)]
     public ?string $firstname = null;
 
-    #[Assert\NotBlank(allowNull: true)]
+    #[Assert\NotBlank(allowNull: true, normalizer: 'trim')]
     #[Assert\Length(max: 255)]
     public ?string $lastname = null;
 

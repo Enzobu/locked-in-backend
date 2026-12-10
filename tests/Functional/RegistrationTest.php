@@ -135,6 +135,7 @@ final class RegistrationTest extends AbstractApiTestCase
             'missing fields' => [['password' => 'password123'], Response::HTTP_UNPROCESSABLE_ENTITY],
             'bad email' => [['email' => 'bad-email'] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
             'short password' => [['password' => 'short'] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
+            'whitespace name' => [['firstname' => '   '] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
             'too long name' => [['firstname' => str_repeat('a', 256)] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
             'bad date' => [['birthDate' => 'bad-date'] + self::VALID, Response::HTTP_BAD_REQUEST],
             'duplicate email' => [['email' => 'existing@test.com'] + self::VALID, Response::HTTP_CONFLICT],

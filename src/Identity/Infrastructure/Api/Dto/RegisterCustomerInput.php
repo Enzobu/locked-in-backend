@@ -16,15 +16,15 @@ final class RegisterCustomerInput
     #[Assert\Length(max: 255, normalizer: 'trim')]
     public ?string $email = null;
 
-    #[Assert\NotBlank]
+    #[Assert\NotBlank(normalizer: 'trim')]
     #[Assert\Length(min: 8)]
     public ?string $password = null;
 
-    #[Assert\NotBlank]
+    #[Assert\NotBlank(normalizer: 'trim')]
     #[Assert\Length(max: 255)]
     public ?string $firstname = null;
 
-    #[Assert\NotBlank]
+    #[Assert\NotBlank(normalizer: 'trim')]
     #[Assert\Length(max: 255)]
     public ?string $lastname = null;
 

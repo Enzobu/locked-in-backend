@@ -59,6 +59,9 @@ use App\Identity\Infrastructure\Api\Provider\CurrentCustomerProvider;
             ),
         ),
     ],
+    // Plain JSON first: a request without Accept header gets application/json,
+    // as with the former hand-written controllers. JSON-LD stays available.
+    outputFormats: ['json' => ['application/json'], 'jsonld' => ['application/ld+json']],
     // Keep explicit nulls (e.g. an address without complement), as the
     // hand-written controllers did.
     normalizationContext: ['skip_null_values' => false],

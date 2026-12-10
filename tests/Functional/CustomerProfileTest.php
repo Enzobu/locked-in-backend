@@ -59,6 +59,24 @@ final class CustomerProfileTest extends AbstractApiTestCase
         );
     }
 
+    public function testPlainJsonIsTheDefaultFormat(): void
+    {
+        $token = $this->tokenFor($this->createCustomer('profile@test.com', 'password'));
+
+        $response = $this->client->request('GET', '/api/customers/me', [
+            'headers' => ['Authorization' => 'Bearer '.$token, 'Accept' => '*/*'],
+        ]);
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertStringStartsWith('application/json', $response->getHeaders()['content-type'][0]);
+        self::assertArrayNotHasKey('@context', $response->toArray());
+
+        $jsonLd = $this->client->request('GET', '/api/customers/me', [
+            'headers' => ['Authorization' => 'Bearer '.$token, 'Accept' => 'application/ld+json'],
+        ]);
+        self::assertSame('/api/customers/me', $jsonLd->toArray()['@id']);
+    }
+
     public function testMeRequiresAuthentication(): void
     {
         self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->request('GET', '/api/customers/me')->getStatusCode());
@@ -192,6 +210,7 @@ final class CustomerProfileTest extends AbstractApiTestCase
             'bad date' => [['birthDate' => 'not-a-date'], Response::HTTP_BAD_REQUEST],
             'bad email' => [['email' => 'not-an-email'], Response::HTTP_UNPROCESSABLE_ENTITY],
             'blank firstname' => [['firstname' => ''], Response::HTTP_UNPROCESSABLE_ENTITY],
+            'whitespace lastname' => [['lastname' => '   '], Response::HTTP_UNPROCESSABLE_ENTITY],
             'too long lastname' => [['lastname' => str_repeat('a', 256)], Response::HTTP_UNPROCESSABLE_ENTITY],
             'incomplete address' => [['address' => ['street' => 'X']], Response::HTTP_UNPROCESSABLE_ENTITY],
         ];
