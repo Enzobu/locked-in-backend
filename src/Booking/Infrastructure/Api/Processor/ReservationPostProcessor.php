@@ -8,11 +8,10 @@ use App\Booking\Application\ReservationAvailabilityChecker;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Catalog\Domain\Entity\Locker;
-use App\Identity\Infrastructure\Doctrine\Repository\CustomerRepository;
+use App\Identity\Domain\Entity\Customer;
 use Doctrine\ORM\EntityManagerInterface;
-use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
@@ -24,9 +23,7 @@ final class ReservationPostProcessor implements ProcessorInterface
     public function __construct(
         #[Autowire(service: 'api_platform.doctrine.orm.state.persist_processor')]
         private readonly ProcessorInterface $persistProcessor,
-        private readonly RequestStack $requestStack,
-        private readonly JWTTokenManagerInterface $jwtTokenManager,
-        private readonly CustomerRepository $customerRepository,
+        private readonly Security $security,
         private readonly ReservationAvailabilityChecker $availabilityChecker,
         private readonly EntityManagerInterface $entityManager,
     ) {
@@ -41,29 +38,10 @@ final class ReservationPostProcessor implements ProcessorInterface
             return $this->persistProcessor->process($data, $operation, $uriVariables, $context);
         }
 
-        $request = $this->requestStack->getCurrentRequest();
-        $authorizationHeader = $request?->headers->get('Authorization');
+        // The API firewall has already authenticated the JWT and loaded the customer.
+        $customer = $this->security->getUser();
 
-        if (!is_string($authorizationHeader) || preg_match('/^Bearer\s+(.+)$/i', $authorizationHeader, $matches) !== 1) {
-            throw new UnauthorizedHttpException('Bearer', 'Missing or invalid Bearer token.');
-        }
-
-        try {
-            $payload = $this->jwtTokenManager->parse($matches[1]);
-        } catch (\Throwable) {
-            throw new UnauthorizedHttpException('Bearer', 'Invalid JWT token.');
-        }
-
-        $claim = (string) $this->jwtTokenManager->getUserIdClaim();
-        $identifier = $payload[$claim] ?? null;
-
-        if (!is_string($identifier) || trim($identifier) === '') {
-            throw new UnauthorizedHttpException('Bearer', 'JWT payload does not contain a valid customer identifier.');
-        }
-
-        $customer = $this->customerRepository->findOneBy(['email' => strtolower(trim($identifier))]);
-
-        if ($customer === null || $customer->isDeleted()) {
+        if (!$customer instanceof Customer || $customer->isDeleted()) {
             throw new UnauthorizedHttpException('Bearer', 'Authenticated customer not found or disabled.');
         }
 
