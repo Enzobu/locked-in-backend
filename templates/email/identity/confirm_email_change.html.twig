@@ -1,0 +1,8 @@
+{% extends 'email/layout.html.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+    <p>{{ 'confirm_email_change.intro'|trans({'%newEmail%': newEmail}) }}</p>
+    {{ include('email/button.html.twig', {label: 'confirm_email_change.button'|trans}) }}
+    <p>{{ 'confirm_email_change.expiry'|trans }}</p>
+    <p>{{ 'confirm_email_change.ignore'|trans }}</p>
+{% endblock %}

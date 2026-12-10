@@ -43,6 +43,8 @@ final class AnonymizeCustomerTest extends TestCase
     {
         $customer = $this->customer($stripeId)->setBirthDate(new \DateTimeImmutable('1990-05-06'));
         $customer->setPassword('hashed:secret');
+        $customer->setPhone('+33612345678');
+        $customer->requestEmailChange('next@test.com');
         $customer->addAddress((new Address())->setStreet('Rue X')->setCity('Lyon')->setCountry('FR'));
         $this->customers->customers[] = $customer;
 
@@ -68,6 +70,8 @@ final class AnonymizeCustomerTest extends TestCase
         self::assertSame(Customer::ANONYMIZED_NAME, $customer->getFirstname());
         self::assertSame(Customer::ANONYMIZED_NAME, $customer->getLastname());
         self::assertNull($customer->getBirthDate());
+        self::assertNull($customer->getPhone());
+        self::assertNull($customer->getPendingEmail());
         self::assertStringNotContainsString('secret', (string) $customer->getPassword());
         self::assertCount(0, $customer->getAddresses());
         self::assertNull($customer->getStripeCustomerId());

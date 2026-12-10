@@ -73,3 +73,9 @@ late_payment_refunded:
     intro: "Votre paiement est arrivé alors que la réservation était déjà annulée ou expirée, et le casier libéré. Nous vous l'avons remboursé en totalité."
     amount: 'Montant remboursé'
     delay: 'Le remboursement apparaîtra sur votre relevé sous 5 à 10 jours ouvrés.'
+confirm_email_change:
+    subject: 'Confirmez votre nouvelle adresse email Locked In'
+    intro: "Vous avez demandé à utiliser l'adresse %newEmail% pour votre compte Locked In. Confirmez-la pour terminer le changement."
+    button: 'Confirmer ma nouvelle adresse'
+    expiry: "Ce lien est valable 24 heures et ne peut servir qu'une fois. Votre adresse actuelle reste utilisée d'ici là."
+    ignore: "Si vous n'êtes pas à l'origine de cette demande, ignorez cet email : l'adresse du compte ne changera pas."

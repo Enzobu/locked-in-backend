@@ -73,3 +73,9 @@ late_payment_refunded:
     intro: 'Your payment arrived after the reservation had been cancelled or had expired, and the locker released. We have refunded it in full.'
     amount: 'Amount refunded'
     delay: 'The refund will appear on your statement within 5 to 10 business days.'
+confirm_email_change:
+    subject: 'Confirm your new Locked In email address'
+    intro: 'You asked to use %newEmail% for your Locked In account. Confirm it to complete the change.'
+    button: 'Confirm my new address'
+    expiry: 'This link is valid for 24 hours and can only be used once. Your current address stays in use until then.'
+    ignore: 'If you did not make this request, ignore this email: the address of the account will not change.'

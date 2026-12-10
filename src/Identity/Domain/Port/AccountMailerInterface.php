@@ -34,6 +34,12 @@ interface AccountMailerInterface
     public function sendPasswordChanged(Customer|User $account): void;
 
     /**
+     * Sent to the new address of an email change, with the link that confirms
+     * it (#65). The email changes only once the link is used.
+     */
+    public function sendEmailChangeConfirmation(Customer $customer, string $token): void;
+
+    /**
      * Security notification sent to the previous address after an email change.
      */
     public function sendEmailChanged(Customer $customer, string $previousEmail): void;

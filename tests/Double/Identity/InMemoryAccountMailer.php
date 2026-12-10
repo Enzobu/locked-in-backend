@@ -34,6 +34,11 @@ final class InMemoryAccountMailer implements AccountMailerInterface
         $this->record('password_changed', (string) $account->getEmail());
     }
 
+    public function sendEmailChangeConfirmation(Customer $customer, string $token): void
+    {
+        $this->record('confirm_email_change', (string) $customer->getPendingEmail(), $token);
+    }
+
     public function sendEmailChanged(Customer $customer, string $previousEmail): void
     {
         $this->record('email_changed', $previousEmail);

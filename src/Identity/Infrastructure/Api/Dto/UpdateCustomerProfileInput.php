@@ -5,10 +5,11 @@ namespace App\Identity\Infrastructure\Api\Dto;
 use App\Identity\Application\UpdateCustomerProfile\UpdateCustomerProfileCommand;
 use App\Identity\Domain\Entity\Customer;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * Body of PATCH /api/customers. Every field is optional: an absent or null
- * field is left unchanged.
+ * field is left unchanged. An empty phone removes the number.
  */
 final class UpdateCustomerProfileInput
 {
@@ -25,6 +26,18 @@ final class UpdateCustomerProfileInput
     #[Assert\Email(normalizer: 'trim')]
     #[Assert\Length(max: 255, normalizer: 'trim')]
     public ?string $email = null;
+
+    /**
+     * Required to change the email only (#65): proves that the person holding
+     * the session knows the password before the login address moves.
+     */
+    #[Assert\Length(max: 4096)]
+    public ?string $currentPassword = null;
+
+    // International E.164 format; spaces, dots, dashes, parentheses and a 00 prefix are tolerated.
+    #[Assert\Length(max: 32)]
+    #[Assert\Callback([self::class, 'validatePhone'])]
+    public ?string $phone = null;
 
     #[Assert\GreaterThanOrEqual('1900-01-01')]
     #[Assert\LessThan('today')]
@@ -45,6 +58,22 @@ final class UpdateCustomerProfileInput
             birthDate: $this->birthDate,
             address: $this->address?->toAddressData(),
             locale: $this->locale,
+            phone: $this->phone,
+            currentPassword: $this->currentPassword,
         );
+    }
+
+    public static function validatePhone(?string $phone, ExecutionContextInterface $context): void
+    {
+        if ($phone === null) {
+            return;
+        }
+
+        $normalized = Customer::normalizePhone($phone);
+        if ($normalized !== '' && !Customer::isValidPhone($normalized)) {
+            $context->buildViolation('This phone number is not valid. Use the international format, e.g. +33612345678.')
+                ->setCode('PHONE_FORMAT')
+                ->addViolation();
+        }
     }
 }

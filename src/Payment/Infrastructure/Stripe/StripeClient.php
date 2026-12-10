@@ -25,6 +25,16 @@ final class StripeClient
     }
 
     /**
+     * @param array<string, string> $fields e.g. email, name, phone ('' clears a field)
+     *
+     * @return array<mixed>
+     */
+    public function updateCustomer(string $customerId, array $fields): array
+    {
+        return $this->request('POST', '/customers/'.rawurlencode($customerId), $fields);
+    }
+
+    /**
      * Deletes the customer and its saved payment methods.
      *
      * @throws StripeApiError with code "resource_missing" when the customer does not exist

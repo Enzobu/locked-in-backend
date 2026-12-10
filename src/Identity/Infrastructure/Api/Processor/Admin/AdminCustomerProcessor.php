@@ -6,6 +6,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Identity\Application\ChangeAccountActivation\ChangeAccountActivation;
 use App\Identity\Application\SetCustomerPassword\SetCustomerPassword;
+use App\Identity\Application\AdminChangeCustomerEmail\AdminChangeCustomerEmail;
 use App\Identity\Application\UpdateCustomerProfile\UpdateCustomerProfile;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Infrastructure\Api\Dto\Admin\AdminUpdateCustomerInput;
@@ -26,6 +27,7 @@ final class AdminCustomerProcessor implements ProcessorInterface
     public function __construct(
         private readonly CustomerRepository $customers,
         private readonly UpdateCustomerProfile $updateCustomerProfile,
+        private readonly AdminChangeCustomerEmail $changeCustomerEmail,
         private readonly SetCustomerPassword $setCustomerPassword,
         private readonly ChangeAccountActivation $activation,
     ) {
@@ -50,6 +52,9 @@ final class AdminCustomerProcessor implements ProcessorInterface
     private function update(Customer $customer, mixed $data): Customer
     {
         \assert($data instanceof AdminUpdateCustomerInput);
+        if ($data->email !== null) {
+            $customer = ($this->changeCustomerEmail)($customer, $data->email);
+        }
         $customer = ($this->updateCustomerProfile)($customer, $data->toProfileCommand());
 
         return $data->password !== null ? ($this->setCustomerPassword)($customer, $data->password) : $customer;

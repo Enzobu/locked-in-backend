@@ -30,6 +30,20 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
     private ?string $email = null;
 
     /**
+     * New address asked for by the customer and not confirmed yet (#65, #78).
+     * It replaces the email only once the customer opens the link sent to it,
+     * so the login identifier never points to an address nobody controls.
+     */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $pendingEmail = null;
+
+    /**
+     * Optional phone number in international E.164 format (+33612345678, #78).
+     */
+    #[ORM\Column(length: 16, nullable: true)]
+    private ?string $phone = null;
+
+    /**
      * @var list<string>
      */
     #[ORM\Column]
@@ -135,6 +149,100 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
     public static function normalizeEmail(string $email): string
     {
         return strtolower(trim($email));
+    }
+
+    public function getPendingEmail(): ?string
+    {
+        return $this->pendingEmail;
+    }
+
+    /**
+     * Records the new address to confirm. The current email stays the login
+     * identifier until confirmEmailChange().
+     */
+    public function requestEmailChange(string $email): static
+    {
+        $this->pendingEmail = self::normalizeEmail($email);
+
+        return $this;
+    }
+
+    public function cancelEmailChange(): static
+    {
+        $this->pendingEmail = null;
+
+        return $this;
+    }
+
+    /**
+     * Applies the pending address, proved by the link sent to it.
+     *
+     * @return string the previous address
+     */
+    public function confirmEmailChange(\DateTimeImmutable $at): string
+    {
+        if ($this->pendingEmail === null) {
+            throw new \LogicException('No email change to confirm.');
+        }
+
+        $previous = (string) $this->email;
+        $this->email = $this->pendingEmail;
+        $this->pendingEmail = null;
+        $this->markEmailVerified($at);
+
+        return $previous;
+    }
+
+    /**
+     * Email change made for the customer by the back office (support case:
+     * the customer lost their mailbox). The new address is not proved yet: the
+     * account cannot log in until it is confirmed with a verification link.
+     */
+    public function replaceEmailUnverified(string $email): static
+    {
+        $this->email = self::normalizeEmail($email);
+        $this->pendingEmail = null;
+        $this->emailVerifiedAt = null;
+
+        return $this;
+    }
+
+    public function getPhone(): ?string
+    {
+        return $this->phone;
+    }
+
+    /**
+     * Stored in E.164 format. An empty value removes the number.
+     */
+    public function setPhone(?string $phone): static
+    {
+        $phone = $phone === null ? '' : self::normalizePhone($phone);
+        if ($phone !== '' && !self::isValidPhone($phone)) {
+            throw new \InvalidArgumentException(sprintf('Invalid phone number "%s": expected the international format, e.g. +33612345678.', $phone));
+        }
+        $this->phone = $phone === '' ? null : $phone;
+
+        return $this;
+    }
+
+    /**
+     * Removes the usual separators (spaces, dots, dashes, parentheses) and
+     * turns the 00 international prefix into +.
+     */
+    public static function normalizePhone(string $phone): string
+    {
+        $phone = (string) preg_replace('/[\s.\-()]/', '', $phone);
+
+        return str_starts_with($phone, '00') ? '+'.substr($phone, 2) : $phone;
+    }
+
+    /**
+     * E.164: a + then the country code and the number, 8 to 15 digits.
+     */
+    public static function isValidPhone(string $normalizedPhone): bool
+    {
+        return preg_match('/^\+[1-9]\d{7,14}$/', $normalizedPhone) === 1;
     }
 
     public function getUserIdentifier(): string
@@ -438,6 +546,8 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
         $this->firstname = self::ANONYMIZED_NAME;
         $this->lastname = self::ANONYMIZED_NAME;
         $this->birthDate = null;
+        $this->pendingEmail = null;
+        $this->phone = null;
         // Not a hash any password hasher produces: no password can match it.
         $this->password = '!anonymized:'.bin2hex(random_bytes(16));
         $this->roles = [];

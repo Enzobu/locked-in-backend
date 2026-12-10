@@ -15,6 +15,9 @@ final class ExportedCustomerOutput
     public function __construct(
         public readonly ?int $id,
         public readonly ?string $email,
+        // New address waiting for its confirmation link, if any.
+        public readonly ?string $pendingEmail,
+        public readonly ?string $phone,
         public readonly ?string $firstname,
         public readonly ?string $lastname,
         public readonly ?\DateTimeImmutable $birthDate,
@@ -36,6 +39,8 @@ final class ExportedCustomerOutput
         return new self(
             id: $customer->getId(),
             email: $customer->getEmail(),
+            pendingEmail: $customer->getPendingEmail(),
+            phone: $customer->getPhone(),
             firstname: $customer->getFirstname(),
             lastname: $customer->getLastname(),
             birthDate: $customer->getBirthDate(),

@@ -73,3 +73,9 @@ late_payment_refunded:
     intro: 'Ihre Zahlung ist eingegangen, nachdem die Reservierung bereits storniert oder abgelaufen und das Schließfach freigegeben war. Wir haben sie Ihnen vollständig erstattet.'
     amount: 'Erstatteter Betrag'
     delay: 'Die Erstattung erscheint innerhalb von 5 bis 10 Werktagen auf Ihrem Kontoauszug.'
+confirm_email_change:
+    subject: 'Bestätigen Sie Ihre neue Locked-In-E-Mail-Adresse'
+    intro: 'Sie möchten %newEmail% für Ihr Locked-In-Konto verwenden. Bestätigen Sie die Adresse, um die Änderung abzuschließen.'
+    button: 'Neue Adresse bestätigen'
+    expiry: 'Dieser Link ist 24 Stunden gültig und kann nur einmal verwendet werden. Bis dahin bleibt Ihre aktuelle Adresse in Gebrauch.'
+    ignore: 'Wenn Sie diese Anfrage nicht gestellt haben, ignorieren Sie diese E-Mail: Die Adresse des Kontos ändert sich nicht.'

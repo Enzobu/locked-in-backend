@@ -73,3 +73,9 @@ late_payment_refunded:
     intro: "Il tuo pagamento è arrivato quando la prenotazione era già cancellata o scaduta e l'armadietto liberato. Te lo abbiamo rimborsato interamente."
     amount: 'Importo rimborsato'
     delay: 'Il rimborso apparirà sul tuo estratto conto entro 5-10 giorni lavorativi.'
+confirm_email_change:
+    subject: 'Conferma il tuo nuovo indirizzo email Locked In'
+    intro: 'Hai chiesto di usare %newEmail% per il tuo account Locked In. Confermalo per completare la modifica.'
+    button: 'Conferma il mio nuovo indirizzo'
+    expiry: 'Questo link è valido 24 ore e può essere usato una sola volta. Fino ad allora resta in uso il tuo indirizzo attuale.'
+    ignore: "Se non hai fatto questa richiesta, ignora questa email: l'indirizzo dell'account non cambierà."

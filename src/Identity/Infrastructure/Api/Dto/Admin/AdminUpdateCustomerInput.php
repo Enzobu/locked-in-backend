@@ -10,6 +10,7 @@ use Symfony\Component\Validator\Constraints as Assert;
  * Body of PATCH /api/admin/customers/{id}: the profile fields of PATCH
  * /api/customers, plus a new password set by the back office. An absent or
  * null field is left unchanged; an address replaces the current addresses.
+ * The email is applied by AdminChangeCustomerEmail, not by the profile command.
  */
 final class AdminUpdateCustomerInput
 {
@@ -40,7 +41,6 @@ final class AdminUpdateCustomerInput
         return new UpdateCustomerProfileCommand(
             firstname: $this->firstname,
             lastname: $this->lastname,
-            email: $this->email,
             birthDate: $this->birthDate,
             address: $this->address?->toAddressData(),
         );
