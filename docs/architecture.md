@@ -513,6 +513,7 @@ L'API du back office, sous `/api/admin/*`, remplace le back office Twig (#109). 
 
 ### Opérations sur les casiers (#89)
 
+- **Requêtes d'une page** (#97) : les casiers comptés pour chaque baie (`lockers`) sont chargés pour toute la page en une requête (`LockerBayRepository::loadLockers()`, comme les cartes avec `devicesOf()`), `AdminCatalogApiTest` vérifie que le nombre de requêtes ne grandit pas avec la page. Le nombre de baies d'une société (`lockerBayCount`) est un `COUNT` SQL (collection `EXTRA_LAZY`), sans charger les baies. Les entités ne sont jamais sérialisées : seules les ressources DTO le sont.
 | Route | Accès | Rôle |
 |---|---|---|
 | `POST /api/admin/lockers/{id}/open` | opérateur (sa société) | ouverture à distance, corps `{"reason": "…"}` obligatoire (3 à 500 caractères) |

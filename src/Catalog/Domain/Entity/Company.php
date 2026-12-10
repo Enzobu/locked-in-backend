@@ -48,9 +48,11 @@ class Company
     private \DateTimeImmutable $updatedAt;
 
     /**
+     * Only counted (admin API): EXTRA_LAZY counts in SQL without loading the bays.
+     *
      * @var Collection<int, LockerBay>
      */
-    #[ORM\OneToMany(targetEntity: LockerBay::class, mappedBy: 'company')]
+    #[ORM\OneToMany(targetEntity: LockerBay::class, mappedBy: 'company', fetch: 'EXTRA_LAZY')]
     private Collection $lockerBays;
 
     public function __construct()

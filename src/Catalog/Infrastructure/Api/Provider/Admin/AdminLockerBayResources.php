@@ -10,7 +10,7 @@ use App\Device\Application\DevicePresence;
 
 /**
  * Builds the admin bay resources with the presence of their boards (#89),
- * loading the boards of a whole page in one query.
+ * loading the lockers and the boards of a whole page in one query each.
  */
 final class AdminLockerBayResources
 {
@@ -27,6 +27,7 @@ final class AdminLockerBayResources
      */
     public function many(array $lockerBays): array
     {
+        $this->lockerBays->loadLockers($lockerBays);
         $devices = $this->lockerBays->devicesOf($lockerBays);
 
         return array_map(

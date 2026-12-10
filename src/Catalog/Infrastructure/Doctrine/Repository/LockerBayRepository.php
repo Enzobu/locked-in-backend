@@ -112,6 +112,28 @@ class LockerBayRepository extends ServiceEntityRepository implements LockerBayRe
     }
 
     /**
+     * Loads the lockers of these bays in one query (#97): the admin resource
+     * counts them for every bay of a page, which would otherwise load each
+     * bay's lockers on its own.
+     *
+     * @param list<LockerBay> $lockerBays
+     */
+    public function loadLockers(array $lockerBays): void
+    {
+        if ($lockerBays === []) {
+            return;
+        }
+
+        // A fetch join fills the uninitialized collections of the bays already loaded.
+        $this->createQueryBuilder('b')
+            ->leftJoin('b.lockers', 'l')->addSelect('l')
+            ->andWhere('b IN (:bays)')
+            ->setParameter('bays', $lockerBays)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
      * Boards installed in each bay, by bay id (#89): one query for a page.
      *
      * @param list<LockerBay> $lockerBays
