@@ -193,4 +193,4 @@ message en cours sur `SIGTERM` avant de s'arrêter.
 - Sauvegardes de la base (par exemple `mariadb-dump` quotidien depuis l'hôte, copié hors de la VM) et test de restauration.
 - Supervision externe de `https://<domaine>/health` et alertes.
 - Webhook Stripe : déclarer `https://<domaine>/api/stripe/webhook` dans le tableau de bord Stripe et reporter son secret dans `STRIPE_WEBHOOK_SECRET`.
-- Transport d'email réel (`MAILER_DSN`), avec #90.
+- Transport d'email réel (`MAILER_DSN`, fournisseur et DNS SPF/DKIM, voir `docs/emails.md`).

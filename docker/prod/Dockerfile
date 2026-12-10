@@ -59,14 +59,11 @@ ENV APP_ENV=prod \
 COPY composer.json composer.lock symfony.lock ./
 RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-progress
 
-# Application code only (see also .dockerignore).
-COPY .env ./
-COPY bin bin/
-COPY config config/
-COPY migrations migrations/
-COPY public public/
-COPY src src/
-COPY translations translations/
+# Application code. .dockerignore keeps out dependencies, caches, tests, tools
+# and local secrets; any new application directory (templates/...) is included.
+COPY . .
+# Build files are in the context but not needed at runtime.
+RUN rm -rf docker Dockerfile .dockerignore html
 
 # Authoritative class map, compiled .env (.env.local.php, defaults only: real
 # environment variables win), then the prod cache and the bundle assets

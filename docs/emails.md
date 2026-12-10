@@ -6,7 +6,7 @@ Mis en place par #90 (socle et emails du compte), utilisé par #62, #63 et #64.
 
 - **Symfony Mailer**, configuré par `MAILER_DSN`. L'expéditeur de tous les emails est `MAILER_FROM` (`config/packages/mailer.yaml`).
 - **Asynchrone** : `SendEmailMessage` est routé vers le transport Messenger `async` (`config/packages/messenger.yaml`), stocké en base (table `messenger_messages`). Une requête HTTP n'attend jamais le serveur SMTP.
-- **Worker** : `php bin/console messenger:consume async`. En dev, le service `messenger-worker` de `compose.yml` le lance et Docker le relance (il s'arrête de lui-même après une heure ou 128 Mo, pour repartir propre). En production, le même processus doit être supervisé (service Compose `restart: unless-stopped`, systemd ou Supervisor), et relancé à chaque déploiement (`messenger:stop-workers`) : la stack de production est traitée par #80 et #81.
+- **Worker** : `php bin/console messenger:consume async`. En dev, le service `messenger-worker` de `compose.yml` le lance et Docker le relance (il s'arrête de lui-même après une heure ou 128 Mo, pour repartir propre). En production, c'est le service `worker` de `compose.prod.yml` (`restart: unless-stopped`), recréé avec la nouvelle image à chaque `make prod-up` (voir [deployment.md](deployment.md)).
 - **Relance et file d'échec** : 3 nouvelles tentatives (après 1, 2 puis 4 secondes), puis le message part dans la file `failed`. `messenger:failed:show` liste les échecs, `messenger:failed:retry` les renvoie, `messenger:failed:remove` les supprime.
 - **Tests** : le transport `async` est `in-memory://` ; `tests/Double/SentEmailRecorder` garde les emails de toutes les requêtes d'un test (`AbstractApiTestCase::sentEmails()`, `lastEmailTo()`, `tokenInEmail()`).
 
