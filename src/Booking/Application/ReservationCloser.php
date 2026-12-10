@@ -32,16 +32,21 @@ final class ReservationCloser
     }
 
     /**
+     * @param bool $waiveOvertime true to close an ACTIVE reservation without any
+     *                            overtime (decided by the back office, #88)
+     *
      * @return bool false when an overtime is due and could not be charged
      *
      * @throws InvalidReservationTransition when the reservation is not CONFIRMED or ACTIVE
      */
-    public function close(Reservation $reservation, \DateTimeImmutable $now): bool
+    public function close(Reservation $reservation, \DateTimeImmutable $now, bool $waiveOvertime = false): bool
     {
         $locker = $reservation->getLocker() ?? throw new \LogicException('A reservation always has a locker.');
         $plannedEndsAt = $reservation->getEndsAt() ?? throw new \LogicException('A reservation always has an end.');
 
-        if ($reservation->getStatus() === ReservationStatus::ACTIVE) {
+        if ($reservation->getStatus() === ReservationStatus::ACTIVE && $waiveOvertime) {
+            $reservation->complete($now, 0, 0);
+        } elseif ($reservation->getStatus() === ReservationStatus::ACTIVE) {
             $overtime = $this->pricing->computeOvertime($locker, $plannedEndsAt, $now);
             $amountCents = $overtime['overtimeAmountCents'];
             // The provider cannot charge less than the minimum: a smaller overtime is waived (#83).

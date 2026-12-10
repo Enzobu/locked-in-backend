@@ -145,10 +145,15 @@ final class StripePaymentGateway implements PaymentGatewayInterface
         return $this->toPaymentIntent($intent->toArray(), PaymentStatus::CANCELED);
     }
 
-    public function refund(string $paymentId, ?string $idempotencyKey = null): Refund
+    public function refund(string $paymentId, ?string $idempotencyKey = null, ?int $amountCents = null): Refund
     {
+        $params = ['payment_intent' => $paymentId];
+        if ($amountCents !== null) {
+            $params['amount'] = $amountCents;
+        }
+
         $refund = $this->call(fn (): StripeObject => $this->stripe->client()->refunds->create(
-            ['payment_intent' => $paymentId],
+            $params,
             self::options($idempotencyKey),
         ));
 

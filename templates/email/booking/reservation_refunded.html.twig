@@ -1,0 +1,10 @@
+{% extends 'email/layout.html.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+    <p>{{ 'reservation_refunded.intro'|trans }}</p>
+    {{ include('email/booking/_details.html.twig', {extra_rows: [
+        {label: 'reservation_refunded.amount'|trans, value: refundAmount, strong: true},
+    ]}) }}
+    <p>{{ 'reservation_refunded.delay'|trans }}</p>
+    {{ include('email/button.html.twig', {label: 'booking.button'|trans}) }}
+{% endblock %}

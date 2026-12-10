@@ -2,14 +2,18 @@
 
 namespace App\Booking\Infrastructure\Doctrine\Repository;
 
+use App\Booking\Domain\Entity\Incident;
 use App\Booking\Domain\Entity\Reservation;
+use App\Booking\Domain\Enum\IncidentStatus;
 use App\Booking\Domain\Enum\ReservationReminder;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Repository\HeldSlotsInterface;
 use App\Booking\Domain\Repository\ReservationRepositoryInterface;
+use App\Booking\Infrastructure\Doctrine\Admin\AdminReservationFilters;
 use App\Catalog\Domain\Entity\Company;
 use App\Catalog\Domain\Entity\Locker;
 use App\Identity\Domain\Entity\Customer;
+use App\Payment\Domain\Enum\DisputeStatus;
 use App\Payment\Domain\Enum\PaymentStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
@@ -379,47 +383,89 @@ class ReservationRepository extends ServiceEntityRepository implements Reservati
             ->getResult();
     }
 
-    public const PERIOD_CURRENT = 'current';
-    public const PERIOD_UPCOMING = 'upcoming';
-    public const PERIOD_PAST = 'past';
-
     /**
-     * Reservations listed by the admin API. $scope restricts them to the lockers
-     * of one company (operators); null means every company (platform admins).
-     * $period, relative to $now: current (window covers now, by start),
-     * upcoming (starts later, soonest first), past (ended, latest first);
-     * null lists everything, latest start first.
+     * Reservations listed by the admin API (#108, #88). $scope restricts them
+     * to the lockers of one company (operators); null means every company
+     * (platform admins). Order: with a period, current (by start), upcoming
+     * (soonest first), past (latest end first); otherwise latest start first.
      *
      * @return Paginator<Reservation>
      */
-    public function paginateForAdmin(
-        ?Company $scope,
-        ?int $lockerId,
-        ?string $period,
-        \DateTimeImmutable $now,
-        int $offset,
-        ?int $limit,
-    ): Paginator {
-        $qb = $this->adminQuery($scope)
+    public function paginateForAdmin(?Company $scope, AdminReservationFilters $filters, \DateTimeImmutable $now, int $offset, ?int $limit): Paginator
+    {
+        $qb = $this->adminSearch($scope, $filters, $now)
             ->setFirstResult($offset)
             ->setMaxResults($limit);
 
-        if ($lockerId !== null) {
-            $qb->andWhere('l.id = :lockerId')->setParameter('lockerId', $lockerId);
+        return new Paginator($qb->getQuery(), fetchJoinCollection: false);
+    }
+
+    /**
+     * Same search, without pagination, for the CSV export (#88): at most $max rows.
+     *
+     * @return list<Reservation>
+     */
+    public function searchForAdmin(?Company $scope, AdminReservationFilters $filters, \DateTimeImmutable $now, int $max): array
+    {
+        return $this->adminSearch($scope, $filters, $now)
+            ->setMaxResults($max)
+            ->getQuery()
+            ->getResult();
+    }
+
+    private function adminSearch(?Company $scope, AdminReservationFilters $filters, \DateTimeImmutable $now): QueryBuilder
+    {
+        $qb = $this->adminQuery($scope);
+
+        if ($filters->q !== null) {
+            $q = $filters->q;
+            $id = preg_match('/^(?:RES-)?(\d+)$/i', $q, $m) === 1 ? (int) $m[1] : null;
+            $like = '%'.addcslashes(mb_strtolower($q), '%_\\').'%';
+            $text = 'LOWER(c.email) LIKE :q OR LOWER(c.firstname) LIKE :q OR LOWER(c.lastname) LIKE :q OR LOWER(CONCAT(c.firstname, \' \', c.lastname)) LIKE :q';
+            $qb->andWhere($id !== null ? sprintf('r.id = :qId OR %s', $text) : $text)->setParameter('q', $like);
+            if ($id !== null) {
+                $qb->setParameter('qId', $id);
+            }
+        }
+        if ($filters->statuses !== []) {
+            $qb->andWhere('r.status IN (:statuses)')
+                ->setParameter('statuses', array_map(static fn (ReservationStatus $s): string => $s->value, $filters->statuses));
+        }
+        foreach (['companyId' => 'b.company', 'lockerBayId' => 'b.id', 'lockerId' => 'l.id', 'customerId' => 'c.id'] as $filter => $field) {
+            if ($filters->{$filter} !== null) {
+                $qb->andWhere(sprintf('%s = :%s', $field, $filter))->setParameter($filter, $filters->{$filter});
+            }
+        }
+        if ($filters->from !== null) {
+            $qb->andWhere('r.endsAt >= :from')->setParameter('from', $filters->from);
+        }
+        if ($filters->to !== null) {
+            $qb->andWhere('r.startsAt <= :to')->setParameter('to', $filters->to);
+        }
+        if ($filters->overtimeOutstanding) {
+            $qb->andWhere('r.status = :completed AND r.overtimeAmountCents > 0 AND r.overtimePaymentStatus IN (:outstanding)')
+                ->setParameter('completed', ReservationStatus::COMPLETED->value)
+                ->setParameter('outstanding', array_map(static fn (PaymentStatus $s): string => $s->value, Reservation::OUTSTANDING_OVERTIME_STATUSES));
+        }
+        if ($filters->disputed) {
+            $qb->andWhere('r.disputeStatus != :noDispute')->setParameter('noDispute', DisputeStatus::NONE->value);
+        }
+        if ($filters->openIncident) {
+            $qb->andWhere(sprintf('EXISTS (SELECT 1 FROM %s i WHERE i.reservation = r AND i.status IN (:unresolved))', Incident::class))
+                ->setParameter('unresolved', array_map(static fn (IncidentStatus $s): string => $s->value, IncidentStatus::unresolved()));
         }
 
-        match ($period) {
-            self::PERIOD_CURRENT => $qb->andWhere('r.startsAt <= :now AND r.endsAt >= :now')->orderBy('r.startsAt', 'ASC'),
-            self::PERIOD_UPCOMING => $qb->andWhere('r.startsAt > :now')->orderBy('r.startsAt', 'ASC'),
-            self::PERIOD_PAST => $qb->andWhere('r.endsAt < :now')->orderBy('r.endsAt', 'DESC'),
+        match ($filters->period) {
+            AdminReservationFilters::PERIOD_CURRENT => $qb->andWhere('r.startsAt <= :now AND r.endsAt >= :now')->orderBy('r.startsAt', 'ASC'),
+            AdminReservationFilters::PERIOD_UPCOMING => $qb->andWhere('r.startsAt > :now')->orderBy('r.startsAt', 'ASC'),
+            AdminReservationFilters::PERIOD_PAST => $qb->andWhere('r.endsAt < :now')->orderBy('r.endsAt', 'DESC'),
             default => $qb->orderBy('r.startsAt', 'DESC'),
         };
-        if ($period !== null) {
+        if ($filters->period !== null) {
             $qb->setParameter('now', $now);
         }
-        $qb->addOrderBy('r.id', 'ASC');
 
-        return new Paginator($qb->getQuery(), fetchJoinCollection: false);
+        return $qb->addOrderBy('r.id', 'ASC');
     }
 
     /**
@@ -439,6 +485,7 @@ class ReservationRepository extends ServiceEntityRepository implements Reservati
         $qb = $this->createQueryBuilder('r')
             ->innerJoin('r.locker', 'l')->addSelect('l')
             ->innerJoin('l.lockerBay', 'b')->addSelect('b')
+            ->leftJoin('b.company', 'co')->addSelect('co')
             ->leftJoin('r.customer', 'c')->addSelect('c');
 
         if ($scope !== null) {

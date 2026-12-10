@@ -79,3 +79,32 @@ confirm_email_change:
     button: 'Conferma il mio nuovo indirizzo'
     expiry: 'Questo link è valido 24 ore e può essere usato una sola volta. Fino ad allora resta in uso il tuo indirizzo attuale.'
     ignore: "Se non hai fatto questa richiesta, ignora questa email: l'indirizzo dell'account non cambierà."
+reservation_refunded:
+    subject: 'Rimborso per la tua prenotazione %code%'
+    intro: "Il nostro supporto ti ha concesso un rimborso per questa prenotazione."
+    amount: 'Importo rimborsato'
+    delay: "Il rimborso apparirà sul tuo estratto conto entro 5-10 giorni lavorativi."
+incident_resolved:
+    subject: 'La tua segnalazione sulla prenotazione %code% è stata gestita'
+    intro: 'Il problema che hai segnalato sulla tua prenotazione è stato gestito.'
+    resolution_reassigned: "La tua prenotazione è stata spostata su un altro armadietto della stessa postazione: trovi il numero nell'app."
+    resolution_refunded: "Ti sono stati rimborsati %amount%. Il rimborso apparirà sul tuo estratto conto entro 5-10 giorni lavorativi."
+    resolution_extended: "La tua prenotazione è stata prolungata gratuitamente: trovi il nuovo orario di fine nell'app."
+    resolution_remote_opened: 'Il nostro supporto ha aperto il tuo armadietto a distanza.'
+    resolution_no_action: "Il nostro supporto ha verificato l'armadietto: funziona normalmente."
+    note: 'Messaggio del supporto:'
+incident_reported:
+    subject: 'Incidente segnalato sulla prenotazione %code%'
+    intro: 'Un cliente ha segnalato un incidente: %type%.'
+    incident: 'Incidente'
+    customer: 'Cliente'
+    locker_status: "Stato dell'armadietto"
+    failure_confirmed: 'Guasto confermato dalla piattaforma'
+    'yes': 'Sì'
+    'no': 'No'
+    description: 'Descrizione del cliente:'
+    action: "Gestiscilo dal back office (incidenti): apertura a distanza, spostamento su un altro armadietto, proroga o rimborso."
+    type_locker_wont_open: "l'armadietto non si apre"
+    type_door_wont_close: 'la porta non si chiude'
+    type_locker_damaged: 'armadietto danneggiato'
+    type_other: 'altro problema'

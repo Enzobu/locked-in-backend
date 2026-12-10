@@ -2,12 +2,17 @@
 
 namespace App\Booking\Infrastructure\Mailer;
 
+use App\Booking\Domain\Entity\Incident;
 use App\Booking\Domain\Entity\Reservation;
+use App\Booking\Domain\Enum\IncidentResolution;
 use App\Booking\Domain\Port\BookingMailerInterface;
 use App\Booking\Infrastructure\Notification\ReservationPresenter;
 use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Enum\RefundStatus;
+use App\Identity\Domain\Entity\User;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Address;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -26,11 +31,102 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class BookingMailer implements BookingMailerInterface
 {
+    // Language of the alerts to the back office (back-office accounts have no locale).
+    private const BACK_OFFICE_LOCALE = 'fr';
+
     public function __construct(
         private readonly MailerInterface $mailer,
         private readonly TranslatorInterface $translator,
         private readonly ReservationPresenter $presenter,
+        private readonly EntityManagerInterface $entityManager,
+        #[Autowire(env: 'SUPPORT_EMAIL')]
+        private readonly string $supportEmail,
+        #[Autowire(env: 'BACKOFFICE_APP_URL')]
+        private readonly string $backOfficeUrl,
     ) {
+    }
+
+    public function sendReservationRefunded(Reservation $reservation, int $amountCents): void
+    {
+        $customer = $reservation->getCustomer() ?? throw new \LogicException('A reservation always has a customer.');
+        $this->send($reservation, 'reservation_refunded', [
+            'refundAmount' => $this->presenter->money($amountCents, $reservation->getCurrency(), $customer->getLocale()),
+        ]);
+    }
+
+    public function sendIncidentResolved(Incident $incident): void
+    {
+        $this->send($incident->getReservation(), 'incident_resolved', [
+            'resolution' => ($incident->getResolution() ?? IncidentResolution::NO_ACTION)->value,
+            'note' => $incident->getResolutionNote(),
+        ]);
+    }
+
+    public function sendIncidentReported(Incident $incident): void
+    {
+        $recipients = $this->backOfficeRecipients($incident);
+        if ($recipients === []) {
+            return;
+        }
+
+        $reservation = $incident->getReservation();
+        $customer = $reservation->getCustomer();
+        $locale = self::BACK_OFFICE_LOCALE;
+        $details = $this->presenter->present($reservation, $locale);
+        $diagnostics = $incident->getDiagnostics();
+
+        $email = (new TemplatedEmail())
+            ->to(...$recipients)
+            ->subject($this->translator->trans('incident_reported.subject', ['%code%' => $details['code']], 'emails', $locale))
+            ->locale($locale)
+            ->htmlTemplate('email/booking/incident_reported.html.twig')
+            ->textTemplate('email/booking/incident_reported.txt.twig')
+            ->context([
+                'reservation' => $details,
+                'incident' => [
+                    'id' => $incident->getId(),
+                    'type' => $incident->getType()->value,
+                    'description' => $incident->getDescription(),
+                    'customer' => $customer !== null ? trim(sprintf('%s %s <%s>', $customer->getFirstname(), $customer->getLastname(), $customer->getEmail())) : null,
+                    'lockerStatus' => is_string($diagnostics['lockerStatus'] ?? null) ? $diagnostics['lockerStatus'] : null,
+                    'failureConfirmed' => ($diagnostics['failureConfirmed'] ?? false) === true,
+                ],
+                'link' => sprintf('%s/incidents/%d', rtrim($this->backOfficeUrl, '/'), (int) $incident->getId()),
+                'firstname' => '',
+                'locale' => $locale,
+            ]);
+        $email->getHeaders()->addTextHeader('X-Locked-In-Email', 'incident_reported');
+        $email->getHeaders()->addTextHeader('X-Locked-In-Reservation', (string) $details['code']);
+
+        $this->mailer->send($email);
+    }
+
+    /**
+     * Active back-office users of the locker's company, and the support.
+     *
+     * @return list<Address>
+     */
+    private function backOfficeRecipients(Incident $incident): array
+    {
+        $company = $incident->getLocker()->getLockerBay()?->getCompany();
+        $emails = [];
+        if ($company !== null) {
+            /** @var list<string> $emails */
+            $emails = $this->entityManager->createQueryBuilder()
+                ->select('u.email')
+                ->from(User::class, 'u')
+                ->andWhere('u.company = :company')
+                ->andWhere('u.isDeleted = false')
+                ->setParameter('company', $company)
+                ->orderBy('u.id', 'ASC')
+                ->getQuery()
+                ->getSingleColumnResult();
+        }
+        if (trim($this->supportEmail) !== '') {
+            $emails[] = trim($this->supportEmail);
+        }
+
+        return array_map(static fn (string $email) => new Address($email), array_values(array_unique(array_filter($emails))));
     }
 
     public function sendReservationConfirmed(Reservation $reservation): void

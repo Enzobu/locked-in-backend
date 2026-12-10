@@ -16,4 +16,13 @@ interface LockerLookupInterface
      * locker are serialised. Must be called inside a transaction.
      */
     public function lockForBooking(Locker $locker): void;
+
+    /**
+     * Lockers that can replace this one (#99): same bay, same
+     * specification, in service (neither out of order nor offline), lowest
+     * number first. The locker itself is excluded.
+     *
+     * @return list<Locker>
+     */
+    public function findReplacementCandidates(Locker $locker): array;
 }

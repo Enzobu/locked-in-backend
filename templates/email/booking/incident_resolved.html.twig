@@ -1,0 +1,11 @@
+{% extends 'email/layout.html.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+    <p>{{ 'incident_resolved.intro'|trans }}</p>
+    {{ include('email/booking/_details.html.twig') }}
+    <p style="font-weight:bold;">{{ ('incident_resolved.resolution_' ~ resolution)|trans({'%amount%': reservation.refundAmount}) }}</p>
+    {% if note %}
+    <p>{{ 'incident_resolved.note'|trans }} {{ note }}</p>
+    {% endif %}
+    {{ include('email/button.html.twig', {label: 'booking.button'|trans}) }}
+{% endblock %}

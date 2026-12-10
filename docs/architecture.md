@@ -174,7 +174,7 @@ Mis en place par #77, pour que l'application mobile lise une page de réservatio
 | `ACTIVE` | Refusé (409) : le casier a été ouvert, le client clôture la réservation. |
 | autres | 409. |
 
-Le casier est libéré dans tous les cas, et le client reçoit l'email `reservation_cancelled` (remboursement ou absence de remboursement, voir [emails.md](emails.md)) et une notification push. Un paiement qui réussit **après** l'annulation ou l'expiration (le client a payé pendant que le créneau était libéré) est remboursé automatiquement par le webhook. Les remboursements signalés par Stripe (`charge.refunded`, `refund.updated`, `refund.failed`, y compris ceux faits depuis le tableau de bord Stripe) mettent à jour `refundStatus`, `refundId` et `refundAmountCents`.
+Le back office peut aussi annuler avec un autre remboursement (voir [Gestion des réservations](#gestion-des-réservations-88)). Le casier est libéré dans tous les cas, et le client reçoit l'email `reservation_cancelled` (remboursement ou absence de remboursement, voir [emails.md](emails.md)) et une notification push. Un paiement qui réussit **après** l'annulation ou l'expiration (le client a payé pendant que le créneau était libéré) est remboursé automatiquement par le webhook. Les remboursements signalés par Stripe (`charge.refunded`, `refund.updated`, `refund.failed`, y compris ceux faits depuis le tableau de bord Stripe) mettent à jour `refundStatus` et `refundId` ; le total `refundAmountCents` ne vient que de `charge.refunded` (#88).
 
 ### Clôture (#75)
 
@@ -530,6 +530,62 @@ Module `Audit`. `AdminAuditListener` (`kernel.response`) enregistre une `AuditLo
 - **Ne bloque jamais** : une erreur d'écriture du journal est journalisée (`error`), la réponse part quand même.
 - **Différence avec le canal de log `audit`** (#95, [operations.md](operations.md#journal-daudit-canal-audit)) : celui-ci couvre toute l'API, sans aucune donnée personnelle, pour l'exploitation ; le journal en base sert à rendre des comptes sur les actions des opérateurs.
 
+### Gestion des réservations (#88)
+
+Le back office gère les réservations de sa société (périmètre #61 : une réservation d'une autre société est introuvable, 404, y compris pour les actions).
+
+| Route | Effet |
+|---|---|
+| `GET /api/admin/reservations` | Liste paginée. Filtres : `q` (numéro `RES-…` ou id, email ou nom du client), `status` (une valeur ou une liste séparée par des virgules), `companyId`, `lockerBayId`, `lockerId`, `customerId`, `from` et `to` (créneau qui chevauche l'intervalle), `period` (`current`, `upcoming`, `past`), `overtimeOutstanding`, `disputed`, `openIncident`. |
+| `GET /api/admin/reservations/{id}` | Détail : société, paiement (`paymentId`, `refundAmountCents`, `refundableAmountCents`, `refundId`), dépassement (`overtimePaymentId`, `overtimeChargeAttempts`, `overtimeOutstanding`), litige. |
+| `GET /api/admin/reservations/{id}/timeline` | Chronologie : cycle de vie, journal d'audit, actions sur le casier (#58), incidents (#99), du plus ancien au plus récent. |
+| `GET /api/admin/reservations/export` | Export CSV (`Accept: text/csv`) avec les mêmes filtres, sans pagination, 10 000 lignes au plus. |
+| `POST /api/admin/reservations/{id}/cancel` | `reason` obligatoire ; `refund` : `policy` (défaut, règle client de #76), `full`, `partial` (avec `refundAmountCents`) ou `none`. `PENDING` ou `CONFIRMED` seulement, 409 sinon : une réservation `ACTIVE` se clôture. |
+| `POST /api/admin/reservations/{id}/refund` | `reason` obligatoire, `amountCents` facultatif (le reste remboursable par défaut). Sur toute réservation payée, y compris annulée ou terminée. |
+| `POST /api/admin/reservations/{id}/close` | `reason` obligatoire ; `waiveOvertime: true` clôture sans dépassement. Même règles que la clôture client (#75), heure serveur. |
+| `POST /api/admin/reservations/{id}/overtime-reminder` | Dépassement impayé : nouveau débit hors session si le client y a consenti (#92) et que le débit est relançable (`failed`, `canceled`, `requires_payment_method`), sinon renvoi de l'email `overtime_charged`. 409 s'il n'y a rien de dû. |
+
+Les actions répondent 200 avec la réservation. Champs inconnus refusés (400), `reason` de 3 à 1 000 caractères.
+
+**Remboursements** (`Booking/Application/ReservationRefunder`, partagé avec l'annulation et les incidents) :
+
+- Seul le paiement initial est remboursable, jamais le dépassement. Le cumul des remboursements est plafonné au montant payé (`refundableAmountCents`) : 422 au-delà, 409 s'il ne reste rien.
+- Remboursement partiel via le port `PaymentGatewayInterface::refund()` de `Payment`, qui accepte désormais un montant (`null` = total). Chaque remboursement a sa clé d'idempotence : `refund-{id}`, puis `refund-{id}-{n}` (`refundRequests` sur la réservation).
+- Un refus de Stripe est enregistré (`refundStatus = failed`) et renvoyé en 502, ou 503 avec `Retry-After` si Stripe est injoignable ; il n'est jamais compté dans le total.
+- Le total remboursé est recalé par le webhook `charge.refunded` (`amount_refunded`, total chez Stripe). Les événements `refund.*` ne mettent plus à jour que le statut. Limite connue : un remboursement accepté puis refusé plus tard par la banque reste compté jusqu'au `charge.refunded` suivant.
+- Le client reçoit `reservation_refunded` pour un remboursement seul, `reservation_cancelled` pour une annulation.
+
+**Journal d'audit de la réservation** (`ReservationAuditEntry`, table `reservation_audit_entry`) : complète le [journal d'audit générique](#journal-daudit-89), qui enregistre déjà chaque écriture admin. Chaque action du back office et chaque incident écrit une ligne avec l'action, l'acteur (compte back office ou client, et une copie de son email qui survit à sa suppression), le motif, des détails JSON (mode et montant du remboursement, casiers d'origine et d'arrivée…) et la date. Il couvre aussi les actions du client sur ses incidents et garde le résultat métier (montant réellement remboursé, casier attribué), que le journal générique ne voit pas. Lu par la chronologie.
+
+### Incidents (#99)
+
+Un client signale un problème sur une réservation ; le support le traite. Entité `Booking/Domain/Entity/Incident`, table `incident`.
+
+**Côté client :**
+
+| Route | Effet |
+|---|---|
+| `POST /api/reservations/{id}/incidents` | `type` : `locker_wont_open`, `door_wont_close`, `locker_damaged`, `other` ; `description` facultative (2 000 caractères). Réservation payée `CONFIRMED` ou `ACTIVE`, ou terminée depuis moins de 24 heures (409 sinon). 201, ou 200 avec l'incident existant si le même problème est déjà signalé et non résolu. |
+| `GET /api/incidents`, `GET /api/incidents/{id}` | Incidents du client (`reservationId` en filtre). `fallbackAvailable` dit si le recours en libre-service est possible. |
+| `POST /api/incidents/{id}/fallback` | `action` : `reassign` (autre casier libre de la même baie et de la même spécification, même créneau, même prix) ou `refund` (annulation avec remboursement total, même après le début du créneau). L'incident est résolu. |
+| `GET /api/support` | Public : `email` et `phone` du support (`SUPPORT_EMAIL`, `SUPPORT_PHONE`). |
+| `POST /api/reservations/{id}/open` | Nouvelle tentative d'ouverture (#58), inchangée. |
+
+**Recours en libre-service** (`IncidentFallbackPolicy`) : seulement pour `locker_wont_open`, sur une réservation `CONFIRMED` payée (jamais ouverte), dans sa fenêtre d'ouverture (15 minutes avant le début jusqu'à la fin), et **si la plateforme confirme la panne** (`LockerDiagnostics::failureConfirmed()`) : casier `offline` ou `out_of_order` (#129), casier sans carte, ou dernière tentative d'ouverture en échec. Sinon 409 avec la raison : le client réessaie ou attend le support. Ainsi, un client ne peut pas se faire rembourser un créneau qui fonctionne.
+
+À la création, un instantané du diagnostic est gardé sur l'incident (`diagnostics` : statut du casier, carte et dernière connexion, tentatives d'ouverture et événements de porte des dernières 24 heures, lus dans `Device` par `DoctrineLockerDiagnostics`). Les exploitants de la société et `SUPPORT_EMAIL` reçoivent l'email `incident_reported` (en français, lien vers `BACKOFFICE_APP_URL/incidents/{id}`).
+
+**Côté back office :**
+
+| Route | Effet |
+|---|---|
+| `GET /api/admin/incidents` | Non résolus d'abord. Filtres : `status`, `type`, `companyId`, `lockerBayId`, `lockerId`, `reservationId`. |
+| `GET /api/admin/incidents/{id}` | Détail avec le diagnostic, le client, la réservation, qui a pris en charge et résolu. |
+| `POST /api/admin/incidents/{id}/acknowledge` | Prise en charge (idempotente). |
+| `POST /api/admin/incidents/{id}/resolve` | `resolution` : `refunded` (`refundAmountCents` facultatif ; annule une réservation pas encore ouverte, sinon rembourse seulement), `reassigned` (`lockerId` facultatif, un casier de la société), `extended` (`extensionMinutes`, 1 440 au plus, prolongation gratuite si le casier est libre), `remote_opened` (enregistrement seul : l'ouverture se fait avec `POST /api/admin/lockers/{id}/open`, #89), `no_action` (`note` obligatoire). 409 si déjà résolu ; un remboursement refusé laisse l'incident ouvert. Le client reçoit l'email et le push `incident_resolved`. |
+
+Pas de création automatique d'incident quand un casier passe hors ligne : la détection (#129) met à jour le statut du casier, qui suffit à confirmer la panne au moment du signalement.
+
 ## Vérification avec deptrac
 
 - Configuration : [`deptrac.yaml`](../deptrac.yaml). Une couche deptrac par couple module/couche (`Booking_Domain`, `Booking_Application`…), plus `DataFixtures` et `Http` (types `HttpFoundation` et exceptions `HttpKernel`).
@@ -562,7 +618,8 @@ Autres écarts non détectables par deptrac :
 
 - `Booking` lit et verrouille les casiers via `Domain/Repository/LockerLookupInterface` (implémentation Doctrine dans `Booking/Infrastructure`), plutôt que via `LockerRepositoryInterface` de `Catalog`, pour garder le verrou pessimiste dans la transaction de réservation.
 - Une réservation `ACTIVE` non clôturée bloque l'ouverture du casier par la réservation suivante (409) jusqu'à sa clôture automatique, 2 heures après sa fin (#74).
-- API admin (#108) : #88 (gestion des réservations : recherche, annulation, remboursement, export) s'ajoutera sur cette base ; #89 (ouverture à distance, état temps réel, cartes, spécifications, journal d'audit) est livré, voir [Opérations sur les casiers](#opérations-sur-les-casiers-89). La suppression et la création de clients, la suppression de sociétés, baies et casiers, et la saisie manuelle de `lastSeenAt`, possibles dans le Twig, ne sont pas reprises (hors liste de #108).
+- API admin (#108) : #88 (gestion des réservations), #99 (incidents) et #89 (ouverture à distance, état temps réel, cartes, spécifications, journal d'audit) sont livrés, voir [Gestion des réservations](#gestion-des-réservations-88) et [Opérations sur les casiers](#opérations-sur-les-casiers-89). La suppression et la création de clients, la suppression de sociétés, baies et casiers, et la saisie manuelle de `lastSeenAt`, possibles dans le Twig, ne sont pas reprises (hors liste de #108).
+- Incidents (#99) : la résolution `remote_opened` n'ouvre rien, elle enregistre une ouverture faite par `POST /api/admin/lockers/{id}/open` (#89). L'email `reservation_cancelled` d'une annulation admin sans remboursement reprend le texte « non remboursable » de #76.
 
 ## Configuration liée à la structure
 

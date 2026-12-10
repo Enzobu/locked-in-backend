@@ -53,7 +53,10 @@ L'interface est sur `http://localhost:${MAILPIT_UI_PORT:-15438}`. Mailpit est op
 | `reservation_confirmed` (confirmation avec reçu : casier, adresse, créneau, montant payé, politique d'annulation, prix du dépassement) | premier paiement réussi (webhook `payment_intent.succeeded`, ou paiement constaté par l'expiration) ; jamais renvoyé sur un événement rejoué | Booking |
 | `reservation_ending_soon` (rappel avant la fin, avec le prix du dépassement) | 15 minutes avant la fin d'une réservation `ACTIVE` (`app:reservations:send-reminders`) | Booking |
 | `overtime_charged` (dépassement facturé : durée, montant, débité, en cours ou à régler dans l'app) | clôture avec dépassement, par le client ou automatique | Booking |
-| `reservation_cancelled` (annulation et remboursement : remboursé, en cours, non remboursable car commencée, échec signalé au support, ou rien à rembourser) | `POST /api/reservations/{id}/cancel` | Booking |
+| `reservation_cancelled` (annulation et remboursement : remboursé, en cours, non remboursable car commencée, échec signalé au support, ou rien à rembourser) | `POST /api/reservations/{id}/cancel`, `POST /api/admin/reservations/{id}/cancel`, recours `refund` d'un incident | Booking |
+| `reservation_refunded` (remboursement total ou partiel, montant) | `POST /api/admin/reservations/{id}/refund`, résolution d'incident `refunded` sur une réservation déjà ouverte | Booking |
+| `incident_resolved` (résolution de l'incident, note du support) | `POST /api/admin/incidents/{id}/resolve`, recours en libre-service | Booking |
+| `incident_reported` (alerte, en français, aux comptes back office de la société et à `SUPPORT_EMAIL`, avec le diagnostic et un lien vers le back office) | `POST /api/reservations/{id}/incidents` | Booking |
 | `late_payment_refunded` (remboursement d'un paiement arrivé après l'annulation ou l'expiration) | webhook, remboursement automatique réussi ou en cours | Booking |
 
 Les emails des réservations suivent le modèle d'`Identity` : port `Booking/Domain/Port/BookingMailerInterface`, adapter `Booking/Infrastructure/Mailer/BookingMailer`. Ils sont demandés par `Booking/Application/Notification/ReservationNotifier`, appelé par les cas d'usage une fois le changement enregistré :

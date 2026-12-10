@@ -79,3 +79,32 @@ confirm_email_change:
     button: 'Confirmer ma nouvelle adresse'
     expiry: "Ce lien est valable 24 heures et ne peut servir qu'une fois. Votre adresse actuelle reste utilisée d'ici là."
     ignore: "Si vous n'êtes pas à l'origine de cette demande, ignorez cet email : l'adresse du compte ne changera pas."
+reservation_refunded:
+    subject: 'Remboursement pour votre réservation %code%'
+    intro: 'Notre support vous a accordé un remboursement pour cette réservation.'
+    amount: 'Montant remboursé'
+    delay: 'Le remboursement apparaîtra sur votre relevé sous 5 à 10 jours ouvrés.'
+incident_resolved:
+    subject: 'Votre signalement sur la réservation %code% est traité'
+    intro: 'Le problème que vous avez signalé sur votre réservation a été traité.'
+    resolution_reassigned: "Votre réservation a été déplacée sur un autre casier de la même baie : retrouvez son numéro dans l'application."
+    resolution_refunded: 'Vous avez été remboursé de %amount%. Le remboursement apparaîtra sur votre relevé sous 5 à 10 jours ouvrés.'
+    resolution_extended: "Votre réservation a été prolongée sans frais : retrouvez la nouvelle heure de fin dans l'application."
+    resolution_remote_opened: 'Notre support a ouvert votre casier à distance.'
+    resolution_no_action: 'Notre support a vérifié le casier : il fonctionne normalement.'
+    note: 'Message du support :'
+incident_reported:
+    subject: 'Incident signalé sur la réservation %code%'
+    intro: 'Un client a signalé un incident : %type%.'
+    incident: 'Incident'
+    customer: 'Client'
+    locker_status: 'État du casier'
+    failure_confirmed: 'Panne confirmée par la plateforme'
+    'yes': 'Oui'
+    'no': 'Non'
+    description: 'Description du client :'
+    action: "Traitez-le depuis le back office (incidents) : ouverture à distance, déplacement sur un autre casier, prolongation ou remboursement."
+    type_locker_wont_open: "le casier ne s'ouvre pas"
+    type_door_wont_close: 'la porte ne se ferme pas'
+    type_locker_damaged: 'casier endommagé'
+    type_other: 'autre problème'

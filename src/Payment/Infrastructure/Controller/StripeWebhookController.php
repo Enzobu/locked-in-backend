@@ -194,13 +194,15 @@ final class StripeWebhookController
         }
 
         $status = $object['status'] ?? null;
-        $amount = $object['amount'] ?? null;
 
+        // The amount of one refund is not the refunded total once a payment
+        // has several (partial) refunds (#88): the total comes from
+        // charge.refunded (amount_refunded), sent for every refund.
         return new HandleRefundEventCommand(
             paymentId: $paymentId,
             refundStatus: is_string($status) ? $status : null,
             refundId: self::id($object['id'] ?? null),
-            amountCents: is_int($amount) ? $amount : null,
+            amountCents: null,
         );
     }
 

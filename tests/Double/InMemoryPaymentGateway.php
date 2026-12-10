@@ -38,6 +38,12 @@ final class InMemoryPaymentGateway implements PaymentGatewayInterface
     // Amount reported by the provider for each refund.
     public int $refundAmountCents = 2400;
 
+    /** @var list<array{paymentId: string, idempotencyKey: ?string, amountCents: ?int}> every refund request, replays included */
+    public array $refundRequests = [];
+
+    // Status of the next refunds.
+    public RefundStatus $refundStatus = RefundStatus::SUCCEEDED;
+
     /** @var array<string, Refund> refunds by idempotency key */
     private array $refunds = [];
 
@@ -120,15 +126,16 @@ final class InMemoryPaymentGateway implements PaymentGatewayInterface
         return $this->payments[$paymentId] = new PaymentIntent($paymentId, PaymentStatus::CANCELED);
     }
 
-    public function refund(string $paymentId, ?string $idempotencyKey = null): Refund
+    public function refund(string $paymentId, ?string $idempotencyKey = null, ?int $amountCents = null): Refund
     {
         $this->record('refund', $paymentId);
+        $this->refundRequests[] = ['paymentId' => $paymentId, 'idempotencyKey' => $idempotencyKey, 'amountCents' => $amountCents];
 
         if ($idempotencyKey !== null && isset($this->refunds[$idempotencyKey])) {
             return $this->refunds[$idempotencyKey];
         }
 
-        $refund = new Refund('re_'.(++$this->sequence), RefundStatus::SUCCEEDED, $this->refundAmountCents);
+        $refund = new Refund('re_'.(++$this->sequence), $this->refundStatus, $amountCents ?? $this->refundAmountCents);
         if ($idempotencyKey !== null) {
             $this->refunds[$idempotencyKey] = $refund;
         }

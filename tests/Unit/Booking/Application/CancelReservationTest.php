@@ -4,6 +4,8 @@ namespace App\Tests\Unit\Booking\Application;
 
 use App\Booking\Application\CancelReservation\CancelReservation;
 use App\Booking\Application\CancelReservation\CancelReservationCommand;
+use App\Booking\Application\CancelReservation\ReservationCanceller;
+use App\Booking\Application\ReservationRefunder;
 use App\Booking\Application\LockerStateService;
 use App\Booking\Application\PendingPaymentCanceller;
 use App\Booking\Domain\Entity\Reservation;
@@ -14,6 +16,7 @@ use App\Catalog\Domain\Enum\LockerStatus;
 use App\Identity\Domain\Entity\Customer;
 use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Enum\RefundStatus;
+use App\Tests\Double\Booking\InMemoryReservationAuditTrail;
 use App\Tests\Double\Booking\RecordingNotifications;
 use App\Tests\Double\BookingFixtures;
 use App\Tests\Double\InMemoryPaymentGateway;
@@ -24,6 +27,8 @@ use Psr\Log\NullLogger;
 
 #[CoversClass(CancelReservation::class)]
 #[CoversClass(PendingPaymentCanceller::class)]
+#[CoversClass(ReservationCanceller::class)]
+#[CoversClass(ReservationRefunder::class)]
 final class CancelReservationTest extends TestCase
 {
     use BookingFixtures;
@@ -33,6 +38,7 @@ final class CancelReservationTest extends TestCase
     private CancelReservation $cancelReservation;
     private Customer $owner;
     private RecordingNotifications $notifications;
+    private InMemoryReservationAuditTrail $auditTrail;
 
     protected function setUp(): void
     {
@@ -40,11 +46,13 @@ final class CancelReservationTest extends TestCase
         $this->gateway = new InMemoryPaymentGateway();
         $this->cancelReservation = new CancelReservation(
             $this->reservations,
-            $this->gateway,
-            new PendingPaymentCanceller($this->gateway, new NullLogger()),
-            new LockerStateService($this->reservations),
-            ($this->notifications = new RecordingNotifications())->notifier,
-            new NullLogger(),
+            new ReservationCanceller(
+                new PendingPaymentCanceller($this->gateway, new NullLogger()),
+                new ReservationRefunder($this->gateway, new NullLogger()),
+                new LockerStateService($this->reservations),
+                ($this->notifications = new RecordingNotifications())->notifier,
+                $this->auditTrail = new InMemoryReservationAuditTrail(),
+            ),
         );
         $this->owner = $this->customer();
     }
