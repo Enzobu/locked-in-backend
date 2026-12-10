@@ -3,6 +3,7 @@
 namespace App\Payment\Application\HandlePaymentEvent;
 
 use App\Booking\Application\LockerStateService;
+use App\Booking\Application\Notification\ReservationNotifier;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Repository\ReservationRepositoryInterface;
@@ -23,6 +24,9 @@ use Psr\Log\LoggerInterface;
  *
  * A payment that succeeds after its reservation was cancelled or expired (the
  * customer paid while the slot was being released) is refunded at once.
+ *
+ * The customer is notified of the confirmation (email with the receipt, push)
+ * and of the refund of a late payment (email), once.
  */
 final class HandlePaymentEvent
 {
@@ -36,6 +40,7 @@ final class HandlePaymentEvent
         private readonly ReservationRepositoryInterface $reservations,
         private readonly LockerStateService $lockerState,
         private readonly PaymentGatewayInterface $paymentGateway,
+        private readonly ReservationNotifier $notifier,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -71,6 +76,7 @@ final class HandlePaymentEvent
                 }
 
                 $wasPaid = $reservation->isPaid();
+                $wasPending = $reservation->getStatus() === ReservationStatus::PENDING;
                 $reservation->recordPaymentMethod($command->paymentMethodId);
                 if ($reservation->getPaymentIntentId() === null) {
                     $reservation->recordPayment($command->paymentId, $reservation->getPaymentStatus());
@@ -78,6 +84,10 @@ final class HandlePaymentEvent
 
                 if ($reservation->confirmPayment()) {
                     $this->lockerState->saveAndSync($reservation);
+                    // Only the first confirmation: a replayed event sends nothing.
+                    if ($wasPending) {
+                        $this->notifier->reservationConfirmed($reservation);
+                    }
                 } elseif (!$wasPaid) {
                     $this->refundLatePayment($reservation, $command->paymentId);
                 }
@@ -136,6 +146,10 @@ final class HandlePaymentEvent
         }
 
         $this->reservations->save($reservation);
+
+        if ($reservation->getRefundStatus() !== RefundStatus::FAILED) {
+            $this->notifier->latePaymentRefunded($reservation);
+        }
     }
 
     private function findReservation(HandlePaymentEventCommand $command): ?Reservation

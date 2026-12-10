@@ -41,6 +41,12 @@ doctrine:
                 dir: '%kernel.project_dir%/src/Device/Domain/Entity'
                 prefix: 'App\Device\Domain\Entity'
                 alias: Device
+            Notification:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Notification/Domain/Entity'
+                prefix: 'App\Notification\Domain\Entity'
+                alias: Notification
         controller_resolver:
             auto_mapping: false
 

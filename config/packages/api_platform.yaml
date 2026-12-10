@@ -9,6 +9,7 @@ api_platform:
             - '%kernel.project_dir%/src/Catalog/Infrastructure/Api/Resource'
             - '%kernel.project_dir%/src/Booking/Infrastructure/Api/Resource'
             - '%kernel.project_dir%/src/Payment/Infrastructure/Api/Resource'
+            - '%kernel.project_dir%/src/Notification/Infrastructure/Api/Resource'
     formats:
         jsonld: ['application/ld+json']
         json: ['application/json']

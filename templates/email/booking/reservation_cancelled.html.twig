@@ -1,0 +1,10 @@
+{% extends 'email/layout.html.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+    <p>{{ 'reservation_cancelled.intro'|trans }}</p>
+    {{ include('email/booking/_details.html.twig', {extra_rows: [
+        {label: 'reservation_cancelled.cancelled_at'|trans, value: reservation.cancelledAt},
+    ]}) }}
+    <p{% if refund == 'refunded' or refund == 'pending' %} style="font-weight:bold;"{% endif %}>{{ ('reservation_cancelled.refund_' ~ refund)|trans({'%amount%': reservation.refundAmount}) }}</p>
+    {{ include('email/button.html.twig', {label: 'booking.button'|trans}) }}
+{% endblock %}

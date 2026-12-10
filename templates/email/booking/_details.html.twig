@@ -1,0 +1,14 @@
+{# Summary of the reservation, shared by the Booking emails (#90). #}
+{% trans_default_domain 'emails' %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0;border:1px solid #e4e4e7;border-radius:6px;font-size:14px;">
+    <tr><td style="padding:8px 12px;color:#71717a;">{{ 'booking.reservation'|trans }}</td><td style="padding:8px 12px;font-weight:bold;">{{ reservation.code }}</td></tr>
+    <tr><td style="padding:8px 12px;color:#71717a;">{{ 'booking.locker'|trans }}</td><td style="padding:8px 12px;">{{ 'booking.locker_value'|trans({'%number%': reservation.lockerNumber, '%bay%': reservation.bayName}) }}</td></tr>
+    {% if reservation.address %}
+    <tr><td style="padding:8px 12px;color:#71717a;">{{ 'booking.address'|trans }}</td><td style="padding:8px 12px;">{{ reservation.address }}</td></tr>
+    {% endif %}
+    <tr><td style="padding:8px 12px;color:#71717a;">{{ 'booking.starts_at'|trans }}</td><td style="padding:8px 12px;">{{ reservation.startsAt }}</td></tr>
+    <tr><td style="padding:8px 12px;color:#71717a;">{{ 'booking.ends_at'|trans }}</td><td style="padding:8px 12px;">{{ reservation.endsAt }}</td></tr>
+    {% for row in extra_rows|default([]) %}
+    <tr><td style="padding:8px 12px;color:#71717a;">{{ row.label }}</td><td style="padding:8px 12px;{{ row.strong|default(false) ? 'font-weight:bold;' : '' }}">{{ row.value }}</td></tr>
+    {% endfor %}
+</table>

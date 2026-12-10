@@ -9,6 +9,7 @@ use App\Identity\Domain\Exception\InvalidPassword;
 use App\Tests\Double\BookingFixtures;
 use App\Tests\Double\InMemoryPaymentGateway;
 use App\Tests\Double\InMemoryReservationRepository;
+use App\Tests\Double\Notification\InMemoryPushDeviceRepository;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
@@ -30,7 +31,7 @@ final class DeleteCustomerAccountTest extends TestCase
 
         $this->deleteAccount = new DeleteCustomerAccount(
             $hasher,
-            new AnonymizeCustomer($this->customers, new InMemoryReservationRepository(), new InMemoryPaymentGateway()),
+            new AnonymizeCustomer($this->customers, new InMemoryReservationRepository(), new InMemoryPaymentGateway(), new InMemoryPushDeviceRepository()),
         );
     }
 

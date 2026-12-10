@@ -29,3 +29,47 @@ email_changed:
     subject: 'Votre adresse email Locked In a été modifiée'
     intro: "L'adresse email de votre compte a été remplacée par %newEmail%. Cette adresse ne recevra plus nos emails."
     warning: "Si vous n'êtes pas à l'origine de ce changement, contactez immédiatement le support."
+booking:
+    reservation: 'Réservation'
+    locker: 'Casier'
+    locker_value: 'n° %number% – %bay%'
+    address: 'Adresse'
+    starts_at: 'Début'
+    ends_at: 'Fin'
+    amount_paid: 'Montant payé'
+    button: 'Voir ma réservation'
+    overtime_rule: 'Au-delà de la fin, après %grace% minutes de tolérance, chaque tranche de %step% minutes commencée est facturée %price% sur le moyen de paiement utilisé.'
+reservation_confirmed:
+    subject: 'Votre réservation %code% est confirmée'
+    intro: 'Votre paiement a bien été reçu : votre casier est réservé.'
+    receipt: 'Votre reçu'
+    open: "Le moment venu, ouvrez votre casier depuis l'application."
+    cancellation: "Annulation gratuite avec remboursement total jusqu'au début de la réservation. Une fois la réservation commencée, elle n'est plus remboursée."
+reservation_ending_soon:
+    subject: 'Votre réservation %code% se termine bientôt'
+    intro: 'Votre réservation se termine à %time%. Pensez à récupérer vos affaires.'
+    close: "Une fois vos affaires récupérées, clôturez la réservation dans l'application."
+overtime_charged:
+    subject: 'Dépassement de votre réservation %code%'
+    intro: 'Votre casier a été libéré %minutes% minutes après la fin prévue de votre réservation : un dépassement vous est facturé.'
+    returned_at: 'Clôture'
+    amount: 'Dépassement facturé'
+    status_paid: 'Ce montant a été débité sur le moyen de paiement de votre réservation.'
+    status_processing: 'Ce montant est en cours de débit sur le moyen de paiement de votre réservation.'
+    status_outstanding: "Le débit n'a pas pu être effectué. Réglez ce montant depuis l'application : vous ne pourrez pas réserver de casier tant qu'il reste dû."
+    rule: 'Les %grace% premières minutes après la fin sont offertes, puis chaque tranche de %step% minutes commencée est facturée.'
+    button_pay: 'Régler le dépassement'
+reservation_cancelled:
+    subject: 'Votre réservation %code% est annulée'
+    intro: 'Votre réservation a bien été annulée et le casier est libéré.'
+    cancelled_at: 'Annulée le'
+    refund_refunded: 'Vous avez été remboursé de %amount%. Le remboursement apparaîtra sur votre relevé sous 5 à 10 jours ouvrés.'
+    refund_pending: 'Le remboursement de %amount% est en cours. Il apparaîtra sur votre relevé sous 5 à 10 jours ouvrés.'
+    refund_not_applicable: "La réservation avait déjà commencé au moment de l'annulation : elle n'est pas remboursée."
+    refund_failed: 'Le remboursement de %amount% n’a pas pu être effectué automatiquement. Notre support a été prévenu et reviendra vers vous.'
+    refund_none: "Aucun paiement n'avait été effectué : vous n'avez pas été débité."
+late_payment_refunded:
+    subject: 'Remboursement de votre paiement pour la réservation %code%'
+    intro: "Votre paiement est arrivé alors que la réservation était déjà annulée ou expirée, et le casier libéré. Nous vous l'avons remboursé en totalité."
+    amount: 'Montant remboursé'
+    delay: 'Le remboursement apparaîtra sur votre relevé sous 5 à 10 jours ouvrés.'

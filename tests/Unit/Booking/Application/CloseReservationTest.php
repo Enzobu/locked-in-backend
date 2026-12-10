@@ -6,6 +6,7 @@ use App\Booking\Application\CloseReservation\CloseReservation;
 use App\Booking\Application\CloseReservation\CloseReservationCommand;
 use App\Booking\Application\CloseReservation\CloseReservationResult;
 use App\Booking\Application\LockerStateService;
+use App\Booking\Application\Notification\ReservationNotifier;
 use App\Booking\Application\OvertimeCharger;
 use App\Booking\Application\ReservationCloser;
 use App\Booking\Domain\Entity\Reservation;
@@ -20,6 +21,7 @@ use App\Payment\Application\PaymentCustomerResolver;
 use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Port\PaymentIntent;
 use App\Payment\Domain\Port\PaymentRequest;
+use App\Tests\Double\Booking\RecordingNotifications;
 use App\Tests\Double\BookingFixtures;
 use App\Tests\Double\InMemoryPaymentGateway;
 use App\Tests\Double\InMemoryReservationRepository;
@@ -40,6 +42,7 @@ final class CloseReservationTest extends TestCase
     private InMemoryCustomerRepository $customers;
     private CloseReservation $closeReservation;
     private Customer $owner;
+    private RecordingNotifications $notifications;
 
     protected function setUp(): void
     {
@@ -48,17 +51,18 @@ final class CloseReservationTest extends TestCase
         $this->customers = new InMemoryCustomerRepository();
         $this->closeReservation = new CloseReservation(
             $this->reservations,
-            self::closer($this->reservations, $this->gateway, $this->customers),
+            self::closer($this->reservations, $this->gateway, $this->customers, ($this->notifications = new RecordingNotifications())->notifier),
         );
         $this->owner = $this->customer();
     }
 
-    public static function closer(InMemoryReservationRepository $reservations, InMemoryPaymentGateway $gateway, InMemoryCustomerRepository $customers): ReservationCloser
+    public static function closer(InMemoryReservationRepository $reservations, InMemoryPaymentGateway $gateway, InMemoryCustomerRepository $customers, ?ReservationNotifier $notifier = null): ReservationCloser
     {
         return new ReservationCloser(
             new ReservationPricingService(),
             new OvertimeCharger($gateway, new PaymentCustomerResolver($gateway, $customers), new NullLogger()),
             new LockerStateService($reservations),
+            $notifier ?? (new RecordingNotifications())->notifier,
         );
     }
 
@@ -94,6 +98,7 @@ final class CloseReservationTest extends TestCase
         self::assertSame(PaymentStatus::NONE, $reservation->getOvertimePaymentStatus());
         self::assertSame([], $this->gateway->calls);
         self::assertSame(LockerStatus::AVAILABLE, $reservation->getLocker()?->getStatus());
+        self::assertSame([], $this->notifications->mailer->types());
     }
 
     public function testTheReservationEndsAtTheServerTime(): void
@@ -131,6 +136,8 @@ final class CloseReservationTest extends TestCase
         // The provider customer is created once and stored on the customer.
         self::assertSame('cus_1', $this->owner->getStripeCustomerId());
         self::assertSame(1, $this->customers->saveCount);
+        // #90: the overtime is told by email, once the charge is known.
+        self::assertSame(['overtime_charged'], $this->notifications->mailer->types());
     }
 
     public function testThePaymentMethodIsReadFromTheProviderWhenItWasNotRecorded(): void

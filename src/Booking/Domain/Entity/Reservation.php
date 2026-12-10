@@ -2,6 +2,7 @@
 
 namespace App\Booking\Domain\Entity;
 
+use App\Booking\Domain\Enum\ReservationReminder;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Exception\InvalidReservationTransition;
 use App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository;
@@ -98,6 +99,10 @@ class Reservation
 
     #[ORM\Column(options: ['default' => 0])]
     private int $refundAmountCents = 0;
+
+    // Last end-of-reservation reminder sent (#93), so none is sent twice.
+    #[ORM\Column(length: 20, enumType: ReservationReminder::class, options: ['default' => 'none'])]
+    private ReservationReminder $lastReminder = ReservationReminder::NONE;
 
     #[ORM\Column]
     private ?\DateTimeImmutable $createdAt = null;
@@ -300,6 +305,26 @@ class Reservation
     public function getUpdatedAt(): ?\DateTimeImmutable
     {
         return $this->updatedAt;
+    }
+
+    public function getLastReminder(): ReservationReminder
+    {
+        return $this->lastReminder;
+    }
+
+    /**
+     * Records that a reminder is being sent. Returns false (no change) when
+     * this reminder or a later one was already sent.
+     */
+    public function recordReminder(ReservationReminder $reminder): bool
+    {
+        if (!$reminder->isAfter($this->lastReminder)) {
+            return false;
+        }
+
+        $this->lastReminder = $reminder;
+
+        return true;
     }
 
     public function isOwnedBy(Customer $customer): bool

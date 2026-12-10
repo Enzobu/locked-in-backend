@@ -3,6 +3,7 @@
 namespace App\Tests\Double;
 
 use App\Booking\Domain\Entity\Reservation;
+use App\Booking\Domain\Enum\ReservationReminder;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Repository\HeldSlotsInterface;
 use App\Booking\Domain\Repository\ReservationRepositoryInterface;
@@ -145,6 +146,19 @@ final class InMemoryReservationRepository implements ReservationRepositoryInterf
             $this->reservations,
             static fn (Reservation $r): bool => $r->getStatus() === ReservationStatus::ACTIVE && $r->getEndsAt() <= $endedBefore,
         )), 0, $limit);
+    }
+
+    public function findActiveEndingBefore(\DateTimeImmutable $endsBefore, int $limit = 100): array
+    {
+        $found = array_values(array_filter(
+            $this->reservations,
+            static fn (Reservation $r): bool => $r->getStatus() === ReservationStatus::ACTIVE
+                && $r->getEndsAt() <= $endsBefore
+                && $r->getLastReminder() !== ReservationReminder::OVERTIME,
+        ));
+        usort($found, static fn (Reservation $a, Reservation $b): int => $a->getEndsAt() <=> $b->getEndsAt());
+
+        return array_slice($found, 0, $limit);
     }
 
     public function findRetryableOvertimeCharges(\DateTimeImmutable $attemptedBefore, int $maxAttempts, int $limit = 100): array

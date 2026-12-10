@@ -3,6 +3,7 @@
 namespace App\Booking\Infrastructure\Doctrine\Repository;
 
 use App\Booking\Domain\Entity\Reservation;
+use App\Booking\Domain\Enum\ReservationReminder;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Repository\HeldSlotsInterface;
 use App\Booking\Domain\Repository\ReservationRepositoryInterface;
@@ -273,6 +274,22 @@ class ReservationRepository extends ServiceEntityRepository implements Reservati
             ->setParameter('active', ReservationStatus::ACTIVE->value)
             ->setParameter('endedBefore', $endedBefore)
             ->orderBy('r.endsAt', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+    }
+
+    public function findActiveEndingBefore(\DateTimeImmutable $endsBefore, int $limit = 100): array
+    {
+        return $this->createQueryBuilder('r')
+            ->andWhere('r.status = :active')
+            ->andWhere('r.endsAt <= :endsBefore')
+            ->andWhere('r.lastReminder <> :last')
+            ->setParameter('active', ReservationStatus::ACTIVE->value)
+            ->setParameter('endsBefore', $endsBefore)
+            ->setParameter('last', ReservationReminder::OVERTIME->value)
+            ->orderBy('r.endsAt', 'ASC')
+            ->addOrderBy('r.id', 'ASC')
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();

@@ -1,0 +1,17 @@
+# Push notifications of the Booking module (#93). Same keys in every language
+# (BookingPushNotificationTest checks it).
+reservation_confirmed:
+    title: 'Réservation confirmée'
+    body: 'Votre réservation %code% est confirmée. Début : %start%.'
+reservation_cancelled:
+    title: 'Réservation annulée'
+    body: "Votre réservation %code% est annulée. Le détail du remboursement vous a été envoyé par email."
+reservation_ending_soon:
+    title: 'Votre réservation se termine bientôt'
+    body: 'Fin à %time%. Pensez à récupérer vos affaires et à clôturer la réservation.'
+reservation_ended:
+    title: 'Votre réservation est terminée'
+    body: 'Récupérez vos affaires et clôturez la réservation : le dépassement est facturé après %grace% minutes.'
+reservation_overtime:
+    title: 'Dépassement en cours'
+    body: 'Votre réservation %code% est dépassée : chaque tranche de %step% minutes est facturée %price%. Clôturez-la dès que possible.'

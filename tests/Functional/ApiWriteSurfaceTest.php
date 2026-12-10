@@ -60,6 +60,9 @@ final class ApiWriteSurfaceTest extends AbstractApiTestCase
         'api_reservations_overtime_payment' => 'payment of the unpaid overtime of an owned reservation only (#75)',
         'api_payments_create_intent' => 'payment of a new reservation',
         'api_stripe_webhook' => 'Stripe events, signature checked',
+        'api_push_devices_register' => 'push token of the authenticated customer\'s device (#93)',
+        'api_push_devices_unregister' => 'only a token of the authenticated customer is removed (#93)',
+        'api_notification_preferences_update' => 'push preferences of the authenticated customer (#93)',
     ];
 
     public function testOnlyTheExpectedWriteRoutesExistUnderApi(): void

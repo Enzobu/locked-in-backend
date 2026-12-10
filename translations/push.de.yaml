@@ -1,0 +1,15 @@
+reservation_confirmed:
+    title: 'Reservierung bestätigt'
+    body: 'Ihre Reservierung %code% ist bestätigt. Beginn: %start%.'
+reservation_cancelled:
+    title: 'Reservierung storniert'
+    body: 'Ihre Reservierung %code% ist storniert. Die Details zur Erstattung haben wir Ihnen per E-Mail geschickt.'
+reservation_ending_soon:
+    title: 'Ihre Reservierung endet bald'
+    body: 'Ende um %time%. Denken Sie daran, Ihre Sachen abzuholen und die Reservierung abzuschließen.'
+reservation_ended:
+    title: 'Ihre Reservierung ist beendet'
+    body: 'Holen Sie Ihre Sachen ab und schließen Sie die Reservierung ab: Nach %grace% Minuten wird die Überziehung berechnet.'
+reservation_overtime:
+    title: 'Überziehung läuft'
+    body: 'Ihre Reservierung %code% ist überzogen: Jeder Block von %step% Minuten kostet %price%. Schließen Sie sie so bald wie möglich ab.'

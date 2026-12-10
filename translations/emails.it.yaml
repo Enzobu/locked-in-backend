@@ -29,3 +29,47 @@ email_changed:
     subject: 'Il tuo indirizzo email Locked In è stato modificato'
     intro: "L'indirizzo email del tuo account è stato sostituito da %newEmail%. Questo indirizzo non riceverà più le nostre email."
     warning: "Se non hai effettuato tu questa modifica, contatta subito l'assistenza."
+booking:
+    reservation: 'Prenotazione'
+    locker: 'Armadietto'
+    locker_value: 'N. %number% – %bay%'
+    address: 'Indirizzo'
+    starts_at: 'Inizio'
+    ends_at: 'Fine'
+    amount_paid: 'Importo pagato'
+    button: 'Vedi la mia prenotazione'
+    overtime_rule: 'Dopo la fine, superati %grace% minuti di tolleranza, ogni blocco di %step% minuti iniziato viene addebitato %price% sul metodo di pagamento utilizzato.'
+reservation_confirmed:
+    subject: 'La tua prenotazione %code% è confermata'
+    intro: 'Abbiamo ricevuto il tuo pagamento: il tuo armadietto è prenotato.'
+    receipt: 'La tua ricevuta'
+    open: "Al momento giusto, apri l'armadietto dall'app."
+    cancellation: "Cancellazione gratuita con rimborso totale fino all'inizio della prenotazione. Una volta iniziata, non è più rimborsabile."
+reservation_ending_soon:
+    subject: 'La tua prenotazione %code% sta per terminare'
+    intro: 'La tua prenotazione termina alle %time%. Ricordati di ritirare i tuoi effetti personali.'
+    close: "Dopo aver ritirato i tuoi effetti personali, chiudi la prenotazione nell'app."
+overtime_charged:
+    subject: 'Sforamento della prenotazione %code%'
+    intro: "Il tuo armadietto è stato liberato %minutes% minuti dopo la fine prevista della prenotazione: lo sforamento viene addebitato."
+    returned_at: 'Chiusura'
+    amount: 'Sforamento addebitato'
+    status_paid: 'Questo importo è stato addebitato sul metodo di pagamento della prenotazione.'
+    status_processing: 'Questo importo è in corso di addebito sul metodo di pagamento della prenotazione.'
+    status_outstanding: "L'addebito non è riuscito. Salda questo importo dall'app: non potrai prenotare un armadietto finché resta dovuto."
+    rule: 'I primi %grace% minuti dopo la fine sono gratuiti, poi ogni blocco di %step% minuti iniziato viene addebitato.'
+    button_pay: 'Paga lo sforamento'
+reservation_cancelled:
+    subject: 'La tua prenotazione %code% è cancellata'
+    intro: "La tua prenotazione è stata cancellata e l'armadietto liberato."
+    cancelled_at: 'Cancellata il'
+    refund_refunded: 'Ti abbiamo rimborsato %amount%. Il rimborso apparirà sul tuo estratto conto entro 5-10 giorni lavorativi.'
+    refund_pending: 'Il rimborso di %amount% è in corso. Apparirà sul tuo estratto conto entro 5-10 giorni lavorativi.'
+    refund_not_applicable: 'La prenotazione era già iniziata al momento della cancellazione: non viene rimborsata.'
+    refund_failed: 'Non è stato possibile effettuare automaticamente il rimborso di %amount%. Il nostro supporto è stato avvisato e ti ricontatterà.'
+    refund_none: 'Non era stato effettuato alcun pagamento: non ti è stato addebitato nulla.'
+late_payment_refunded:
+    subject: 'Rimborso del pagamento per la prenotazione %code%'
+    intro: "Il tuo pagamento è arrivato quando la prenotazione era già cancellata o scaduta e l'armadietto liberato. Te lo abbiamo rimborsato interamente."
+    amount: 'Importo rimborsato'
+    delay: 'Il rimborso apparirà sul tuo estratto conto entro 5-10 giorni lavorativi.'

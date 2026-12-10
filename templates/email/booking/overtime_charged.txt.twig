@@ -1,0 +1,14 @@
+{% extends 'email/layout.txt.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+{{ 'overtime_charged.intro'|trans({'%minutes%': reservation.overtimeMinutes}) }}
+
+{{ include('email/booking/_details.txt.twig', {extra_rows: [
+    {label: 'overtime_charged.returned_at'|trans, value: reservation.actualEndsAt},
+    {label: 'overtime_charged.amount'|trans, value: reservation.overtimeAmount},
+]}) }}
+{{ ('overtime_charged.status_' ~ overtimeStatus)|trans }}
+{{ 'overtime_charged.rule'|trans({'%grace%': reservation.graceMinutes, '%step%': reservation.overtimeStepMinutes}) }}
+
+{{ (overtimeStatus == 'outstanding' ? 'overtime_charged.button_pay' : 'booking.button')|trans }}: {{ link }}
+{% endblock %}

@@ -7,6 +7,7 @@ use App\Booking\Domain\Repository\ReservationRepositoryInterface;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Exception\AccountDeletionBlocked;
 use App\Identity\Domain\Repository\CustomerRepositoryInterface;
+use App\Notification\Domain\Repository\PushDeviceRepositoryInterface;
 use App\Payment\Domain\Exception\PaymentGatewayFailure;
 use App\Payment\Domain\Port\PaymentGatewayInterface;
 
@@ -24,6 +25,7 @@ use App\Payment\Domain\Port\PaymentGatewayInterface;
  * - The customer row is then anonymized, not deleted: past reservations and
  *   payments are accounting records and stay linked to it, without any
  *   personal data. Locker actions stay linked the same way.
+ * - The push notification tokens of the customer's devices are deleted.
  */
 final class AnonymizeCustomer
 {
@@ -31,6 +33,7 @@ final class AnonymizeCustomer
         private readonly CustomerRepositoryInterface $customers,
         private readonly ReservationRepositoryInterface $reservations,
         private readonly PaymentGatewayInterface $paymentGateway,
+        private readonly PushDeviceRepositoryInterface $pushDevices,
     ) {
     }
 
@@ -62,6 +65,8 @@ final class AnonymizeCustomer
 
         $customer->anonymize($now);
         $this->customers->save($customer);
+        // Push tokens identify the customer's devices (#93).
+        $this->pushDevices->removeAllOf($customer);
 
         return $customer;
     }

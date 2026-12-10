@@ -6,8 +6,10 @@ use App\Catalog\Domain\Entity\Locker;
 
 final class ReservationPricingService
 {
-    private const OVERTIME_GRACE_MINUTES = 5;
-    private const OVERTIME_STEP_MINUTES = 15;
+    // Minutes past endsAt that are never charged.
+    public const OVERTIME_GRACE_MINUTES = 5;
+    // The overtime is charged by steps of this many minutes.
+    public const OVERTIME_STEP_MINUTES = 15;
 
     public function computePlannedAmountCents(Locker $locker, \DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt): int
     {
@@ -15,6 +17,18 @@ final class ReservationPricingService
         $hourlyPriceCents = max(0, (int) $locker->getPriceCents());
 
         return (int) ceil(($durationMinutes * $hourlyPriceCents) / 60);
+    }
+
+    /**
+     * Price of one overtime step (15 minutes) on this locker, bay surcharge
+     * included: shown to the customer in the reminders (#90).
+     */
+    public function overtimeStepAmountCents(Locker $locker): int
+    {
+        $stepPriceCents = (int) ceil(max(0, (int) $locker->getPriceCents()) / 4);
+        $surchargePercent = max(0, (int) ($locker->getLockerBay()?->getOvertimeSurchargePercent() ?? 0));
+
+        return (int) ceil($stepPriceCents * (100 + $surchargePercent) / 100);
     }
 
     /**

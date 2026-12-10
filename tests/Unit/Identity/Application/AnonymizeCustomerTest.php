@@ -7,11 +7,14 @@ use App\Identity\Application\AnonymizeCustomer\AnonymizeCustomer;
 use App\Identity\Domain\Entity\Address;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Exception\AccountDeletionBlocked;
+use App\Notification\Domain\Entity\PushDevice;
+use App\Notification\Domain\Enum\PushPlatform;
 use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Exception\PaymentGatewayFailure;
 use App\Tests\Double\BookingFixtures;
 use App\Tests\Double\InMemoryPaymentGateway;
 use App\Tests\Double\InMemoryReservationRepository;
+use App\Tests\Double\Notification\InMemoryPushDeviceRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -23,6 +26,7 @@ final class AnonymizeCustomerTest extends TestCase
     private InMemoryReservationRepository $reservations;
     private InMemoryPaymentGateway $gateway;
     private AnonymizeCustomer $anonymize;
+    private InMemoryPushDeviceRepository $pushDevices;
     private \DateTimeImmutable $now;
 
     protected function setUp(): void
@@ -30,7 +34,8 @@ final class AnonymizeCustomerTest extends TestCase
         $this->customers = new InMemoryCustomerRepository();
         $this->reservations = new InMemoryReservationRepository();
         $this->gateway = new InMemoryPaymentGateway();
-        $this->anonymize = new AnonymizeCustomer($this->customers, $this->reservations, $this->gateway);
+        $this->pushDevices = new InMemoryPushDeviceRepository();
+        $this->anonymize = new AnonymizeCustomer($this->customers, $this->reservations, $this->gateway, $this->pushDevices);
         $this->now = new \DateTimeImmutable('2026-12-10 12:00:00');
     }
 
@@ -74,6 +79,19 @@ final class AnonymizeCustomerTest extends TestCase
         // The accounting record is kept, linked to the anonymized customer.
         self::assertSame($customer, $this->reservations->findById((int) $past->getId())?->getCustomer());
         self::assertSame('pi_1', $past->getPaymentIntentId());
+    }
+
+    public function testForgetsThePushTokensOfTheCustomersDevices(): void
+    {
+        $customer = $this->customerWithData();
+        $other = $this->customerWithData('cus_other');
+        $this->pushDevices->save(new PushDevice($customer, 'token-a', PushPlatform::ANDROID, $this->now));
+        $this->pushDevices->save(new PushDevice($other, 'token-b', PushPlatform::IOS, $this->now));
+
+        ($this->anonymize)($customer, $this->now);
+
+        self::assertNull($this->pushDevices->findOneByToken('token-a'));
+        self::assertNotNull($this->pushDevices->findOneByToken('token-b'));
     }
 
     public function testDeletesTheCustomerAtThePaymentProvider(): void
