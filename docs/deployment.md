@@ -141,6 +141,7 @@ déployer **le même commit** en production.
 | toutes les 5 min | `app:reservations:expire` (réservations impayées) | `scheduler` (Symfony Scheduler, #126) |
 | toutes les 5 min | `app:reservations:complete-ended` (réservations terminées) | `scheduler` |
 | toutes les heures | `app:reservations:retry-overtime` (dépassements refusés) | `scheduler` |
+| tous les jours | `app:payments:purge-processed-events` (déduplication du webhook Stripe, 30 jours) | `scheduler` |
 | tous les jours à 3 h UTC | `app:customers:purge-deactivated` (RGPD) | `cron` (`docker/prod/crontab`) |
 
 Le planning `reservations` est la source de vérité pour les réservations ; il
