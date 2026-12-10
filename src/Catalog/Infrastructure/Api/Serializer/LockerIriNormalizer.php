@@ -15,12 +15,11 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 /**
  * Keeps the "/api/lockers/{id}" IRI for the Locker entity, which is no longer
- * an API resource: the resources still exposed as entities (Reservation,
- * LockerAction, LockerEvent) reference a locker by this IRI, in both
- * directions. Without it, the whole entity would be embedded (hardware id
- * included) and an IRI could no longer be written.
+ * an API resource: Reservation, still exposed as an entity, references its
+ * locker by this IRI in both directions. Without it, the whole entity would be
+ * embedded (hardware id included) and an IRI could no longer be written.
  *
- * Can be removed once no exposed entity references Locker (#105, #106).
+ * Can be removed once Reservation is exposed through DTOs (#105).
  */
 final class LockerIriNormalizer implements NormalizerInterface, DenormalizerInterface
 {

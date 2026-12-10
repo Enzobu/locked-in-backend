@@ -5,7 +5,6 @@ namespace App\Identity\Domain\Entity;
 use App\Catalog\Domain\Entity\Company;
 use App\Identity\Infrastructure\Doctrine\Repository\UserRepository;
 use Doctrine\ORM\Mapping as ORM;
-use Symfony\Component\Serializer\Annotation\Ignore;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
@@ -34,11 +33,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column]
     private ?string $password = null;
 
-    // Company is no longer an API resource (#104): wherever a User is still
-    // embedded (LockerAction.requestedByUser), do not embed the whole company.
     #[ORM\ManyToOne(inversedBy: 'users')]
     #[ORM\JoinColumn(nullable: false)]
-    #[Ignore]
     private ?Company $company = null;
 
     #[ORM\Column(length: 255)]

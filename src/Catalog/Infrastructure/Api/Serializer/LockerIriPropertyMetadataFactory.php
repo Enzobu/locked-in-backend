@@ -14,7 +14,7 @@ use Symfony\Component\TypeInfo\Type\ObjectType;
  * Documents a relation to the Locker entity as the IRI written and read by
  * LockerIriNormalizer, instead of an embedded entity.
  *
- * Can be removed with LockerIriNormalizer (#105, #106).
+ * Can be removed with LockerIriNormalizer (#105).
  */
 #[AsDecorator('api_platform.metadata.property.metadata_factory')]
 final class LockerIriPropertyMetadataFactory implements PropertyMetadataFactoryInterface

@@ -155,7 +155,7 @@ Mis en place par #104. Une ressource sans écriture n'a ni DTO d'entrée, ni pro
 - `LockerIriNormalizer` : l'entité `Locker` est sérialisée en IRI ; une IRI est résolue en entité (400 si elle est invalide ou inconnue, ou si la valeur n'est pas une chaîne) ;
 - `LockerIriPropertyMetadataFactory` : la propriété est documentée comme IRI dans OpenAPI, au lieu de l'entité embarquée.
 
-Les deux classes sont à supprimer quand `Reservation` ne sera plus exposée en entité (#105). Pour une entité qui n'est plus une ressource et qu'on ne référence pas par IRI (`Company` dans `User`), la relation est ignorée (`#[Ignore]`), comme pour `Address`.
+Les deux classes sont à supprimer quand `Reservation` ne sera plus exposée en entité (#105).
 
 ## Vérification avec deptrac
 

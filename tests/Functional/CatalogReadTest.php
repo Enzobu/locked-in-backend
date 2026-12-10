@@ -5,8 +5,6 @@ namespace App\Tests\Functional;
 use App\Booking\Domain\Entity\Reservation;
 use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Enum\LockerStatus;
-use App\Device\Domain\Entity\LockerAction;
-use App\Identity\Domain\Entity\User;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\RouterInterface;
 
@@ -285,26 +283,5 @@ final class CatalogReadTest extends AbstractApiTestCase
         $this->em->clear();
         self::assertSame(1, $this->em->getRepository(Locker::class)->count([]));
         self::assertSame(0, $this->em->getRepository(Reservation::class)->count([]));
-    }
-
-    public function testLockerActionStillReferencesItsLockerByIri(): void
-    {
-        $locker = $this->createLocker();
-        $locker->setHardwareId('HW-SECRET');
-        $operator = (new User())->setEmail('operator@test.com')->setPassword('hash')
-            ->setFirstname('Op')->setLastname('Erator')->setCompany($locker->getLockerBay()->getCompany());
-        $action = (new LockerAction())->setLocker($locker)->setType('open')
-            ->setRequestedAt(new \DateTimeImmutable())->setRequestedByUser($operator);
-        $this->em->persist($operator);
-        $this->em->persist($action);
-        $this->em->flush();
-
-        $response = $this->getJson('/api/locker_actions/'.$action->getId());
-
-        self::assertSame('/api/lockers/'.$locker->getId(), $response['locker']);
-        self::assertStringNotContainsString('HW-SECRET', json_encode($response));
-        // Company is no longer a resource: it must not be embedded in the operator.
-        self::assertArrayNotHasKey('company', $response['requestedByUser']);
-        self::assertStringNotContainsString($locker->getLockerBay()->getCompany()->getSiret(), json_encode($response));
     }
 }
