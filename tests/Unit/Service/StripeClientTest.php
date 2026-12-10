@@ -37,7 +37,7 @@ final class StripeClientTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Stripe secret key is not configured.');
 
-        (new StripeClient($this->createMock(HttpClientInterface::class), '', 'whsec_test'))->createPaymentIntent([]);
+        (new StripeClient($this->createStub(HttpClientInterface::class), '', 'whsec_test'))->createPaymentIntent([]);
     }
 
     public function testRequestRejectsInvalidJsonAndErrorResponses(): void
@@ -65,7 +65,7 @@ final class StripeClientTest extends TestCase
         $secret = 'whsec_test';
         $signature = hash_hmac('sha256', $timestamp.'.'.$payload, $secret);
 
-        $client = new StripeClient($this->createMock(HttpClientInterface::class), 'sk_test', $secret);
+        $client = new StripeClient($this->createStub(HttpClientInterface::class), 'sk_test', $secret);
 
         self::assertSame(
             ['type' => 'payment_intent.succeeded'],
@@ -75,7 +75,7 @@ final class StripeClientTest extends TestCase
 
     public function testWebhookValidationFailures(): void
     {
-        $client = new StripeClient($this->createMock(HttpClientInterface::class), 'sk_test', '');
+        $client = new StripeClient($this->createStub(HttpClientInterface::class), 'sk_test', '');
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Stripe webhook secret is not configured.');
         $client->verifyAndDecodeWebhook('{}', 't=1,v1=x');
@@ -83,7 +83,7 @@ final class StripeClientTest extends TestCase
 
     public function testWebhookRejectsMissingMalformedInvalidSignatureAndJson(): void
     {
-        $client = new StripeClient($this->createMock(HttpClientInterface::class), 'sk_test', 'whsec_test');
+        $client = new StripeClient($this->createStub(HttpClientInterface::class), 'sk_test', 'whsec_test');
 
         foreach ([null, '', 'bad-header'] as $header) {
             try {
@@ -114,7 +114,7 @@ final class StripeClientTest extends TestCase
 
     private function httpClientWithResponse(ResponseInterface $response): HttpClientInterface
     {
-        $httpClient = $this->createMock(HttpClientInterface::class);
+        $httpClient = $this->createStub(HttpClientInterface::class);
         $httpClient->method('request')->willReturn($response);
 
         return $httpClient;
@@ -129,7 +129,7 @@ final class StripeClientTest extends TestCase
     {
         $response = $this->createMock(ResponseInterface::class);
         $response->method('getStatusCode')->willReturn($statusCode);
-        $response->method('getContent')->with(false)->willReturn($content);
+        $response->expects(self::any())->method('getContent')->with(false)->willReturn($content);
 
         return $response;
     }

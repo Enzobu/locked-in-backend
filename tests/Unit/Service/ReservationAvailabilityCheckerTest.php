@@ -19,10 +19,10 @@ final class ReservationAvailabilityCheckerTest extends TestCase
 {
     private function checker(array $overlaps = []): ReservationAvailabilityChecker
     {
-        $repository = $this->createMock(ReservationRepository::class);
+        $repository = $this->createStub(ReservationRepository::class);
         $repository->method('findOverlapping')->willReturn($overlaps);
 
-        return new ReservationAvailabilityChecker($repository, $this->createMock(EntityManagerInterface::class));
+        return new ReservationAvailabilityChecker($repository, $this->createStub(EntityManagerInterface::class));
     }
 
     private function locker(LockerStatus $status = LockerStatus::AVAILABLE, ?int $min = 60, ?int $max = 720): Locker

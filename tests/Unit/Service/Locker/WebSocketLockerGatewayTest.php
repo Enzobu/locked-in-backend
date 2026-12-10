@@ -53,7 +53,7 @@ final class WebSocketLockerGatewayTest extends TestCase
 
     public function testPopNextCommandReturnsNullForEmptyQueue(): void
     {
-        $redis = $this->createMock(Redis::class);
+        $redis = $this->createStub(Redis::class);
         $redis->method('lPop')->willReturn(false);
 
         self::assertNull((new PendingCommandRegistry($redis))->popNextCommand('device-a'));
@@ -61,7 +61,7 @@ final class WebSocketLockerGatewayTest extends TestCase
 
     private function redisReturningResponse(?array $response): Redis
     {
-        $redis = $this->createMock(Redis::class);
+        $redis = $this->createStub(Redis::class);
         $redis->method('rPush')->willReturn(1);
         $redis->method('expire')->willReturn(true);
         $redis->method('get')->willReturn($response === null ? false : json_encode($response, JSON_THROW_ON_ERROR));
