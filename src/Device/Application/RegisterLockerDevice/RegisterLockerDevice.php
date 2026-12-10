@@ -40,7 +40,7 @@ final class RegisterLockerDevice
 
         $now = $this->clock->now();
         $secret = DeviceSecret::generate();
-        $device = new LockerDevice($command->identifier, $lockerBay, $now);
+        $device = new LockerDevice($command->identifier, $lockerBay, $now, $command->channelCount);
         $device->issueCredentials($secret, $now);
         $this->devices->save($device);
 

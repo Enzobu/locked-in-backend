@@ -54,4 +54,10 @@ final class LockerDeviceRepository implements LockerDeviceRepositoryInterface
             throw DeviceIdentifierTaken::of($device->getIdentifier(), $e);
         }
     }
+
+    public function remove(LockerDevice $device): void
+    {
+        $this->entityManager->remove($device);
+        $this->entityManager->flush();
+    }
 }

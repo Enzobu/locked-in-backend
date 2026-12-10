@@ -12,6 +12,7 @@ use App\Catalog\Domain\Entity\Specification;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\Device\Domain\Entity\LockerAction;
 use App\Device\Domain\Entity\LockerDevice;
+use App\Device\Domain\Enum\DoorState;
 use App\Device\Domain\Entity\LockerEvent;
 use App\Device\Domain\Enum\LockerActionStatus;
 use App\Identity\Domain\Entity\Address;
@@ -308,6 +309,11 @@ class AppFixtures extends Fixture
                         ->setStatus($status)
                         ->setLastSeenAt($this->lastSeenForStatus($status, $now, $faker))
                         ->wireTo($device, $channel);
+                    // Last door state reported by the board (#89): closed, unless in use.
+                    $locker->recordDoorState(
+                        $status === LockerStatus::OCCUPIED && $faker->boolean(20) ? DoorState::OPEN : DoorState::CLOSED,
+                        $now->modify(sprintf('-%d minutes', $faker->numberBetween(1, 600))),
+                    );
 
                     $entityManager->persist($locker);
 

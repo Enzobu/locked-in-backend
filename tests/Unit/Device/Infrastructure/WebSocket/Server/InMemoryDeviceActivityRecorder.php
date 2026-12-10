@@ -17,6 +17,9 @@ final class InMemoryDeviceActivityRecorder implements DeviceActivityRecorder
     /** @var list<array{deviceId: string, channel: int, type: string, payload: array<string, mixed>}> */
     public array $doorEvents = [];
 
+    /** @var list<string> "<deviceId> <channel> open|closed" */
+    public array $doorStates = [];
+
     /** @var list<\DateTimeImmutable> */
     public array $offlineChecks = [];
 
@@ -33,6 +36,11 @@ final class InMemoryDeviceActivityRecorder implements DeviceActivityRecorder
     public function doorEvent(string $deviceId, int $channel, string $type, array $payload, \DateTimeImmutable $occurredAt): void
     {
         $this->doorEvents[] = ['deviceId' => $deviceId, 'channel' => $channel, 'type' => $type, 'payload' => $payload];
+    }
+
+    public function doorState(string $deviceId, int $channel, bool $open, \DateTimeImmutable $at): void
+    {
+        $this->doorStates[] = $deviceId.' '.$channel.' '.($open ? 'open' : 'closed');
     }
 
     public function detectOfflineDevices(\DateTimeImmutable $now): void

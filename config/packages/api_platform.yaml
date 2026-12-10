@@ -11,6 +11,8 @@ api_platform:
             - '%kernel.project_dir%/src/Booking/Infrastructure/Api/Resource'
             - '%kernel.project_dir%/src/Payment/Infrastructure/Api/Resource'
             - '%kernel.project_dir%/src/Notification/Infrastructure/Api/Resource'
+            - '%kernel.project_dir%/src/Device/Infrastructure/Api/Resource'
+            - '%kernel.project_dir%/src/Audit/Infrastructure/Api/Resource'
     formats:
         jsonld: ['application/ld+json']
         json: ['application/json']
@@ -21,6 +23,10 @@ api_platform:
         json: ['application/json']
     defaults:
         stateless: true
+        # Every list is paginated: 30 items per page, ?itemsPerPage= up to 100 (#89).
+        pagination_items_per_page: 30
+        pagination_client_items_per_page: true
+        pagination_maximum_items_per_page: 100
         cache_headers:
             vary: ['Content-Type', 'Authorization', 'Origin']
 

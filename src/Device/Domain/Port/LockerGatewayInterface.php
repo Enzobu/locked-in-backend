@@ -14,6 +14,7 @@ interface LockerGatewayInterface
 {
     public const DISCONNECT_SECRET_ROTATED = 'secret_rotated';
     public const DISCONNECT_CREDENTIALS_REVOKED = 'credentials_revoked';
+    public const DISCONNECT_DEVICE_DELETED = 'device_deleted';
 
     /**
      * Sends an "open" command to the device driving the locker and waits for its answer.

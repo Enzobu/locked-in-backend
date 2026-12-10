@@ -22,6 +22,10 @@ class LockerDevice
     // Same alphabet and length as the identifier accepted by the WebSocket server.
     public const IDENTIFIER_PATTERN = '/^[A-Za-z0-9._:-]{1,100}$/';
 
+    // Doors a board drives (#89): 8 by default, 64 at most (protocol limit).
+    public const DEFAULT_CHANNEL_COUNT = 8;
+    public const MAX_CHANNEL_COUNT = 64;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -55,7 +59,11 @@ class LockerDevice
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
-    public function __construct(string $identifier, LockerBay $lockerBay, ?\DateTimeImmutable $createdAt = null)
+    // Number of doors of the board: a locker is wired to a channel from 1 to it.
+    #[ORM\Column(type: 'smallint', options: ['unsigned' => true, 'default' => self::DEFAULT_CHANNEL_COUNT])]
+    private int $channelCount = self::DEFAULT_CHANNEL_COUNT;
+
+    public function __construct(string $identifier, LockerBay $lockerBay, ?\DateTimeImmutable $createdAt = null, int $channelCount = self::DEFAULT_CHANNEL_COUNT)
     {
         if (preg_match(self::IDENTIFIER_PATTERN, $identifier) !== 1) {
             throw new \InvalidArgumentException('A device identifier is 1 to 100 letters, digits or "._:-".');
@@ -64,6 +72,39 @@ class LockerDevice
         $this->identifier = $identifier;
         $this->lockerBay = $lockerBay;
         $this->createdAt = $createdAt ?? new \DateTimeImmutable();
+        $this->changeChannelCount($channelCount);
+    }
+
+    public function getChannelCount(): int
+    {
+        return $this->channelCount;
+    }
+
+    public function hasChannel(int $channel): bool
+    {
+        return $channel >= 1 && $channel <= $this->channelCount;
+    }
+
+    /**
+     * The wiring stays consistent: UpdateLockerDevice refuses a count below
+     * a wired channel.
+     */
+    public function changeChannelCount(int $channelCount): void
+    {
+        if ($channelCount < 1 || $channelCount > self::MAX_CHANNEL_COUNT) {
+            throw new \InvalidArgumentException(\sprintf('A device drives 1 to %d doors.', self::MAX_CHANNEL_COUNT));
+        }
+
+        $this->channelCount = $channelCount;
+    }
+
+    /**
+     * The board was installed in another bay. Only when no locker is wired
+     * to it (checked by UpdateLockerDevice).
+     */
+    public function moveTo(LockerBay $lockerBay): void
+    {
+        $this->lockerBay = $lockerBay;
     }
 
     public function getId(): ?int

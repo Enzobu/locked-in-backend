@@ -24,9 +24,14 @@ final class AdminLockerActivityQuery
     /**
      * @return Paginator<LockerAction>
      */
-    public function paginateActions(?Company $scope, ?int $lockerId, int $offset, ?int $limit): Paginator
+    public function paginateActions(?Company $scope, ?int $lockerId, int $offset, ?int $limit, bool $remoteOnly = false): Paginator
     {
-        $qb = $this->query(LockerAction::class, 'a', $scope, $lockerId)
+        $qb = $this->query(LockerAction::class, 'a', $scope, $lockerId);
+        if ($remoteOnly) {
+            // Opened by a back-office user (#89).
+            $qb->andWhere('a.requestedByUser IS NOT NULL');
+        }
+        $qb
             ->orderBy('a.requestedAt', 'DESC')
             ->addOrderBy('a.id', 'DESC')
             ->setFirstResult($offset)

@@ -102,6 +102,17 @@ deptrac:
           collectors:
               - { type: classLike, value: '^App\\Notification\\Infrastructure\\.*' }
 
+        # --- Audit (#89) ------------------------------------------------
+        - name: Audit_Domain
+          collectors:
+              - { type: classLike, value: '^App\\Audit\\Domain\\.*' }
+        - name: Audit_Application
+          collectors:
+              - { type: classLike, value: '^App\\Audit\\Application\\.*' }
+        - name: Audit_Infrastructure
+          collectors:
+              - { type: classLike, value: '^App\\Audit\\Infrastructure\\.*' }
+
         # --- Shared -----------------------------------------------------
         - name: Shared_Domain
           collectors:
@@ -191,6 +202,14 @@ deptrac:
         Notification_Infrastructure:
             [Notification_Domain, Notification_Application, Shared_Domain, Shared_Application, Shared_Infrastructure,
              Identity_Domain, Http]
+
+        # Audit reads who acted (Identity, Catalog for the company scope); no
+        # module depends on it: it listens to the admin API responses.
+        Audit_Domain: [Shared_Domain]
+        Audit_Application: [Audit_Domain, Shared_Domain, Shared_Application, Identity_Domain, Identity_Application, Catalog_Domain]
+        Audit_Infrastructure:
+            [Audit_Domain, Audit_Application, Shared_Domain, Shared_Application, Shared_Infrastructure,
+             Identity_Domain, Identity_Application, Catalog_Domain, Http]
 
         Shared_Domain: []
         Shared_Application: [Shared_Domain]

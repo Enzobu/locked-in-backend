@@ -124,7 +124,7 @@ final class AdminCatalogApiTest extends AbstractAdminApiTestCase
         $bayB = $this->as($this->admin, 'GET', '/api/admin/locker-bays/'.$this->lockerB->getLockerBay()->getId())->toArray();
         self::assertSame($this->companyB->getId(), $bayB['company']['id']);
         self::assertSame(
-            ['total' => 1, 'available' => 0, 'reserved' => 0, 'occupied' => 0, 'outOfOrder' => 1, 'offline' => 0],
+            ['total' => 1, 'available' => 0, 'reserved' => 0, 'occupied' => 0, 'outOfOrder' => 1, 'offline' => 0, 'openDoors' => 0],
             array_diff_key($bayB['lockers'], ['@id' => true, '@type' => true]),
         );
     }

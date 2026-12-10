@@ -8,6 +8,7 @@ use App\Catalog\Infrastructure\Doctrine\Repository\LockerRepository;
 use App\Device\Domain\Entity\LockerAction;
 use App\Device\Domain\Entity\LockerDevice;
 use App\Device\Domain\Entity\LockerEvent;
+use App\Device\Domain\Enum\DoorState;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
@@ -57,6 +58,13 @@ class Locker
 
     #[ORM\Column(type: 'smallint', nullable: true, options: ['unsigned' => true])]
     private ?int $channel = null;
+
+    // Last state of the door reported by its board (#89), and when it changed.
+    #[ORM\Column(length: 20, enumType: DoorState::class, options: ['default' => 'unknown'])]
+    private DoorState $doorState = DoorState::UNKNOWN;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $doorStateChangedAt = null;
 
     /**
      * @var Collection<int, Reservation>
@@ -255,6 +263,11 @@ class Locker
             throw new \InvalidArgumentException('A door channel starts at 1.');
         }
 
+        if ($this->device !== $device || $this->channel !== $channel) {
+            // Another door: what was known about the previous one no longer applies.
+            $this->forgetDoorState();
+        }
+
         $this->device = $device;
         $this->channel = $channel;
 
@@ -265,7 +278,43 @@ class Locker
     {
         $this->device = null;
         $this->channel = null;
+        $this->forgetDoorState();
 
         return $this;
+    }
+
+    public function getDoorState(): DoorState
+    {
+        return $this->doorState;
+    }
+
+    public function getDoorStateChangedAt(): ?\DateTimeImmutable
+    {
+        return $this->doorStateChangedAt;
+    }
+
+    /**
+     * Records the door state reported by the board (#89). A report older than
+     * the known state is ignored. Returns true when the state changed.
+     */
+    public function recordDoorState(DoorState $state, \DateTimeImmutable $at): bool
+    {
+        if ($this->doorStateChangedAt !== null && $at < $this->doorStateChangedAt) {
+            return false;
+        }
+        if ($state === $this->doorState) {
+            return false;
+        }
+
+        $this->doorState = $state;
+        $this->doorStateChangedAt = $at;
+
+        return true;
+    }
+
+    private function forgetDoorState(): void
+    {
+        $this->doorState = DoorState::UNKNOWN;
+        $this->doorStateChangedAt = null;
     }
 }

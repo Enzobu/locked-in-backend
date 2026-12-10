@@ -23,10 +23,14 @@ use App\Catalog\Infrastructure\Api\Processor\Admin\ChangeLockerPriceProcessor;
 use App\Catalog\Infrastructure\Api\Processor\Admin\CreateLockerProcessor;
 use App\Catalog\Infrastructure\Api\Processor\Admin\UpdateLockerProcessor;
 use App\Catalog\Infrastructure\Api\Provider\Admin\AdminLockerProvider;
+use App\Device\Application\DevicePresence;
+use App\Device\Domain\Enum\DoorState;
 
 /**
  * Locker as managed in the admin API. Operators see the lockers of their
- * company and set their price; creating or editing a locker is for platform
+ * company, with their live status (#89: board online, door state, last
+ * message), set their price and open them remotely (POST
+ * /admin/lockers/{id}/open); creating or editing a locker is for platform
  * admins. Reservations, actions and events of a locker are listed by
  * /admin/reservations, /admin/locker-actions and /admin/locker-events.
  */
@@ -43,6 +47,7 @@ use App\Catalog\Infrastructure\Api\Provider\Admin\AdminLockerProvider;
                     new Parameter(name: 'lockerBayId', in: 'query', description: 'Only the lockers of this bay.', required: false, schema: ['type' => 'integer']),
                     new Parameter(name: 'status', in: 'query', description: 'Only the lockers with this status.', required: false, schema: ['type' => 'string', 'enum' => ['available', 'reserved', 'occupied', 'out_of_order', 'offline']]),
                     new Parameter(name: 'q', in: 'query', description: 'Search on number or device identifier.', required: false, schema: ['type' => 'string']),
+                    new Parameter(name: 'doorState', in: 'query', description: 'Only the lockers whose door is in this state (#89).', required: false, schema: ['type' => 'string', 'enum' => ['open', 'closed', 'unknown']]),
                 ],
                 extensionProperties: ['x-apiplatform-tag' => 'admin'],
             ),
@@ -95,14 +100,20 @@ final class AdminLockerResource
         public readonly ?AdminSpecificationReference $specification = null,
         public readonly ?int $priceCents = null,
         public readonly LockerStatus $status = LockerStatus::AVAILABLE,
+        // Live status (#89): the board driving the door sent a message
+        // recently (false when not wired), last message of that board, and
+        // last state of the door reported by it.
+        public readonly bool $online = false,
         public readonly ?\DateTimeImmutable $lastSeenAt = null,
+        public readonly DoorState $doorState = DoorState::UNKNOWN,
+        public readonly ?\DateTimeImmutable $doorStateChangedAt = null,
         public readonly ?AdminLockerBayReference $lockerBay = null,
         public readonly ?\DateTimeImmutable $createdAt = null,
         public readonly ?\DateTimeImmutable $updatedAt = null,
     ) {
     }
 
-    public static function fromEntity(Locker $locker): self
+    public static function fromEntity(Locker $locker, DevicePresence $presence): self
     {
         $specification = $locker->getSpecification();
         $lockerBay = $locker->getLockerBay();
@@ -114,7 +125,10 @@ final class AdminLockerResource
             specification: $specification !== null ? AdminSpecificationReference::fromEntity($specification) : null,
             priceCents: $locker->getPriceCents(),
             status: $locker->getStatus(),
-            lastSeenAt: $locker->getLastSeenAt(),
+            online: $presence->isOnline($locker->getDevice()),
+            lastSeenAt: $locker->getDevice()?->getLastSeenAt() ?? $locker->getLastSeenAt(),
+            doorState: $locker->getDoorState(),
+            doorStateChangedAt: $locker->getDoorStateChangedAt(),
             lockerBay: $lockerBay !== null ? AdminLockerBayReference::fromEntity($lockerBay) : null,
             createdAt: $locker->getCreatedAt(),
             updatedAt: $locker->getUpdatedAt(),

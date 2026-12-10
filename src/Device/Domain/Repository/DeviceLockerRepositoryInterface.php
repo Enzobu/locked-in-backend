@@ -49,4 +49,11 @@ interface DeviceLockerRepositoryInterface
      * @throws InvalidDoorWiring when another locker took the channel meanwhile
      */
     public function saveWiring(Locker $locker): void;
+
+    /**
+     * Every locker wired to the device, by channel.
+     *
+     * @return list<Locker>
+     */
+    public function findWiredLockers(LockerDevice $device): array;
 }

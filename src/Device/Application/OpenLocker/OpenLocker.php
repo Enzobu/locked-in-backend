@@ -29,10 +29,20 @@ final class OpenLocker
      */
     public function __invoke(OpenLockerCommand $command): LockerCommandResult
     {
+        return $this->open($command)->result;
+    }
+
+    /**
+     * Same as __invoke(), with the action recorded.
+     */
+    public function open(OpenLockerCommand $command): LockerOpening
+    {
         $action = (new LockerAction())
             ->setLocker($command->locker)
             ->setType(LockerAction::TYPE_OPEN)
             ->setRequestedByCustomer($command->requestedBy)
+            ->setRequestedByUser($command->requestedByUser)
+            ->setReason($command->reason)
             ->setReservation($command->reservation)
             ->setStatus(LockerActionStatus::PENDING);
         $this->lockerActions->save($action);
@@ -52,7 +62,7 @@ final class OpenLocker
             $result->isSuccessful() ? null : ($result->error ?? $result->outcome->value),
         );
 
-        return $result;
+        return new LockerOpening($action, $result);
     }
 
     private function complete(LockerAction $action, LockerActionStatus $status, ?string $error): void

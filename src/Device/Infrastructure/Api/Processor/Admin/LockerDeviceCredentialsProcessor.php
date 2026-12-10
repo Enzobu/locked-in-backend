@@ -8,6 +8,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Device\Application\RevokeDeviceCredentials\RevokeDeviceCredentials;
 use App\Device\Application\RotateDeviceSecret\RotateDeviceSecret;
+use App\Device\Infrastructure\Api\Provider\Admin\AdminLockerDeviceResources;
 use App\Device\Infrastructure\Api\Resource\Admin\AdminLockerDeviceResource;
 use App\Device\Infrastructure\Doctrine\Admin\AdminLockerDeviceQuery;
 use App\Identity\Application\AdminScope;
@@ -26,6 +27,7 @@ final class LockerDeviceCredentialsProcessor implements ProcessorInterface
         private readonly AdminScope $scope,
         private readonly RotateDeviceSecret $rotateSecret,
         private readonly RevokeDeviceCredentials $revokeCredentials,
+        private readonly AdminLockerDeviceResources $resources,
     ) {
     }
 
@@ -35,8 +37,12 @@ final class LockerDeviceCredentialsProcessor implements ProcessorInterface
         $device = ($id !== null ? $this->query->findDevice($id, $this->scope->company()) : null)
             ?? throw new NotFoundHttpException('Locker device not found.');
 
-        return $operation->getName() === 'api_admin_locker_devices_revoke'
-            ? AdminLockerDeviceResource::fromEntity(($this->revokeCredentials)($device))
-            : AdminLockerDeviceResource::withSecret(($this->rotateSecret)($device));
+        if ($operation->getName() === 'api_admin_locker_devices_revoke') {
+            return $this->resources->one(($this->revokeCredentials)($device));
+        }
+
+        $credentials = ($this->rotateSecret)($device);
+
+        return $this->resources->one($credentials->device, $credentials->secret);
     }
 }

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Device\Infrastructure\Api;
 
 use App\Device\Domain\Exception\DeviceIdentifierTaken;
+use App\Device\Domain\Exception\DeviceInUse;
 use App\Device\Domain\Exception\InvalidDoorWiring;
+use App\Device\Domain\Exception\MissingOpeningReason;
 use App\Device\Domain\Exception\UnknownDeviceReference;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -35,9 +37,11 @@ final class DeviceHttpErrors
     public static function translate(\Throwable $e): ?HttpException
     {
         return match (true) {
-            $e instanceof DeviceIdentifierTaken => new ConflictHttpException($e->getMessage(), $e),
+            $e instanceof DeviceIdentifierTaken,
+            $e instanceof DeviceInUse => new ConflictHttpException($e->getMessage(), $e),
             $e instanceof InvalidDoorWiring && $e->reason === InvalidDoorWiring::CHANNEL_TAKEN => new ConflictHttpException($e->getMessage(), $e),
             $e instanceof InvalidDoorWiring,
+            $e instanceof MissingOpeningReason,
             $e instanceof UnknownDeviceReference => new UnprocessableEntityHttpException($e->getMessage(), $e),
             default => null,
         };

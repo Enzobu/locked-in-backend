@@ -392,8 +392,9 @@ final class LockerHub
     }
 
     /**
-     * Records a change of door state. The first state learnt from a heartbeat
-     * (after a reconnection) is recorded only for an open door, and never
+     * Records a change of door state: always as the live state of the locker
+     * (#89); as a door event, except the first state learnt from a heartbeat
+     * (after a reconnection), recorded only for an open door, and never
      * raises a forced-opening alert: the opening may predate the connection.
      */
     private function applyDoorState(DeviceSession $session, int $channel, bool $open, \DateTimeImmutable $now, string $source): void
@@ -404,11 +405,12 @@ final class LockerHub
         }
 
         $session->doors[$channel] = ['open' => $open, 'since' => $now, 'alerted' => false];
+        $deviceId = (string) $session->deviceId;
+        $this->activity->doorState($deviceId, $channel, $open, $now);
         if ($known === null && $source === 'heartbeat' && !$open) {
             return;
         }
 
-        $deviceId = (string) $session->deviceId;
         if (!$open) {
             $payload = ['source' => $source];
             if ($known !== null) {

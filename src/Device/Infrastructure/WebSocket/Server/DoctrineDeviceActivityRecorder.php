@@ -8,6 +8,9 @@ use App\Device\Application\DetectOfflineDevices\DetectOfflineDevices;
 use App\Device\Application\RecordDeviceSeen\RecordDeviceSeen;
 use App\Device\Application\RecordDoorEvent\RecordDoorEvent;
 use App\Device\Application\RecordDoorEvent\RecordDoorEventCommand;
+use App\Device\Application\RecordDoorState\RecordDoorState;
+use App\Device\Application\RecordDoorState\RecordDoorStateCommand;
+use App\Device\Domain\Enum\DoorState;
 use App\Device\Application\RecordDeviceSeen\RecordDeviceSeenCommand;
 use App\Device\Application\RecordLockerEvent\RecordLockerEvent;
 use App\Device\Application\RecordLockerEvent\RecordLockerEventCommand;
@@ -23,6 +26,7 @@ final class DoctrineDeviceActivityRecorder implements DeviceActivityRecorder
         private readonly RecordDeviceSeen $recordDeviceSeen,
         private readonly RecordLockerEvent $recordLockerEvent,
         private readonly RecordDoorEvent $recordDoorEvent,
+        private readonly RecordDoorState $recordDoorState,
         private readonly DetectOfflineDevices $detectOfflineDevices,
         private readonly DatabaseGuard $database,
         // Seconds without any message after which a board is offline; 0 disables the detection.
@@ -49,6 +53,14 @@ final class DoctrineDeviceActivityRecorder implements DeviceActivityRecorder
         $this->database->run(
             'record the door event',
             fn () => ($this->recordDoorEvent)(new RecordDoorEventCommand($deviceId, $channel, $type, $payload, $occurredAt)),
+        );
+    }
+
+    public function doorState(string $deviceId, int $channel, bool $open, \DateTimeImmutable $at): void
+    {
+        $this->database->run(
+            'record the door state',
+            fn () => ($this->recordDoorState)(new RecordDoorStateCommand($deviceId, $channel, $open ? DoorState::OPEN : DoorState::CLOSED, $at)),
         );
     }
 

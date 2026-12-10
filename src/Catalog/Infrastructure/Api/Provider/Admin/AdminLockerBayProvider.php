@@ -5,7 +5,6 @@ namespace App\Catalog\Infrastructure\Api\Provider\Admin;
 use ApiPlatform\Metadata\CollectionOperationInterface;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
-use App\Catalog\Domain\Entity\LockerBay;
 use App\Catalog\Infrastructure\Api\Resource\Admin\AdminLockerBayResource;
 use App\Catalog\Infrastructure\Doctrine\Repository\LockerBayRepository;
 use App\Identity\Application\AdminScope;
@@ -23,6 +22,7 @@ final class AdminLockerBayProvider implements ProviderInterface
         private readonly LockerBayRepository $lockerBays,
         private readonly AdminScope $scope,
         private readonly PaginatedCollection $paginatedCollection,
+        private readonly AdminLockerBayResources $resources,
     ) {
     }
 
@@ -37,17 +37,16 @@ final class AdminLockerBayProvider implements ProviderInterface
             $companyId = PaginatedCollection::intFilter($context, 'companyId');
             $search = PaginatedCollection::stringFilter($context, 'q');
 
-            return $this->paginatedCollection->provide(
-                $operation,
-                $context,
-                fn (int $offset, ?int $limit) => $this->lockerBays->paginateForAdmin($company, $companyId, $search, $offset, $limit),
-                static fn (LockerBay $lockerBay) => AdminLockerBayResource::fromEntity($lockerBay),
-            );
+            return $this->paginatedCollection->provideCounted($operation, $context, function (int $offset, ?int $limit) use ($company, $companyId, $search): array {
+                $paginator = $this->lockerBays->paginateForAdmin($company, $companyId, $search, $offset, $limit);
+
+                return [$this->resources->many(iterator_to_array($paginator, false)), \count($paginator)];
+            });
         }
 
         $id = PaginatedCollection::id($uriVariables);
         $lockerBay = $id !== null ? $this->lockerBays->findOneForAdmin($id, $company) : null;
 
-        return $lockerBay !== null ? AdminLockerBayResource::fromEntity($lockerBay) : null;
+        return $lockerBay !== null ? $this->resources->one($lockerBay) : null;
     }
 }

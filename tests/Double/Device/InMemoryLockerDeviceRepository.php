@@ -140,4 +140,18 @@ final class InMemoryLockerDeviceRepository implements LockerDeviceRepositoryInte
         }
         ++$this->saves;
     }
+
+    public function findWiredLockers(LockerDevice $device): array
+    {
+        $lockers = array_values(array_filter($this->lockers, static fn (Locker $locker): bool => $locker->getDevice() === $device));
+        usort($lockers, static fn (Locker $a, Locker $b): int => $a->getChannel() <=> $b->getChannel());
+
+        return $lockers;
+    }
+
+    public function remove(LockerDevice $device): void
+    {
+        $this->devices = array_values(array_filter($this->devices, static fn (LockerDevice $d): bool => $d !== $device));
+        ++$this->saves;
+    }
 }
