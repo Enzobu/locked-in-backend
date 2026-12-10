@@ -2,12 +2,21 @@
 
 Il n'y a **pas de CI automatique** : chaque développeur lance les vérifications
 en local avant de pousser. Le workflow GitHub `CI` (`.github/workflows/ci.yml`)
-reste en déclenchement manuel (`workflow_dispatch`) et lance la même cible.
+ne se déclenche qu'à la main (onglet Actions, `workflow_dispatch`) et lance la
+même cible sur un runner GitHub.
 
 ```bash
 make up          # stack de dev démarrée (apache, database, redis)
 make check
 ```
+
+`make check` demande que **`make` soit installé** (`sudo apt install make`
+sous Debian/Ubuntu). Sans lui, lancer à la main, dans l'ordre, les commandes
+`docker compose exec -T apache …` des cibles du tableau ci-dessous (elles sont
+dans le [`Makefile`](../Makefile)). Avec une stack par worktree, exporter
+d'abord `COMPOSE_PROJECT_NAME` et les ports (voir le
+[README](../README.md#une-stack-par-worktree)) : les vérifications tournent
+alors dans la stack de ce worktree.
 
 `make check` s'exécute dans le conteneur `apache` et s'arrête au premier échec :
 
@@ -40,7 +49,7 @@ versionné à la racine et qui a été supprimé).
   à traiter plus tard.
 - Extensions `phpstan-symfony` (lit le conteneur compilé par `lint:container`)
   et `phpstan-doctrine`.
-- **Baseline** (`phpstan-baseline.neon`) : les erreurs présentes (78 au moment du merge) à
+- **Baseline** (`phpstan-baseline.neon`) : les erreurs présentes à
   l'introduction de PHPStan, pour ne pas modifier le code applicatif dans le
   même changement. Elle ne doit que diminuer : le nouveau code ne doit pas y
   ajouter d'entrée. Après avoir corrigé des erreurs, `make phpstan-baseline` la

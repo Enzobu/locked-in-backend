@@ -20,7 +20,6 @@ public/bundles
 config/jwt/*.pem
 tools
 tests
-postman
 docs
 docker/database
 docker/prod/*.env

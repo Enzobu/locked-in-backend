@@ -14,7 +14,7 @@ use Doctrine\Migrations\AbstractMigration;
  * Replaces the previous migrations (Version20260403095459, Version20260614211415,
  * Version20260614220000), which assumed a schema already created by
  * doctrine:schema:update and could not run on an empty database. A database
- * built before #79 must be aligned once, see docs/database.md.
+ * built before #79 is rebuilt from scratch (make db-reset).
  */
 final class Version20261210110833 extends AbstractMigration
 {

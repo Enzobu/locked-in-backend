@@ -1,6 +1,16 @@
 api_platform:
     title: Locked In API
-    description: API of the Locked In lockers (mobile app and back office).
+    description: |
+        API of the Locked In lockers.
+
+        - Customer API (mobile app) under `/api`: log in with `POST /api/login`.
+        - Back-office API under `/api/admin`: log in with `POST /api/admin/login`.
+          Filter this documentation with `?filter_tags[]=admin`.
+
+        Send the returned token as `Authorization: Bearer <token>`. It expires
+        after 15 minutes: renew it with `POST /api/token/refresh` (or
+        `POST /api/admin/token/refresh`) and the refresh token.
+        Lists are paginated (30 items, `?itemsPerPage=` up to 100).
     version: 1.0.0
     # Migrated modules expose DTO resources from Infrastructure/Api/Resource.
     # No entity carries #[ApiResource] any more (#101).

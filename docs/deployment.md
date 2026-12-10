@@ -166,6 +166,7 @@ déployer **le même commit** en production.
 |---|---|---|
 | toutes les 5 min | `app:reservations:expire` (réservations impayées) | `scheduler` (Symfony Scheduler, #126) |
 | toutes les 5 min | `app:reservations:complete-ended` (réservations terminées) | `scheduler` |
+| toutes les minutes | `app:reservations:send-reminders` (rappels de fin de réservation, #93) | `scheduler` |
 | toutes les heures | `app:reservations:retry-overtime` (dépassements refusés) | `scheduler` |
 | tous les jours | `app:payments:purge-processed-events` (déduplication du webhook Stripe, 30 jours) | `scheduler` |
 | toutes les heures | `app:invoices:sync` (factures et avoirs manquants, emails non partis, #91) | `scheduler` |
@@ -186,7 +187,7 @@ elle tourne deux fois.
 ## Worker Messenger
 
 Le worker consomme `MESSENGER_CONSUME_TRANSPORTS` (`async` par défaut, où sont
-routés les emails). Un nouveau transport (par exemple pour #90) s'ajoute à
+routés les emails et les notifications push). Un nouveau transport s'ajoute à
 cette variable, séparé par des espaces. Les messages en échec vont dans le
 transport `failed` : `make prod-console CMD="messenger:failed:show"`.
 
