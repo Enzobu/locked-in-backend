@@ -10,9 +10,9 @@ Le backend est un **monolithe modulaire** avec un découpage hexagonal léger. L
 |---|---|---|
 | `Identity` | Comptes, authentification, JWT | `User`, `Customer`, `Address`, cas d'usage `RegisterCustomer` et `UpdateCustomerProfile`, ressources API `Customer` et `BackOfficeUser` (DTO), user checker, garde du type de compte JWT, handler d'échec de login, limiteur d'inscription, contrôleur de changement de mot de passe |
 | `Catalog` | Offre de casiers | `Company`, `LockerBay`, `Locker`, `Specification`, `LockerStatus`, interface `LockerRepositoryInterface`, ressources API en lecture seule `LockerBay`, `Locker` et `Specification` (DTO) |
-| `Booking` | Réservations | `Reservation` (transitions d'état), `ReservationStatus`, tarification, disponibilité, synchronisation du statut des casiers, cas d'usage `CreateReservation`, `CancelReservation`, `CloseReservation` et `ExpireStaleReservations`, ressource API `Reservation` (DTO), commande d'expiration |
+| `Booking` | Réservations | `Reservation` (transitions d'état), `ReservationStatus`, tarification, disponibilité, synchronisation du statut des casiers, cas d'usage `CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`, `OpenReservationLocker`, politique d'accès au casier `LockerAccessPolicy`, ressource API `Reservation` (DTO, dont l'ouverture du casier), commande d'expiration |
 | `Payment` | Paiement Stripe | port `PaymentGatewayInterface` et son adapter Stripe, enums `PaymentStatus` et `RefundStatus`, cas d'usage `CreatePaymentIntent` et `HandlePaymentEvent`, ressource API `PaymentIntent` (DTO), contrôleur du webhook |
-| `Device` | Pilotage physique des casiers | `LockerAction`, `LockerEvent`, `LockerActionStatus`, port `LockerGatewayInterface` (résultat `LockerCommandOutcome`), cas d'usage `OpenLocker`, ressource API `LockerOpening` (DTO), passerelle WebSocket |
+| `Device` | Pilotage physique des casiers | `LockerAction`, `LockerEvent`, `LockerActionStatus`, port `LockerGatewayInterface` (résultat `LockerCommandOutcome`), cas d'usage `OpenLocker` et `RecordRefusedOpening`, passerelle WebSocket. Pas de ressource API : l'ouverture est exposée par `Booking` (#58) |
 | `Shared` | Briques communes (horloge, exceptions, types) | `TransactionManagerInterface` et son implémentation Doctrine, listener `ResponseStatus` (statut HTTP qui dépend du résultat) |
 
 Hors modules :
@@ -140,10 +140,27 @@ Mis en place par #106. À reprendre pour les autres ports (paiement, email, push
 
 - **Le port parle métier.** `Domain/Port/LockerGatewayInterface::open()` renvoie un `LockerCommandResult` : une issue (`Domain/Enum/LockerCommandOutcome` : `OPENED`, `ALREADY_OPEN`, `FAILED`, `TIMEOUT`), l'appareil visé et la raison d'un échec. Aucun code HTTP. Un appareil qui ne répond pas est une issue (`TIMEOUT`), pas une exception.
 - **L'adapter traduit le protocole.** `Infrastructure/WebSocket/WebSocketLockerGateway` transforme la réponse de l'appareil en issue métier et résout l'appareil explicitement (`Locker::getDeviceId()`, sinon l'appareil par défaut `LOCKER_WS_DEFAULT_DEVICE_ID`, voir #70).
-- **Le cas d'usage trace.** `Application/OpenLocker` enregistre une `LockerAction` (`PENDING`, puis `SUCCESS` ou `FAILED` avec la raison) et renvoie le résultat. Une exception de l'adapter (Redis indisponible…) est tracée en `FAILED`, puis propagée. Les contrôles d'accès (réservation, paiement, créneau) sont à la charge de l'appelant (#58).
-- **L'issue devient un statut HTTP dans le processor uniquement** (`Infrastructure/Api/Processor/OpenLockerProcessor`) : `OPENED`/`ALREADY_OPEN` → 200, `TIMEOUT` → 504, `FAILED` → 500.
+- **Le cas d'usage trace.** `Application/OpenLocker` enregistre une `LockerAction` (`PENDING`, puis `SUCCESS` ou `FAILED` avec la raison, et la réservation concernée) et renvoie le résultat. Une exception de l'adapter (Redis indisponible…) est tracée en `FAILED`, puis propagée. Les contrôles d'accès sont à la charge de l'appelant : `Booking` (voir [Ouverture d'un casier](#ouverture-dun-casier-58)). Une tentative refusée par ces contrôles est tracée en `REFUSED` par `Application/RecordRefusedOpening`.
+- **L'issue devient un statut HTTP dans l'`Infrastructure` de l'appelant uniquement** (`Booking/Infrastructure/Api/BookingHttpErrors::lockerCommand()`) : `OPENED`/`ALREADY_OPEN` → 200, `TIMEOUT` → 504, `FAILED` → 502.
 - **Persistance** : `Domain/Repository/LockerActionRepositoryInterface`, implémentée sans `ServiceEntityRepository` (`Infrastructure/Doctrine/Repository/LockerActionRepository`), pour ne pas ajouter de `repositoryClass` à l'entité.
 - **Tests** : `tests/Double/Device/InMemoryLockerGateway` remplace la passerelle WebSocket dans l'environnement de test (`config/services.yaml`, `when@test`) ; chaque test choisit l'issue renvoyée. La pile de test n'a ni Redis ni serveur WebSocket.
+
+## Ouverture d'un casier (#58)
+
+L'ouverture est rattachée à une réservation : `POST /api/reservations/{id}/open`, sans corps. Le cas d'usage `Booking/Application/OpenReservationLocker` :
+
+1. limite le débit **par client** (`locker_opening_customer` : 10 requêtes par minute, refus compris) ;
+2. charge la réservation : inconnue ou d'un autre client → 404 (l'existence n'est pas révélée) ;
+3. applique `Domain/Service/LockerAccessPolicy` : statut `CONFIRMED` ou `ACTIVE` et paiement initial réussi (sinon 403), à partir de 15 minutes avant `startsAt` ; jusqu'à `endsAt` pour une réservation `CONFIRMED`, sans limite pour une réservation `ACTIVE` (le client doit pouvoir récupérer ses affaires, le dépassement est facturé à la clôture) (sinon 409) ;
+4. refuse si une autre réservation est `ACTIVE` sur le même casier (409) : ses affaires peuvent être dedans ;
+5. limite le débit **par casier** (`locker_opening_locker` : 5 commandes par minute). Seules les commandes envoyées comptent : les refus d'un tiers ne bloquent pas le propriétaire ;
+6. appelle `Device/Application/OpenLocker`. La première ouverture réussie passe la réservation en `ACTIVE` et resynchronise le statut du casier.
+
+Chaque tentative sur un casier existant est journalisée en `LockerAction` : `REFUSED` (étapes 2 à 4, avec la raison), puis `SUCCESS` ou `FAILED`. Une requête bloquée par la limite de débit (429, en-tête `Retry-After`) n'est pas journalisée.
+
+Le casier injoignable donne 504, un échec signalé par le casier 502.
+
+L'ancienne route `GET /api/locker/{id}/open`, sans aucun contrôle, est supprimée (l'application n'étant pas en production, elle n'a pas été gardée pour la transition) : l'application mobile doit passer au nouvel endpoint (Enzobu/locked-in-mobile#111).
 
 ## Authentification
 
@@ -205,7 +222,7 @@ Autres écarts non détectables par deptrac :
 
 - La clôture (`POST /api/reservations/{id}/close`) accepte encore une date de fin `actualEndsAt` fournie par le client et ne libère pas le casier : comportement conservé, à traiter par #75 et #74.
 - `Booking` lit et verrouille les casiers via `Domain/Repository/LockerLookupInterface` (implémentation Doctrine dans `Booking/Infrastructure`), plutôt que via `LockerRepositoryInterface` de `Catalog`, pour garder le verrou pessimiste dans la transaction de réservation.
-- `GET /api/locker/{id}/open` ouvre n'importe quel casier pour tout client connecté, sans contrôle de réservation, avec un `GET` à effet de bord : à remplacer par l'endpoint de #58, qui appellera `OpenLocker` après ses contrôles.
+- Une réservation `ACTIVE` n'est jamais clôturée automatiquement (#74) : tant qu'elle n'est pas clôturée, elle bloque l'ouverture du casier par la réservation suivante (409).
 - `POST /api/reservations` est conservé (utilisé par l'application mobile) alors que #59 propose de ne créer une réservation que via `POST /api/payments/intents`.
 - `ApiCustomerPasswordController` (`POST /api/customers/me/password`) reste un contrôleur écrit à la main : il n'était pas dans le périmètre de #103.
 
@@ -214,8 +231,9 @@ Autres écarts non détectables par deptrac :
 | Fichier | Rôle |
 |---|---|
 | `config/packages/doctrine.yaml` | Un mapping par module (`Identity`, `Catalog`, `Booking`, `Device`) pointant sur `src/<Module>/Domain/Entity` |
-| `config/packages/api_platform.yaml` | `mapping.paths` : uniquement les dossiers `Infrastructure/Api/Resource` des modules |
+| `config/packages/api_platform.yaml` | `mapping.paths` : uniquement les dossiers `Infrastructure/Api/Resource` des modules qui exposent une API (`Device` n'en a plus) |
 | `config/routes.yaml` | Un import d'attributs par dossier `Infrastructure/Controller` (`Identity`, `Payment`) |
+| `config/packages/rate_limiter.yaml` | Limiteurs d'inscription et d'ouverture de casier (par client, par casier) |
 | `config/services.yaml` | Autoconfiguration de `src/`, alias des ports `LockerGatewayInterface` (faux en mémoire en `when@test`) et `PaymentGatewayInterface` (adapter Stripe) |
 | `config/packages/security.yaml` | Providers sur `App\Identity\Domain\Entity\User` et `Customer`, firewalls client et admin, hiérarchie de rôles (voir [Authentification](#authentification)) |
 
