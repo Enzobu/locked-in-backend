@@ -4,6 +4,7 @@ namespace App\Identity\Infrastructure\Api\Dto;
 
 use App\Identity\Application\UpdateCustomerProfile\UpdateCustomerProfileCommand;
 use App\Identity\Domain\Entity\Customer;
+use App\Identity\Infrastructure\Validator\PasswordPolicy;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Symfony\Component\Serializer\Attribute\Context;
@@ -33,7 +34,7 @@ final class UpdateCustomerProfileInput
      * Required to change the email only (#65): proves that the person holding
      * the session knows the password before the login address moves.
      */
-    #[Assert\Length(max: 4096)]
+    #[Assert\Length(max: PasswordPolicy::MAX_LENGTH)]
     public ?string $currentPassword = null;
 
     // International E.164 format; spaces, dots, dashes, parentheses and a 00 prefix are tolerated.

@@ -4,6 +4,7 @@ namespace App\Identity\Infrastructure\Api\Dto\Admin;
 
 use App\Identity\Application\UpdateCustomerProfile\UpdateCustomerProfileCommand;
 use App\Identity\Infrastructure\Api\Dto\AddressInput;
+use App\Identity\Infrastructure\Validator\PasswordPolicy;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Serializer\Attribute\Context;
 use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
@@ -37,7 +38,7 @@ final class AdminUpdateCustomerInput
     public ?AddressInput $address = null;
 
     #[Assert\NotBlank(allowNull: true, normalizer: 'trim')]
-    #[Assert\Length(min: 8)]
+    #[PasswordPolicy]
     public ?string $password = null;
 
     public function toProfileCommand(): UpdateCustomerProfileCommand

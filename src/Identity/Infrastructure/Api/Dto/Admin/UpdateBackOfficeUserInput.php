@@ -3,6 +3,7 @@
 namespace App\Identity\Infrastructure\Api\Dto\Admin;
 
 use App\Identity\Application\UpdateBackOfficeUser\UpdateBackOfficeUserCommand;
+use App\Identity\Infrastructure\Validator\PasswordPolicy;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -16,7 +17,7 @@ final class UpdateBackOfficeUserInput
     public ?string $email = null;
 
     #[Assert\NotBlank(allowNull: true, normalizer: 'trim')]
-    #[Assert\Length(min: 8)]
+    #[PasswordPolicy]
     public ?string $password = null;
 
     #[Assert\NotBlank(allowNull: true, normalizer: 'trim')]
