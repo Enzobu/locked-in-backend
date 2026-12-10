@@ -21,20 +21,20 @@ class LockerBay
     private ?int $id = null;
 
     #[ORM\Column(length: 255)]
-    private ?string $name = null;
+    private string $name;
 
     #[ORM\Column(type: 'decimal', precision: 10, scale: 7)]
-    private ?string $latitude = null;
+    private string $latitude;
 
     #[ORM\Column(type: 'decimal', precision: 10, scale: 7)]
-    private ?string $longitude = null;
+    private string $longitude;
 
     #[ORM\Embedded(class: LockerBayAddress::class, columnPrefix: 'address_')]
     private LockerBayAddress $address;
 
     #[ORM\ManyToOne(inversedBy: 'lockerBays')]
     #[ORM\JoinColumn(nullable: false)]
-    private ?Company $company = null;
+    private Company $company;
 
     /**
      * @var Collection<int, Locker>
@@ -52,10 +52,10 @@ class LockerBay
     private int $overtimeSurchargePercent = 0;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $createdAt = null;
+    private \DateTimeImmutable $createdAt;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $updatedAt = null;
+    private \DateTimeImmutable $updatedAt;
 
     public function __construct()
     {
@@ -72,7 +72,7 @@ class LockerBay
 
     public function getName(): ?string
     {
-        return $this->name;
+        return $this->name ?? null;
     }
 
     public function setName(string $name): static
@@ -84,7 +84,7 @@ class LockerBay
 
     public function getLatitude(): ?string
     {
-        return $this->latitude;
+        return $this->latitude ?? null;
     }
 
     public function setLatitude(string $latitude): static
@@ -96,7 +96,7 @@ class LockerBay
 
     public function getLongitude(): ?string
     {
-        return $this->longitude;
+        return $this->longitude ?? null;
     }
 
     public function setLongitude(string $longitude): static
@@ -123,10 +123,10 @@ class LockerBay
 
     public function getCompany(): ?Company
     {
-        return $this->company;
+        return $this->company ?? null;
     }
 
-    public function setCompany(?Company $company): static
+    public function setCompany(Company $company): static
     {
         $this->company = $company;
 
@@ -146,18 +146,6 @@ class LockerBay
         if (!$this->lockers->contains($locker)) {
             $this->lockers->add($locker);
             $locker->setLockerBay($this);
-        }
-
-        return $this;
-    }
-
-    public function removeLocker(Locker $locker): static
-    {
-        if ($this->lockers->removeElement($locker)) {
-            // set the owning side to null (unless already changed)
-            if ($locker->getLockerBay() === $this) {
-                $locker->setLockerBay(null);
-            }
         }
 
         return $this;
@@ -215,7 +203,7 @@ class LockerBay
         return intdiv($endsAt->getTimestamp() - $startsAt->getTimestamp(), 60);
     }
 
-    public function getCreatedAt(): ?\DateTimeImmutable
+    public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
     }
@@ -232,7 +220,7 @@ class LockerBay
         return $this;
     }
 
-    public function getUpdatedAt(): ?\DateTimeImmutable
+    public function getUpdatedAt(): \DateTimeImmutable
     {
         return $this->updatedAt;
     }
@@ -240,9 +228,7 @@ class LockerBay
     #[ORM\PrePersist]
     public function onPrePersist(): void
     {
-        $now = new \DateTimeImmutable();
-        $this->createdAt ??= $now;
-        $this->updatedAt = $now;
+        $this->updatedAt = new \DateTimeImmutable();
     }
 
     #[ORM\PreUpdate]

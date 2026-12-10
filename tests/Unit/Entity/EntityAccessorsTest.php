@@ -84,10 +84,8 @@ final class EntityAccessorsTest extends TestCase
             ->setAddress($address)
             ->setJuridicForm('SAS')
             ->setPhone('+33123456789');
-        $user = new User();
-        $bay = new LockerBay();
-
-        $company->addUser($user)->addLockerBay($bay);
+        $user = (new User())->setCompany($company);
+        $bay = (new LockerBay())->setCompany($company);
 
         self::assertNull($address->getId());
         self::assertSame('12', $address->getNumber());
@@ -104,20 +102,9 @@ final class EntityAccessorsTest extends TestCase
         self::assertSame('+33123456789', $company->getPhone());
         self::assertSame($company, $user->getCompany());
         self::assertSame($company, $bay->getCompany());
-        self::assertCount(1, $company->getUsers());
-        self::assertCount(1, $company->getLockerBays());
         self::assertInstanceOf(\DateTimeImmutable::class, $company->getCreatedAt());
         self::assertInstanceOf(\DateTimeImmutable::class, $company->getUpdatedAt());
 
-        $address->addCompany($company);
-        self::assertTrue($address->getCompanies()->contains($company));
-        $address->removeCompany($company);
-        self::assertFalse($address->getCompanies()->contains($company));
-        self::assertNull($company->getAddress());
-
-        $company->removeUser($user)->removeLockerBay($bay);
-        self::assertCount(0, $company->getUsers());
-        self::assertCount(0, $company->getLockerBays());
         $company->onPrePersist();
         $company->onPreUpdate();
     }
@@ -141,7 +128,8 @@ final class EntityAccessorsTest extends TestCase
             ->setUpdatedAt($updatedAt)
             ->setStripeCustomerId('cus_123');
 
-        $customer->addAddress($address)->addReservation($reservation);
+        $customer->addAddress($address);
+        $reservation->setCustomer($customer);
 
         self::assertNull($customer->getId());
         self::assertSame('customer@example.com', $customer->getEmail());
@@ -164,8 +152,6 @@ final class EntityAccessorsTest extends TestCase
         self::assertSame($address, $customer->getPrimaryAddress());
         $customer->removeAddress($address);
         self::assertNull($address->getCustomer());
-        $customer->removeReservation($reservation);
-        self::assertCount(0, $customer->getReservations());
 
         $customer->setIsDeleted(true);
         self::assertTrue($customer->isDeleted());
@@ -207,7 +193,6 @@ final class EntityAccessorsTest extends TestCase
             ->setStatus(LockerStatus::OCCUPIED)
             ->setLastSeenAt(new \DateTimeImmutable('2024-01-01'));
 
-        $specification->addLocker($locker);
         $bay->addLocker($locker);
 
         self::assertNull($specification->getId());
@@ -239,21 +224,8 @@ final class EntityAccessorsTest extends TestCase
         self::assertNull($locker->getDevice());
         self::assertNull($locker->getChannel());
         self::assertInstanceOf(\DateTimeImmutable::class, $locker->getLastSeenAt());
-        self::assertCount(1, $specification->getLockers());
         self::assertCount(1, $bay->getLockers());
 
-        $reservation = new Reservation();
-        $locker->addReservation($reservation);
-        self::assertSame($locker, $reservation->getLocker());
-        $locker->removeReservation($reservation);
-        self::assertCount(0, $locker->getReservations());
-        self::assertCount(0, $locker->getActions());
-        self::assertCount(0, $locker->getEvents());
-
-        $specification->removeLocker($locker);
-        self::assertNull($locker->getSpecification());
-        $bay->removeLocker($locker);
-        self::assertNull($locker->getLockerBay());
         $locker->onPrePersist();
         $locker->onPreUpdate();
         $bay->onPrePersist();

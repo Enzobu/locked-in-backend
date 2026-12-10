@@ -3,8 +3,6 @@
 namespace App\Catalog\Domain\Entity;
 
 use App\Catalog\Infrastructure\Doctrine\Repository\SpecificationRepository;
-use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: SpecificationRepository::class)]
@@ -20,33 +18,22 @@ class Specification
     private ?int $id = null;
 
     #[ORM\Column]
-    private ?int $width = null;
+    private int $width;
 
     #[ORM\Column]
-    private ?int $height = null;
+    private int $height;
 
     #[ORM\Column]
-    private ?int $depth = null;
+    private int $depth;
 
     #[ORM\Column(length: 255)]
-    private ?string $material = null;
+    private string $material;
 
     #[ORM\Column(length: 255)]
-    private ?string $name = null;
+    private string $name;
 
     #[ORM\Column(type: 'boolean', options: ['default' => false])]
     private bool $isRechargeable = false;
-
-    /**
-     * @var Collection<int, Locker>
-     */
-    #[ORM\OneToMany(targetEntity: Locker::class, mappedBy: 'specification')]
-    private Collection $lockers;
-
-    public function __construct()
-    {
-        $this->lockers = new ArrayCollection();
-    }
 
     private static function dimension(string $name, int $centimeters): int
     {
@@ -64,7 +51,7 @@ class Specification
 
     public function getWidth(): ?int
     {
-        return $this->width;
+        return $this->width ?? null;
     }
 
     public function setWidth(int $width): static
@@ -76,7 +63,7 @@ class Specification
 
     public function getHeight(): ?int
     {
-        return $this->height;
+        return $this->height ?? null;
     }
 
     public function setHeight(int $height): static
@@ -88,7 +75,7 @@ class Specification
 
     public function getDepth(): ?int
     {
-        return $this->depth;
+        return $this->depth ?? null;
     }
 
     public function setDepth(int $depth): static
@@ -100,7 +87,7 @@ class Specification
 
     public function getMaterial(): ?string
     {
-        return $this->material;
+        return $this->material ?? null;
     }
 
     public function setMaterial(string $material): static
@@ -112,7 +99,7 @@ class Specification
 
     public function getName(): ?string
     {
-        return $this->name;
+        return $this->name ?? null;
     }
 
     public function setName(string $name): static
@@ -134,33 +121,4 @@ class Specification
         return $this;
     }
 
-    /**
-     * @return Collection<int, Locker>
-     */
-    public function getLockers(): Collection
-    {
-        return $this->lockers;
-    }
-
-    public function addLocker(Locker $locker): static
-    {
-        if (!$this->lockers->contains($locker)) {
-            $this->lockers->add($locker);
-            $locker->setSpecification($this);
-        }
-
-        return $this;
-    }
-
-    public function removeLocker(Locker $locker): static
-    {
-        if ($this->lockers->removeElement($locker)) {
-            // set the owning side to null (unless already changed)
-            if ($locker->getSpecification() === $this) {
-                $locker->setSpecification(null);
-            }
-        }
-
-        return $this;
-    }
 }

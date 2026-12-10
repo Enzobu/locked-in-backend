@@ -20,9 +20,9 @@ class LockerAction
     #[ORM\Column]
     private ?int $id = null;
 
-    #[ORM\ManyToOne(inversedBy: 'actions')]
+    #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false)]
-    private ?Locker $locker = null;
+    private Locker $locker;
 
     #[ORM\Column(length: 50)]
     private ?string $type = null;
@@ -45,7 +45,7 @@ class LockerAction
     private ?Customer $requestedByCustomer = null;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $requestedAt = null;
+    private \DateTimeImmutable $requestedAt;
 
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $processedAt = null;
@@ -69,10 +69,10 @@ class LockerAction
 
     public function getLocker(): ?Locker
     {
-        return $this->locker;
+        return $this->locker ?? null;
     }
 
-    public function setLocker(?Locker $locker): static
+    public function setLocker(Locker $locker): static
     {
         $this->locker = $locker;
 
@@ -81,7 +81,7 @@ class LockerAction
 
     public function getType(): ?string
     {
-        return $this->type;
+        return $this->type ?? null;
     }
 
     public function setType(string $type): static
@@ -139,7 +139,7 @@ class LockerAction
         return $this;
     }
 
-    public function getRequestedAt(): ?\DateTimeImmutable
+    public function getRequestedAt(): \DateTimeImmutable
     {
         return $this->requestedAt;
     }

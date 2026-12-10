@@ -68,7 +68,7 @@ final class DoctrineLockerDiagnostics implements LockerDiagnosticsInterface
             deviceLastSeenAt: $device?->getLastSeenAt(),
             lastOpeningAttempt: $last !== null ? [
                 'status' => $last->getStatus()->value,
-                'requestedAt' => $last->getRequestedAt()?->format(\DateTimeInterface::ATOM),
+                'requestedAt' => $last->getRequestedAt()->format(\DateTimeInterface::ATOM),
                 'error' => $last->getErrorMessage(),
             ] : null,
             failedOpeningAttempts: count(array_filter($attempts, static fn (LockerAction $a) => $a->getStatus() === LockerActionStatus::FAILED)),

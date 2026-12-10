@@ -27,14 +27,13 @@ final class AdminReservationTimelineQuery
      */
     public function entries(Reservation $reservation): array
     {
-        $entries = [];
-        if ($reservation->getCreatedAt() !== null) {
-            $entries[] = new AdminTimelineEntry($reservation->getCreatedAt(), 'reservation', 'created', 'customer', $reservation->getCustomer()?->getEmail(), null, [
+        $entries = [
+            new AdminTimelineEntry($reservation->getCreatedAt(), 'reservation', 'created', 'customer', $reservation->getCustomer()?->getEmail(), null, [
                 'startsAt' => $reservation->getStartsAt()?->format(\DateTimeInterface::ATOM),
                 'endsAt' => $reservation->getEndsAt()?->format(\DateTimeInterface::ATOM),
                 'plannedAmountCents' => $reservation->getPlannedAmountCents(),
-            ]);
-        }
+            ]),
+        ];
         if ($reservation->getCancelledAt() !== null) {
             $entries[] = new AdminTimelineEntry($reservation->getCancelledAt(), 'reservation', 'cancelled', details: ['refundStatus' => $reservation->getRefundStatus()->value]);
         }
@@ -65,7 +64,7 @@ final class AdminReservationTimelineQuery
             $user = $action->getRequestedByUser();
             $customer = $action->getRequestedByCustomer();
             $entries[] = new AdminTimelineEntry(
-                $action->getRequestedAt() ?? new \DateTimeImmutable('@0'),
+                $action->getRequestedAt(),
                 'locker',
                 (string) $action->getType(),
                 $user !== null ? 'back_office' : ($customer !== null ? 'customer' : null),

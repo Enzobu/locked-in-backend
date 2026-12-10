@@ -14,9 +14,9 @@ class LockerEvent
     #[ORM\Column]
     private ?int $id = null;
 
-    #[ORM\ManyToOne(inversedBy: 'events')]
+    #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false)]
-    private ?Locker $locker = null;
+    private Locker $locker;
 
     #[ORM\ManyToOne]
     private ?Reservation $reservation = null;
@@ -28,7 +28,7 @@ class LockerEvent
     private ?array $payload = null;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $occurredAt = null;
+    private \DateTimeImmutable $occurredAt;
 
     public function __construct()
     {
@@ -42,10 +42,10 @@ class LockerEvent
 
     public function getLocker(): ?Locker
     {
-        return $this->locker;
+        return $this->locker ?? null;
     }
 
-    public function setLocker(?Locker $locker): static
+    public function setLocker(Locker $locker): static
     {
         $this->locker = $locker;
 
@@ -66,7 +66,7 @@ class LockerEvent
 
     public function getType(): ?string
     {
-        return $this->type;
+        return $this->type ?? null;
     }
 
     public function setType(string $type): static
@@ -88,7 +88,7 @@ class LockerEvent
         return $this;
     }
 
-    public function getOccurredAt(): ?\DateTimeImmutable
+    public function getOccurredAt(): \DateTimeImmutable
     {
         return $this->occurredAt;
     }
