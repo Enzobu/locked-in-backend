@@ -9,6 +9,7 @@ use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Entity\LockerBay;
 use App\Catalog\Domain\Entity\Specification;
 use App\Catalog\Domain\Enum\LockerStatus;
+use App\Device\Domain\Entity\LockerDevice;
 use App\Device\Domain\Entity\LockerAction;
 use App\Device\Domain\Entity\LockerEvent;
 use App\Device\Domain\Enum\LockerActionStatus;
@@ -200,12 +201,10 @@ final class EntityAccessorsTest extends TestCase
             ->setOvertimeSurchargePercent(-10);
         $locker = (new Locker())
             ->setNumber(7)
-            ->setHardwareId('HW-7')
             ->setSpecification($specification)
             ->setPriceCents(1200)
             ->setLockerBay($bay)
             ->setStatus(LockerStatus::OCCUPIED)
-            ->setDeviceId('device-1')
             ->setLastSeenAt(new \DateTimeImmutable('2024-01-01'));
 
         $specification->addLocker($locker);
@@ -226,12 +225,19 @@ final class EntityAccessorsTest extends TestCase
         self::assertSame(120, $bay->getMaxDuration());
         self::assertSame(0, $bay->getOvertimeSurchargePercent());
         self::assertSame(7, $locker->getNumber());
-        self::assertSame('HW-7', $locker->getHardwareId());
         self::assertSame($specification, $locker->getSpecification());
         self::assertSame(1200, $locker->getPriceCents());
         self::assertSame($bay, $locker->getLockerBay());
         self::assertSame(LockerStatus::OCCUPIED, $locker->getStatus());
-        self::assertSame('device-1', $locker->getDeviceId());
+        self::assertFalse($locker->isWired());
+        $device = new LockerDevice('device-1', $bay);
+        $locker->wireTo($device, 3);
+        self::assertTrue($locker->isWired());
+        self::assertSame($device, $locker->getDevice());
+        self::assertSame(3, $locker->getChannel());
+        $locker->unwire();
+        self::assertNull($locker->getDevice());
+        self::assertNull($locker->getChannel());
         self::assertInstanceOf(\DateTimeImmutable::class, $locker->getLastSeenAt());
         self::assertCount(1, $specification->getLockers());
         self::assertCount(1, $bay->getLockers());

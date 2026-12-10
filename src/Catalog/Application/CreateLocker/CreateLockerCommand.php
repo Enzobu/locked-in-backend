@@ -11,7 +11,6 @@ final readonly class CreateLockerCommand
         public int $number,
         public int $specificationId,
         public int $priceCents,
-        public ?string $hardwareId = null,
         public LockerStatus $status = LockerStatus::AVAILABLE,
     ) {
     }

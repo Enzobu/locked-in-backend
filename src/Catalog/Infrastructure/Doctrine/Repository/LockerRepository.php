@@ -112,8 +112,8 @@ class LockerRepository extends ServiceEntityRepository implements LockerReposito
         }
 
         if ($search !== null) {
-            // A number matches the locker number exactly, any text the hardware id partially.
-            $condition = 'LOWER(l.hardwareId) LIKE :q';
+            // A number matches the locker number exactly, any text the device identifier partially.
+            $condition = 'LOWER(d.identifier) LIKE :q';
             if (ctype_digit($search)) {
                 $condition .= ' OR l.number = :number';
                 $qb->setParameter('number', (int) $search);
@@ -141,7 +141,8 @@ class LockerRepository extends ServiceEntityRepository implements LockerReposito
         $qb = $this->createQueryBuilder('l')
             ->innerJoin('l.lockerBay', 'b')->addSelect('b')
             ->innerJoin('b.company', 'c')->addSelect('c')
-            ->innerJoin('l.specification', 's')->addSelect('s');
+            ->innerJoin('l.specification', 's')->addSelect('s')
+            ->leftJoin('l.device', 'd')->addSelect('d');
 
         if ($scope !== null) {
             $qb->andWhere('b.company = :scope')->setParameter('scope', $scope);

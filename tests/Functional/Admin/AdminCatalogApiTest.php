@@ -199,7 +199,8 @@ final class AdminCatalogApiTest extends AbstractAdminApiTestCase
         $detail = $this->as($this->operatorA, 'GET', '/api/admin/lockers/'.$this->lockerA->getId());
         self::assertSame(Response::HTTP_OK, $detail->getStatusCode());
         self::assertSame($this->companyA->getId(), $detail->toArray()['lockerBay']['company']['id']);
-        self::assertArrayHasKey('hardwareId', $detail->toArray());
+        self::assertArrayHasKey('door', $detail->toArray());
+        self::assertNull($detail->toArray()['door']);
 
         self::assertSame(Response::HTTP_NOT_FOUND, $this->as($this->operatorA, 'GET', '/api/admin/lockers/'.$this->lockerB->getId())->getStatusCode());
     }
@@ -216,10 +217,9 @@ final class AdminCatalogApiTest extends AbstractAdminApiTestCase
 
     public function testSearchOnBaysAndLockers(): void
     {
-        $this->lockerB->setHardwareId('HW-SEARCH');
-        $this->em->flush();
+        $this->wireLocker($this->lockerB, 'Board-Search');
 
-        self::assertSame([$this->lockerB->getId()], self::ids($this->as($this->admin, 'GET', '/api/admin/lockers?q=hw-search')));
+        self::assertSame([$this->lockerB->getId()], self::ids($this->as($this->admin, 'GET', '/api/admin/lockers?q=board-search')));
         self::assertSame([$this->lockerA->getId()], self::ids($this->as($this->admin, 'GET', '/api/admin/lockers?q='.$this->lockerA->getNumber())));
         self::assertSame(
             [$this->lockerA->getLockerBay()->getId()],
@@ -238,7 +238,6 @@ final class AdminCatalogApiTest extends AbstractAdminApiTestCase
             'number' => 42,
             'specificationId' => $this->lockerA->getSpecification()->getId(),
             'priceCents' => 1500,
-            'hardwareId' => 'HW-42',
         ];
 
         self::assertSame(Response::HTTP_FORBIDDEN, $this->as($this->operatorA, 'POST', '/api/admin/lockers', $payload)->getStatusCode());
@@ -255,10 +254,10 @@ final class AdminCatalogApiTest extends AbstractAdminApiTestCase
             $this->as($this->admin, 'POST', '/api/admin/lockers', ['specificationId' => 999999, 'number' => 43] + $payload)->getStatusCode(),
         );
 
-        $updated = $this->as($this->admin, 'PATCH', '/api/admin/lockers/'.$created->toArray()['id'], ['status' => 'out_of_order', 'hardwareId' => '']);
+        $updated = $this->as($this->admin, 'PATCH', '/api/admin/lockers/'.$created->toArray()['id'], ['status' => 'out_of_order']);
         self::assertSame(Response::HTTP_OK, $updated->getStatusCode());
         self::assertSame('out_of_order', $updated->toArray()['status']);
-        self::assertNull($updated->toArray()['hardwareId']);
+        self::assertNull($updated->toArray()['door']);
         self::assertSame(42, $updated->toArray()['number']);
     }
 

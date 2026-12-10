@@ -27,9 +27,6 @@ final class CreateLockerInput
     #[Assert\PositiveOrZero]
     public ?int $priceCents = null;
 
-    #[Assert\Length(max: 64)]
-    public ?string $hardwareId = null;
-
     public ?LockerStatus $status = null;
 
     public function toCommand(): CreateLockerCommand
@@ -39,7 +36,6 @@ final class CreateLockerInput
             number: (int) $this->number,
             specificationId: (int) $this->specificationId,
             priceCents: (int) $this->priceCents,
-            hardwareId: $this->hardwareId !== null ? trim($this->hardwareId) : null,
             status: $this->status ?? LockerStatus::AVAILABLE,
         );
     }

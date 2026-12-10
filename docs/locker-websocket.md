@@ -23,17 +23,38 @@ OpenLocker -> WebSocketLockerGateway
 
 ## Protocole
 
-Messages JSON en trames texte. Le firmware actuel est décrit dans Enzobu/locked-in-iot#4 ; l'alignement complet (canal de porte, erreurs structurées) est l'objet de #70.
+Messages JSON en trames texte. Le contrat avec le firmware est défini ici (#70) ; le firmware s'aligne dans Enzobu/locked-in-iot#4.
+
+### Cartes, portes et casiers (#70)
+
+- Une **carte** (`LockerDevice`) est installée dans une baie et pilote plusieurs portes. Son `identifier` est le `deviceId` qu'elle envoie à l'`identify`. Une baie peut avoir plusieurs cartes.
+- Un **casier** est câblé sur une porte d'une carte de sa baie : `Locker.device` + `Locker.channel` (index de porte sur la carte, à partir de 1). Un canal ne sert qu'à un casier par carte (index unique `uniq_locker_device_channel`).
+- La commande porte le **`channel`**, jamais l'id du casier en base. Le firmware vérifie que le canal existe sur la carte (nombre de portes configurable côté firmware) et répond `invalid_channel` sinon.
+- **Pas d'appareil par défaut** : un casier sans porte câblée n'est pas ouvert (issue `FAILED`, code `locker_not_wired`, aucune commande envoyée). `LOCKER_WS_DEFAULT_DEVICE_ID` est supprimée.
+- **Saisie** dans l'API admin (réservée à `ROLE_ADMIN`, lecture pour les opérateurs de la société) : `POST /api/admin/locker-devices` (`identifier`, `lockerBayId`), `GET /api/admin/locker-devices[/{id}]`, `PUT /api/admin/lockers/{id}/door` (`deviceId`, `channel` ; les deux à `null` décâblent le casier). `GET /api/admin/lockers/{id}` expose `door`. Erreurs : 409 canal déjà pris ou identifiant déjà utilisé, 422 carte d'une autre baie ou inconnue.
+- **`hardwareId` est supprimé** : la porte (carte + canal) identifie désormais le matériel. Il n'était utilisé par aucun échange et doublait cette information.
 
 | Sens | Message | Rôle |
 |---|---|---|
 | carte → serveur | `{"type":"identify","deviceId":"…","ip":"…"}` | Premier message, obligatoire sous 10 s, sinon la connexion est fermée (1008). |
 | serveur → carte | `{"type":"welcome","deviceId":"…"}` | Identification acceptée. |
-| serveur → carte | `{"type":"command","action":"open","locker":<id>,"correlationId":"…"}` | Commande d'ouverture. |
-| carte → serveur | `{"type":"command_result","locker":<id>,"status":"opened"\|"already_open"\|"failed","correlationId":"…"}` | Réponse, transmise telle quelle à l'API. |
-| carte → serveur | `{"type":"error","error":"…","correlationId":"…"}` | Refus de la carte, transmis à l'API (issue `FAILED`). |
+| serveur → carte | `{"type":"command","action":"open","channel":<porte>,"correlationId":"…"}` | Commande d'ouverture de la porte `channel`. |
+| carte → serveur | `{"type":"command_result","channel":<porte>,"status":"opened"\|"already_open"\|"failed","error":"<code>","correlationId":"…"}` | Réponse, transmise telle quelle à l'API. `error` (facultatif) précise un `failed` (`jammed`…). |
+| carte → serveur | `{"type":"error","error":"<code>","correlationId":"…"}` | Refus de la carte (`invalid_channel`, `invalid_message`…), transmis à l'API (issue `FAILED`). |
 | serveur → carte | `{"type":"ping"}` toutes les 30 s | La carte répond `{"type":"pong"}`. Sans aucun message pendant 90 s, la connexion est fermée (1001). |
 | serveur → carte | `{"type":"error","error":"not_identified"\|"invalid_message"\|"identify_rejected"}` | Erreur de protocole. |
+
+Traduction de la réponse en issue métier (`WebSocketLockerGateway::translate()`, #70). Les codes d'erreur sont des identifiants (`[a-z0-9_]{1,64}`) ; un texte libre devient `unexpected_answer`. Le code est enregistré sur la `LockerAction`.
+
+| Réponse | Issue | HTTP (`POST /api/reservations/{id}/open`) |
+|---|---|---|
+| `command_result` + `opened` / `already_open` | `OPENED` / `ALREADY_OPEN` | 200 |
+| `command_result` + `failed` (+ `error`) | `FAILED`, code `error` ou `failed` | 502 |
+| `error` de la carte | `FAILED`, code de la carte | 502 |
+| `error` `device_offline` (serveur : carte non connectée) | `TIMEOUT`, code `device_offline` | 504, immédiat |
+| aucune réponse en 5 s | `TIMEOUT`, code `timeout` | 504 |
+| casier sans porte câblée (rien n'est envoyé) | `FAILED`, code `locker_not_wired` | 502 |
+| autre chose (statut inconnu, `type` absent) | `FAILED`, code `unexpected_answer` | 502 |
 
 Règles appliquées par `LockerHub` :
 
@@ -44,7 +65,7 @@ Règles appliquées par `LockerHub` :
 ## Ce que le serveur enregistre
 
 - **`LockerEvent`** (cas d'usage `RecordLockerEvent`) sur le casier de la commande : `command_sent`, `command_result` (réponse de la carte, y compris `error`), `command_expired`, `command_undeliverable` (appareil absent).
-- **`Locker.lastSeenAt`** (cas d'usage `RecordDeviceSeen`) des casiers pilotés par la carte, à l'identification puis au plus une fois par minute tant qu'elle envoie des messages. Même résolution de l'appareil que la passerelle : un casier sans `deviceId` est piloté par `LOCKER_WS_DEFAULT_DEVICE_ID` (jusqu'à #70).
+- **`Locker.lastSeenAt`** (cas d'usage `RecordDeviceSeen`) des casiers pilotés par la carte, à l'identification puis au plus une fois par minute tant qu'elle envoie des messages. Seuls les casiers câblés sur la carte sont concernés ; `LockerDevice.lastSeenAt` est mis à jour en même temps.
 - La **`LockerAction`** reste écrite par `OpenLocker`, côté API.
 
 Une erreur de base de données est journalisée sans arrêter le serveur ni la livraison des commandes (`DoctrineDeviceActivityRecorder`).
@@ -81,7 +102,6 @@ En dev, le serveur tourne en mode debug : avec `--no-debug`, Symfony ne vérifie
 | `LOCKER_WS_REDIS_DSN` | `redis://:${LOCKER_WS_REDIS_PASSWORD}@redis:6379` | Redis de l'API et du serveur. Format `redis://:<mot de passe>@<hôte>:<port>[/<base>]` |
 | `LOCKER_WS_LISTEN` | `0.0.0.0:8080` | Adresse d'écoute du serveur dans son conteneur |
 | `LOCKER_WS_PORT` | `15437` | Port publié sur l'hôte (compose), à changer par worktree |
-| `LOCKER_WS_DEFAULT_DEVICE_ID` | vide | Appareil des casiers sans `deviceId` (#70 le supprimera) |
 
 ### Tests
 
@@ -108,4 +128,3 @@ Ce que l'image et l'hébergement de production devront prévoir :
 ## Hors périmètre, porte laissée ouverte
 
 - **Authentification des cartes (#71)** : aujourd'hui `DeclaredDeviceAuthenticator` accepte tout `deviceId` bien formé ; n'importe qui atteignant le port peut se faire passer pour une carte. #71 remplacera cette implémentation de `DeviceAuthenticator` (secret par appareil vérifié à l'`identify`) sans toucher au reste ; il pourra aussi signer `message` dans l'enveloppe et refuser les connexions en double.
-- **Protocole firmware (#70)** : le serveur transmet `message` sans l'interpréter et renvoie la réponse de la carte telle quelle. Ajouter un `channel` ou changer le format des erreurs se fait dans `WebSocketLockerGateway`, pas dans le serveur.

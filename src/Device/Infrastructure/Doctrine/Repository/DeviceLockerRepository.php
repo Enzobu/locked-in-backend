@@ -5,36 +5,46 @@ declare(strict_types=1);
 namespace App\Device\Infrastructure\Doctrine\Repository;
 
 use App\Catalog\Domain\Entity\Locker;
+use App\Device\Domain\Entity\LockerDevice;
+use App\Device\Domain\Exception\InvalidDoorWiring;
 use App\Device\Domain\Repository\DeviceLockerRepositoryInterface;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final class DeviceLockerRepository implements DeviceLockerRepositoryInterface
 {
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
-        #[Autowire('%env(string:LOCKER_WS_DEFAULT_DEVICE_ID)%')]
-        private readonly string $defaultDeviceId,
     ) {
     }
 
-    /**
-     * Same device resolution as WebSocketLockerGateway: a locker without device
-     * is driven by the default device, until #70 removes that fallback.
-     */
-    public function markLockersSeen(string $deviceId, \DateTimeImmutable $seenAt): int
+    public function markLockersSeen(LockerDevice $device, \DateTimeImmutable $seenAt): int
     {
-        $qb = $this->entityManager->createQueryBuilder()
+        return (int) $this->entityManager->createQueryBuilder()
             ->update(Locker::class, 'l')
             ->set('l.lastSeenAt', ':seenAt')
-            ->setParameter('seenAt', $seenAt);
+            ->where('l.device = :device')
+            ->setParameter('seenAt', $seenAt)
+            ->setParameter('device', $device)
+            ->getQuery()
+            ->execute();
+    }
 
-        if ($deviceId === $this->defaultDeviceId) {
-            $qb->where("l.deviceId = :deviceId OR l.deviceId IS NULL OR l.deviceId = ''");
-        } else {
-            $qb->where('l.deviceId = :deviceId');
+    public function findLockerOnChannel(LockerDevice $device, int $channel): ?Locker
+    {
+        return $this->entityManager->getRepository(Locker::class)->findOneBy(['device' => $device, 'channel' => $channel]);
+    }
+
+    public function saveWiring(Locker $locker): void
+    {
+        $this->entityManager->persist($locker);
+
+        try {
+            $this->entityManager->flush();
+        } catch (UniqueConstraintViolationException $e) {
+            $device = $locker->getDevice();
+
+            throw InvalidDoorWiring::channelTaken($device?->getIdentifier() ?? '?', (int) $locker->getChannel(), $e);
         }
-
-        return (int) $qb->setParameter('deviceId', $deviceId)->getQuery()->execute();
     }
 }

@@ -9,7 +9,7 @@ use App\Catalog\Domain\Repository\LockerRepositoryInterface;
 use App\Catalog\Domain\Repository\SpecificationRepositoryInterface;
 
 /**
- * Updates a locker: number, specification, price, hardware id, status. The
+ * Updates a locker: number, specification, price, status. The
  * admin API also uses it to change the price alone.
  */
 final class UpdateLocker
@@ -36,10 +36,6 @@ final class UpdateLocker
         }
         if ($command->priceCents !== null) {
             $locker->setPriceCents($command->priceCents);
-        }
-        if ($command->hardwareId !== null) {
-            // An empty string detaches the locker from its hardware.
-            $locker->setHardwareId($command->hardwareId !== '' ? $command->hardwareId : null);
         }
         if ($command->status !== null) {
             $locker->setStatus($command->status);

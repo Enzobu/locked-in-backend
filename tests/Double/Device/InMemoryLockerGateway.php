@@ -49,6 +49,6 @@ final class InMemoryLockerGateway implements LockerGatewayInterface
             throw $this->exception;
         }
 
-        return new LockerCommandResult($this->outcome, $locker->getDeviceId() ?? self::DEVICE_ID, $this->error);
+        return new LockerCommandResult($this->outcome, $locker->getDevice()?->getIdentifier() ?? self::DEVICE_ID, $this->error);
     }
 }

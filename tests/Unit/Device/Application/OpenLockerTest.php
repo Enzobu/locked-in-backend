@@ -10,6 +10,7 @@ use App\Device\Domain\Enum\LockerActionStatus;
 use App\Device\Domain\Enum\LockerCommandOutcome;
 use App\Identity\Domain\Entity\Customer;
 use App\Tests\Double\Device\InMemoryLockerGateway;
+use App\Tests\Double\Device\WiredLockers;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -28,7 +29,7 @@ final class OpenLockerTest extends TestCase
 
     public function testOpensTheLockerAndRecordsASuccessfulAction(): void
     {
-        $locker = (new Locker())->setDeviceId('device-a');
+        $locker = WiredLockers::on('device-a');
         $customer = new Customer();
 
         $result = ($this->openLocker)(new OpenLockerCommand($locker, $customer));

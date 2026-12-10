@@ -36,7 +36,6 @@ final class CreateLocker
             ->setNumber($command->number)
             ->setSpecification($specification)
             ->setPriceCents($command->priceCents)
-            ->setHardwareId($command->hardwareId !== '' ? $command->hardwareId : null)
             ->setStatus($command->status);
 
         $this->lockers->save($locker);

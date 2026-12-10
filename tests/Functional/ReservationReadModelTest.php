@@ -50,8 +50,7 @@ final class ReservationReadModelTest extends AbstractApiTestCase
     {
         $customer = $this->createCustomer();
         $locker = $this->createLocker(priceCents: 1500, minDuration: 30, maxDuration: 240, surchargePercent: 25);
-        $locker->setHardwareId('HW-SECRET')->setDeviceId('device-secret');
-        $this->em->flush();
+        $this->wireLocker($locker, 'device-secret');
         $reservation = $this->reserve($customer, $locker, '2026-03-01T10:00:00+00:00');
 
         $collection = $this->getJson('/api/reservations', $this->tokenFor($customer));
@@ -116,8 +115,7 @@ final class ReservationReadModelTest extends AbstractApiTestCase
         $this->em->flush();
 
         $locker = $this->createLocker();
-        $locker->setHardwareId('HW-SECRET')->setDeviceId('device-secret');
-        $this->em->flush();
+        $this->wireLocker($locker, 'device-secret');
         $mine = $this->reserve($customer, $locker, '2026-03-01T10:00:00+00:00');
         $mine->recordPayment('pi_SECRET', PaymentStatus::SUCCEEDED);
         $mine->confirmPayment();
@@ -135,7 +133,7 @@ final class ReservationReadModelTest extends AbstractApiTestCase
                 'owner@test.com', 'other@test.com', 'cus_SECRET', 'pi_SECRET', 'pi_OVERTIME', 're_SECRET', 'cus_OTHER', 'ROLE_SECRET', 'Private Lane',
                 (string) $customer->getPassword(), 'HW-SECRET', 'device-secret',
                 (string) $company->getSiret(), '0102030405', '6201Z',
-                '"customer"', '"password"', '"roles"', '"stripeCustomerId"', '"hardwareId"', '"deviceId"', '"paymentIntentId"', '"overtimePaymentIntentId"', '"refundId"', '"siret"', '"phone"', '"users"', '"reservations"',
+                '"customer"', '"password"', '"roles"', '"stripeCustomerId"', '"device"', '"channel"', '"door"', '"paymentIntentId"', '"overtimePaymentIntentId"', '"refundId"', '"siret"', '"phone"', '"users"', '"reservations"',
             ] as $secret) {
                 self::assertStringNotContainsString($secret, $body, $accept.': '.$secret);
             }

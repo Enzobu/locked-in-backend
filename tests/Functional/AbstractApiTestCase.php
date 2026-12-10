@@ -9,6 +9,7 @@ use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Entity\LockerBay;
 use App\Catalog\Domain\Entity\Specification;
 use App\Catalog\Domain\Enum\LockerStatus;
+use App\Device\Domain\Entity\LockerDevice;
 use App\Identity\Domain\Entity\Address;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Entity\User;
@@ -203,6 +204,21 @@ abstract class AbstractApiTestCase extends ApiTestCase
         $this->em->flush();
 
         return $locker;
+    }
+
+    /**
+     * Wires the locker to a door of a device of its bay (#70), creating the
+     * device when needed.
+     */
+    protected function wireLocker(Locker $locker, string $deviceIdentifier = 'device-1', int $channel = 1): LockerDevice
+    {
+        $device = $this->em->getRepository(LockerDevice::class)->findOneBy(['identifier' => $deviceIdentifier])
+            ?? new LockerDevice($deviceIdentifier, $locker->getLockerBay());
+        $locker->wireTo($device, $channel);
+        $this->em->persist($device);
+        $this->em->flush();
+
+        return $device;
     }
 
     protected function tokenFor(UserInterface $account): string

@@ -13,9 +13,9 @@ final class LockerCommandResult
 {
     public function __construct(
         public readonly LockerCommandOutcome $outcome,
-        // Device the command was sent to.
-        public readonly string $deviceId,
-        // Reason reported by the device (or "timeout"), null on success.
+        // Device the command was sent to, null when the locker has no door wired.
+        public readonly ?string $deviceId,
+        // Error code (reported by the device, or "timeout", "device_offline", "locker_not_wired"…), null on success.
         public readonly ?string $error = null,
     ) {
     }

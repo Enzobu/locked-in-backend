@@ -66,10 +66,10 @@ final class CatalogReadTest extends AbstractApiTestCase
         self::assertSame($item, $collection[0]);
     }
 
-    public function testLockerExposesSpecificationAndBayButNotTheHardwareId(): void
+    public function testLockerExposesSpecificationAndBayButNotItsDoor(): void
     {
         $locker = $this->createLocker(priceCents: 1500);
-        $locker->setHardwareId('HW-SECRET')->setDeviceId('device-1');
+        $this->wireLocker($locker, 'device-secret');
         $locker->getSpecification()->setIsRechargeable(true);
         $this->em->flush();
 
@@ -108,7 +108,7 @@ final class CatalogReadTest extends AbstractApiTestCase
         foreach ([$company->getSiret(), '0102030405', 'SAS', '6201Z'] as $private) {
             self::assertStringNotContainsString($private, json_encode($item, JSON_THROW_ON_ERROR));
         }
-        self::assertStringNotContainsString('HW-SECRET', json_encode($item));
+        self::assertStringNotContainsString('device-secret', json_encode($item));
         self::assertStringNotContainsString('device-1', json_encode($item));
 
         $locker->setLastSeenAt(new \DateTimeImmutable('2026-01-02T03:04:05+00:00'));
@@ -257,8 +257,7 @@ final class CatalogReadTest extends AbstractApiTestCase
     public function testReservationReferencesItsLockerByIriAndEmbedsIt(): void
     {
         $locker = $this->createLocker();
-        $locker->setHardwareId('HW-SECRET');
-        $this->em->flush();
+        $this->wireLocker($locker, 'device-secret');
 
         $created = $this->authedRequest('POST', '/api/reservations', $this->token, [
             'locker' => '/api/lockers/'.$locker->getId(),
@@ -270,7 +269,7 @@ final class CatalogReadTest extends AbstractApiTestCase
 
         $read = $this->authedRequest('GET', '/api/reservations/'.$created->toArray()['id'], $this->token);
         self::assertSame($locker->getId(), $read->toArray()['locker']['id']);
-        self::assertStringNotContainsString('HW-SECRET', $read->getContent());
+        self::assertStringNotContainsString('device-secret', $read->getContent());
 
         $this->em->clear();
         self::assertSame($locker->getId(), $this->em->find(Reservation::class, $created->toArray()['id'])->getLocker()->getId());

@@ -8,72 +8,88 @@ use App\Catalog\Domain\Entity\Locker;
 use App\Device\Domain\Enum\LockerCommandOutcome;
 use App\Device\Domain\Port\LockerCommandResult;
 use App\Device\Domain\Port\LockerGatewayInterface;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Sends locker commands through the Redis outbox consumed by the WebSocket
- * server, and translates the device answer into a business outcome.
+ * server, and translates the device answer into a business outcome. The
+ * protocol is described in docs/locker-websocket.md.
  */
 final class WebSocketLockerGateway implements LockerGatewayInterface
 {
+    // Error codes produced on this side of the link.
+    public const ERROR_NOT_WIRED = 'locker_not_wired';
+    public const ERROR_TIMEOUT = 'timeout';
+    public const ERROR_DEVICE_OFFLINE = 'device_offline';
+    public const ERROR_UNEXPECTED_ANSWER = 'unexpected_answer';
+
     private const OPEN_TIMEOUT_MS = 5_000;
+    // Error codes are short identifiers; anything else from the device is cut.
+    private const ERROR_CODE_PATTERN = '/^[a-z0-9_]{1,64}$/';
 
     public function __construct(
         private readonly PendingCommandRegistry $pendingCommandRegistry,
-        #[Autowire('%env(string:LOCKER_WS_DEFAULT_DEVICE_ID)%')]
-        private readonly string $defaultDeviceId,
     ) {
     }
 
     public function open(Locker $locker): LockerCommandResult
     {
-        $deviceId = $this->resolveDeviceId($locker);
+        $device = $locker->getDevice();
+        $channel = $locker->getChannel();
+        if ($device === null || $channel === null) {
+            // No default device: a locker that is not wired cannot be opened (#70).
+            return new LockerCommandResult(LockerCommandOutcome::FAILED, null, self::ERROR_NOT_WIRED);
+        }
 
+        $deviceId = $device->getIdentifier();
         $response = $this->pendingCommandRegistry->dispatchAndWait(
             $deviceId,
             [
                 'type' => 'command',
                 'action' => 'open',
-                'locker' => $locker->getId(),
+                'channel' => $channel,
             ],
             self::OPEN_TIMEOUT_MS,
             $locker->getId(),
         );
 
-        if ($response === null) {
-            return new LockerCommandResult(LockerCommandOutcome::TIMEOUT, $deviceId, 'timeout');
-        }
-
-        $status = $response['status'] ?? null;
-
-        return match ($status) {
-            'opened' => new LockerCommandResult(LockerCommandOutcome::OPENED, $deviceId),
-            'already_open' => new LockerCommandResult(LockerCommandOutcome::ALREADY_OPEN, $deviceId),
-            default => new LockerCommandResult(LockerCommandOutcome::FAILED, $deviceId, $this->describeFailure($response)),
-        };
+        return self::translate($deviceId, $response);
     }
 
     /**
-     * The device configured on the locker, or the default device when none is
-     * set (single-board setup, see #70).
+     * @param array<string, mixed>|null $response the device answer, null on timeout
      */
-    private function resolveDeviceId(Locker $locker): string
+    public static function translate(string $deviceId, ?array $response): LockerCommandResult
     {
-        $deviceId = $locker->getDeviceId();
-
-        return $deviceId !== null && $deviceId !== '' ? $deviceId : $this->defaultDeviceId;
-    }
-
-    private function describeFailure(array $response): string
-    {
-        foreach (['error', 'message'] as $key) {
-            if (isset($response[$key]) && \is_scalar($response[$key]) && (string) $response[$key] !== '') {
-                return (string) $response[$key];
-            }
+        if ($response === null) {
+            return new LockerCommandResult(LockerCommandOutcome::TIMEOUT, $deviceId, self::ERROR_TIMEOUT);
         }
 
-        $status = $response['status'] ?? null;
+        $type = $response['type'] ?? null;
+        $error = self::errorCode($response['error'] ?? null);
 
-        return \is_scalar($status) ? 'Device reported status "'.$status.'".' : 'Device answered without a status.';
+        if ($type === 'error') {
+            // Refused by the device (invalid_channel, invalid_signature…), or
+            // not delivered by the server (device_offline).
+            $error ??= self::ERROR_UNEXPECTED_ANSWER;
+            $outcome = $error === self::ERROR_DEVICE_OFFLINE ? LockerCommandOutcome::TIMEOUT : LockerCommandOutcome::FAILED;
+
+            return new LockerCommandResult($outcome, $deviceId, $error);
+        }
+
+        if ($type !== 'command_result') {
+            return new LockerCommandResult(LockerCommandOutcome::FAILED, $deviceId, self::ERROR_UNEXPECTED_ANSWER);
+        }
+
+        return match ($response['status'] ?? null) {
+            'opened' => new LockerCommandResult(LockerCommandOutcome::OPENED, $deviceId),
+            'already_open' => new LockerCommandResult(LockerCommandOutcome::ALREADY_OPEN, $deviceId),
+            'failed' => new LockerCommandResult(LockerCommandOutcome::FAILED, $deviceId, $error ?? 'failed'),
+            default => new LockerCommandResult(LockerCommandOutcome::FAILED, $deviceId, self::ERROR_UNEXPECTED_ANSWER),
+        };
+    }
+
+    private static function errorCode(mixed $error): ?string
+    {
+        return \is_string($error) && preg_match(self::ERROR_CODE_PATTERN, $error) === 1 ? $error : null;
     }
 }

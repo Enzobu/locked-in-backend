@@ -77,7 +77,8 @@ final class LockerWebSocketServerTest extends AbstractApiTestCase
         self::assertSame(['type' => 'welcome', 'deviceId' => 'it-board-1'], $received[0]);
         self::assertSame('command', $received[1]['type']);
         self::assertSame('open', $received[1]['action']);
-        self::assertSame($locker->getId(), $received[1]['locker']);
+        self::assertSame(1, $received[1]['channel']);
+        self::assertArrayNotHasKey('locker', $received[1], 'the database id never reaches the device');
         self::assertMatchesRegularExpression('/^[0-9a-f-]{36}$/', $received[1]['correlationId']);
         self::assertArrayNotHasKey('expiresAt', $received[1], 'routing data must not reach the device');
 
@@ -108,7 +109,8 @@ final class LockerWebSocketServerTest extends AbstractApiTestCase
         $startedAt = microtime(true);
         $result = $this->openLocker()(new OpenLockerCommand($locker));
 
-        self::assertSame(LockerCommandOutcome::FAILED, $result->outcome);
+        // Unreachable: reported like a timeout (504), but at once.
+        self::assertSame(LockerCommandOutcome::TIMEOUT, $result->outcome);
         self::assertSame('device_offline', $result->error);
         self::assertLessThan(2.0, microtime(true) - $startedAt, 'the API must not wait for the timeout');
         self::assertSame(['command_undeliverable'], $this->eventTypes($locker));
@@ -122,7 +124,7 @@ final class LockerWebSocketServerTest extends AbstractApiTestCase
         // As if the server had been down while the API was waiting.
         $this->server?->stop(3);
         $result = (new PendingCommandRegistry($this->redis, new NativeClock()))
-            ->dispatchAndWait('it-board-3', ['type' => 'command', 'action' => 'open', 'locker' => $locker->getId()], 300, $locker->getId());
+            ->dispatchAndWait('it-board-3', ['type' => 'command', 'action' => 'open', 'channel' => 1], 300, $locker->getId());
         self::assertNull($result);
 
         $this->server = $this->startServer();
@@ -135,15 +137,15 @@ final class LockerWebSocketServerTest extends AbstractApiTestCase
 
     private function openLocker(): OpenLocker
     {
-        $gateway = new WebSocketLockerGateway(new PendingCommandRegistry($this->redis, new NativeClock()), 'it-default-board');
+        $gateway = new WebSocketLockerGateway(new PendingCommandRegistry($this->redis, new NativeClock()));
 
         return new OpenLocker($gateway, new LockerActionRepository($this->em));
     }
 
     private function lockerOn(string $deviceId): Locker
     {
-        $locker = $this->createLocker()->setDeviceId($deviceId);
-        $this->em->flush();
+        $locker = $this->createLocker();
+        $this->wireLocker($locker, $deviceId);
 
         return $locker;
     }

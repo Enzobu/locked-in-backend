@@ -13,7 +13,6 @@ final readonly class UpdateLockerCommand
         public ?int $number = null,
         public ?int $specificationId = null,
         public ?int $priceCents = null,
-        public ?string $hardwareId = null,
         public ?LockerStatus $status = null,
     ) {
     }

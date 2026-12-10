@@ -26,7 +26,7 @@ final class CatalogResourceMappingTest extends TestCase
         $specification = (new Specification())->setName('M')->setWidth(1)->setHeight(2)->setDepth(3)
             ->setMaterial('Wood')->setIsRechargeable(true);
 
-        return (new Locker())->setNumber(7)->setPriceCents(900)->setHardwareId('HW-7')
+        return (new Locker())->setNumber(7)->setPriceCents(900)
             ->setSpecification($specification)->setLockerBay($bay)->setStatus(LockerStatus::RESERVED);
     }
 
@@ -41,7 +41,8 @@ final class CatalogResourceMappingTest extends TestCase
         self::assertSame('Wood', $resource->specification->material);
         self::assertSame('Gare', $resource->lockerBay->name);
         self::assertSame('45.7600000', $resource->lockerBay->latitude);
-        self::assertFalse(property_exists($resource, 'hardwareId'));
+        self::assertFalse(property_exists($resource, 'device'));
+        self::assertFalse(property_exists($resource, 'channel'));
     }
 
     public function testLockerBayMappingKeepsOnlyThePublicCompanyData(): void

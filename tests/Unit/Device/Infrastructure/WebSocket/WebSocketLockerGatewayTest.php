@@ -7,6 +7,7 @@ use App\Device\Domain\Enum\LockerCommandOutcome;
 use App\Device\Infrastructure\WebSocket\CommandEnvelope;
 use App\Device\Infrastructure\WebSocket\PendingCommandRegistry;
 use App\Device\Infrastructure\WebSocket\WebSocketLockerGateway;
+use App\Tests\Double\Device\WiredLockers;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Redis;
@@ -17,9 +18,8 @@ final class WebSocketLockerGatewayTest extends TestCase
     public function testOpenReturnsTimeoutWhenDeviceDoesNotRespond(): void
     {
         $registry = $this->registry($this->redisReturningResponse(null));
-        $locker = (new Locker())->setDeviceId('device-a');
 
-        $result = (new WebSocketLockerGateway($registry, 'default-device'))->open($locker);
+        $result = (new WebSocketLockerGateway($registry))->open(WiredLockers::on('device-a'));
 
         self::assertSame(LockerCommandOutcome::TIMEOUT, $result->outcome);
         self::assertSame('timeout', $result->error);
@@ -32,16 +32,20 @@ final class WebSocketLockerGatewayTest extends TestCase
      */
     public static function deviceResponses(): iterable
     {
-        yield 'opened' => [['status' => 'opened'], LockerCommandOutcome::OPENED, null];
-        yield 'already open' => [['status' => 'already_open'], LockerCommandOutcome::ALREADY_OPEN, null];
-        yield 'failed with error' => [['status' => 'failed', 'error' => 'jammed'], LockerCommandOutcome::FAILED, 'jammed'];
-        yield 'failed without reason' => [['status' => 'failed'], LockerCommandOutcome::FAILED, 'Device reported status "failed".'];
-        yield 'unknown status' => [['status' => 'weird'], LockerCommandOutcome::FAILED, 'Device reported status "weird".'];
-        // Firmware error frames carry no status field (#70).
-        yield 'error without status' => [['type' => 'error', 'message' => 'bad channel'], LockerCommandOutcome::FAILED, 'bad channel'];
-        // Answered by the WebSocket server when the device is not connected.
-        yield 'device offline' => [['type' => 'error', 'error' => 'device_offline'], LockerCommandOutcome::FAILED, 'device_offline'];
-        yield 'empty answer' => [[], LockerCommandOutcome::FAILED, 'Device answered without a status.'];
+        yield 'opened' => [['type' => 'command_result', 'status' => 'opened'], LockerCommandOutcome::OPENED, null];
+        yield 'already open' => [['type' => 'command_result', 'status' => 'already_open'], LockerCommandOutcome::ALREADY_OPEN, null];
+        yield 'failed with error code' => [['type' => 'command_result', 'status' => 'failed', 'error' => 'jammed'], LockerCommandOutcome::FAILED, 'jammed'];
+        yield 'failed without error code' => [['type' => 'command_result', 'status' => 'failed'], LockerCommandOutcome::FAILED, 'failed'];
+        yield 'unknown status' => [['type' => 'command_result', 'status' => 'weird'], LockerCommandOutcome::FAILED, 'unexpected_answer'];
+        yield 'no status' => [['type' => 'command_result'], LockerCommandOutcome::FAILED, 'unexpected_answer'];
+        // Refused by the firmware: no status field (#70).
+        yield 'device error' => [['type' => 'error', 'error' => 'invalid_channel'], LockerCommandOutcome::FAILED, 'invalid_channel'];
+        yield 'device error with free text' => [['type' => 'error', 'error' => 'Bad channel!'], LockerCommandOutcome::FAILED, 'unexpected_answer'];
+        yield 'device error without code' => [['type' => 'error'], LockerCommandOutcome::FAILED, 'unexpected_answer'];
+        // Answered by the WebSocket server when the device is not connected: unreachable, like a timeout.
+        yield 'device offline' => [['type' => 'error', 'error' => 'device_offline'], LockerCommandOutcome::TIMEOUT, 'device_offline'];
+        yield 'no type' => [['status' => 'opened'], LockerCommandOutcome::FAILED, 'unexpected_answer'];
+        yield 'empty answer' => [[], LockerCommandOutcome::FAILED, 'unexpected_answer'];
     }
 
     /**
@@ -52,13 +56,14 @@ final class WebSocketLockerGatewayTest extends TestCase
     {
         $registry = $this->registry($this->redisReturningResponse($response));
 
-        $result = (new WebSocketLockerGateway($registry, 'default-device'))->open(new Locker());
+        $result = (new WebSocketLockerGateway($registry))->open(WiredLockers::on('device-a'));
 
         self::assertSame($expected, $result->outcome);
         self::assertSame($expectedError, $result->error);
+        self::assertSame('device-a', $result->deviceId);
     }
 
-    public function testOpenPushesAnExpiringCommandToTheOutboxAndWaitsOnItsResponseList(): void
+    public function testOpenPushesAnExpiringCommandForTheDoorChannelAndWaitsOnItsResponseList(): void
     {
         $pushed = null;
         $redis = $this->createMock(Redis::class);
@@ -75,27 +80,31 @@ final class WebSocketLockerGatewayTest extends TestCase
             ->with(self::callback(static function (array $keys) use (&$pushed): bool {
                 return $keys === [PendingCommandRegistry::responseKey($pushed->correlationId)];
             }), 5.0)
-            ->willReturn(['key', json_encode(['status' => 'opened'], JSON_THROW_ON_ERROR)]);
+            ->willReturn(['key', json_encode(['type' => 'command_result', 'status' => 'opened'], JSON_THROW_ON_ERROR)]);
 
-        $locker = (new Locker())->setDeviceId('device-a');
-        $result = (new WebSocketLockerGateway($this->registry($redis), 'default-device'))->open($locker);
+        $result = (new WebSocketLockerGateway($this->registry($redis)))->open(WiredLockers::on('device-a', 2));
 
         self::assertSame(LockerCommandOutcome::OPENED, $result->outcome);
         self::assertInstanceOf(CommandEnvelope::class, $pushed);
         self::assertSame('device-a', $pushed->deviceId);
-        self::assertSame(['type' => 'command', 'action' => 'open', 'locker' => null], $pushed->message);
+        // The door index on the board, never the database id of the locker (#70).
+        self::assertSame(['type' => 'command', 'action' => 'open', 'channel' => 2], $pushed->message);
         self::assertNull($pushed->lockerId);
         // Expires when the API stops waiting: 2026-12-10 10:00:00 UTC + 5 s.
         self::assertSame((float) (new \DateTimeImmutable('2026-12-10 10:00:05 UTC'))->getTimestamp(), $pushed->expiresAt);
     }
 
-    public function testOpenFallsBackToTheDefaultDeviceWhenTheLockerHasNone(): void
+    public function testALockerWithoutDoorIsNotOpenedAndNothingIsSent(): void
     {
-        $registry = $this->registry($this->redisReturningResponse(['status' => 'opened']));
-        $gateway = new WebSocketLockerGateway($registry, 'default-device');
+        $redis = $this->createMock(Redis::class);
+        $redis->expects(self::never())->method('rPush');
+        $redis->expects(self::never())->method('blPop');
 
-        self::assertSame('default-device', $gateway->open(new Locker())->deviceId);
-        self::assertSame('default-device', $gateway->open((new Locker())->setDeviceId(''))->deviceId);
+        $result = (new WebSocketLockerGateway($this->registry($redis)))->open(new Locker());
+
+        self::assertSame(LockerCommandOutcome::FAILED, $result->outcome);
+        self::assertSame('locker_not_wired', $result->error);
+        self::assertNull($result->deviceId);
     }
 
     private function registry(Redis $redis): PendingCommandRegistry

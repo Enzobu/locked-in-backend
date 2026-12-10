@@ -52,7 +52,7 @@ $print = static function (array $line): void {
             if (($message['action'] ?? null) === 'open') {
                 $socket->send(json_encode([
                     'type' => 'command_result',
-                    'locker' => $message['locker'] ?? null,
+                    'channel' => $message['channel'] ?? null,
                     'status' => $status,
                     'correlationId' => $message['correlationId'] ?? '',
                 ]));

@@ -130,11 +130,11 @@ final class CatalogAdminUseCasesTest extends TestCase
     {
         $create = new CreateLocker($this->catalog->lockerBays(), $this->catalog->specifications(), $this->catalog->lockers());
 
-        $locker = $create(new CreateLockerCommand(10, 7, 100, 1500, ''));
+        $locker = $create(new CreateLockerCommand(10, 7, 100, 1500));
 
         self::assertSame($this->lockerBay, $locker->getLockerBay());
         self::assertSame($this->specification, $locker->getSpecification());
-        self::assertNull($locker->getHardwareId());
+        self::assertFalse($locker->isWired());
         self::assertSame(LockerStatus::AVAILABLE, $locker->getStatus());
 
         $this->expectException(UnknownCatalogReference::class);
@@ -143,17 +143,16 @@ final class CatalogAdminUseCasesTest extends TestCase
 
     public function testUpdateLockerPriceAloneLeavesTheRest(): void
     {
-        $locker = (new Locker())->setNumber(3)->setPriceCents(100)->setSpecification($this->specification)->setHardwareId('HW');
+        $locker = (new Locker())->setNumber(3)->setPriceCents(100)->setSpecification($this->specification);
         $update = new UpdateLocker($this->catalog->specifications(), $this->catalog->lockers());
 
         $update($locker, new UpdateLockerCommand(priceCents: 250));
 
         self::assertSame(250, $locker->getPriceCents());
         self::assertSame(3, $locker->getNumber());
-        self::assertSame('HW', $locker->getHardwareId());
 
-        $update($locker, new UpdateLockerCommand(hardwareId: '', status: LockerStatus::OUT_OF_ORDER));
-        self::assertNull($locker->getHardwareId());
+        $update($locker, new UpdateLockerCommand(status: LockerStatus::OUT_OF_ORDER));
+        self::assertSame(3, $locker->getNumber());
         self::assertSame(LockerStatus::OUT_OF_ORDER, $locker->getStatus());
 
         $this->expectException(UnknownCatalogReference::class);
