@@ -62,7 +62,7 @@ final class AnonymizeCustomerTest extends TestCase
         self::assertSame(sprintf('anonymized-%d@anonymized.invalid', $customer->getId()), $customer->getEmail());
         self::assertSame(Customer::ANONYMIZED_NAME, $customer->getFirstname());
         self::assertSame(Customer::ANONYMIZED_NAME, $customer->getLastname());
-        self::assertEquals(new \DateTimeImmutable(Customer::ANONYMIZED_BIRTH_DATE), $customer->getBirthDate());
+        self::assertNull($customer->getBirthDate());
         self::assertStringNotContainsString('secret', (string) $customer->getPassword());
         self::assertCount(0, $customer->getAddresses());
         self::assertNull($customer->getStripeCustomerId());

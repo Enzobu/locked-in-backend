@@ -1,0 +1,11 @@
+{% extends 'email/layout.txt.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+{{ 'verify_email.intro'|trans }}
+
+{{ 'verify_email.button'|trans }} :
+{{ link }}
+
+{{ 'verify_email.expiry'|trans }}
+{{ 'verify_email.ignore'|trans }}
+{% endblock %}

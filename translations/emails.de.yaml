@@ -1,0 +1,31 @@
+common:
+    greeting: 'Hallo %firstname%,'
+    signature: 'Ihr Locked-In-Team'
+    automatic: 'Diese E-Mail wurde automatisch versendet, bitte antworten Sie nicht darauf.'
+verify_email:
+    subject: 'Willkommen bei Locked In: Bestätigen Sie Ihre E-Mail-Adresse'
+    intro: 'Willkommen bei Locked In! Bitte bestätigen Sie Ihre E-Mail-Adresse, um Ihr Konto zu aktivieren.'
+    button: 'Adresse bestätigen'
+    expiry: 'Dieser Link ist 48 Stunden gültig.'
+    ignore: 'Wenn Sie kein Konto erstellt haben, ignorieren Sie diese E-Mail: Es wird kein Konto aktiviert.'
+account_exists:
+    subject: 'Ihr Locked-In-Konto existiert bereits'
+    intro: 'Jemand hat versucht, mit Ihrer E-Mail-Adresse ein Locked-In-Konto zu erstellen. Für diese Adresse besteht bereits ein Konto.'
+    login: 'Wenn Sie das waren, melden Sie sich mit Ihrem Passwort an oder wählen Sie ein neues:'
+    button: 'Neues Passwort wählen'
+    ignore: 'Wenn Sie das nicht waren, ignorieren Sie diese E-Mail: Ihr Konto wurde nicht verändert.'
+password_reset:
+    subject: 'Zurücksetzen Ihres Locked-In-Passworts'
+    intro: 'Sie haben das Zurücksetzen Ihres Passworts angefordert. Wählen Sie über den folgenden Link ein neues.'
+    button: 'Neues Passwort wählen'
+    expiry: 'Dieser Link ist 1 Stunde gültig und kann nur einmal verwendet werden.'
+    ignore: 'Wenn Sie diese Anfrage nicht gestellt haben, ignorieren Sie diese E-Mail: Ihr Passwort bleibt unverändert.'
+password_changed:
+    subject: 'Ihr Locked-In-Passwort wurde geändert'
+    intro: 'Das Passwort Ihres Kontos wurde soeben geändert.'
+    sessions: 'Zu Ihrer Sicherheit wurden Sie auf Ihren anderen Geräten abgemeldet.'
+    warning: 'Wenn Sie diese Änderung nicht vorgenommen haben, setzen Sie Ihr Passwort sofort in der App zurück und kontaktieren Sie den Support.'
+email_changed:
+    subject: 'Ihre Locked-In-E-Mail-Adresse wurde geändert'
+    intro: 'Die E-Mail-Adresse Ihres Kontos wurde durch %newEmail% ersetzt. Diese Adresse erhält keine E-Mails mehr von uns.'
+    warning: 'Wenn Sie diese Änderung nicht vorgenommen haben, kontaktieren Sie sofort den Support.'

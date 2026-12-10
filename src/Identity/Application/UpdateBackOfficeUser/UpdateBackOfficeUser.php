@@ -51,6 +51,7 @@ final class UpdateBackOfficeUser
         }
         if ($command->plainPassword !== null) {
             $user->setPassword($this->passwordHasher->hashPassword($user, $command->plainPassword));
+            $user->revokeSessions();
         }
 
         $this->users->save($user);

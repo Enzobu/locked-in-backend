@@ -46,7 +46,7 @@ final class CustomerProfileTest extends AbstractApiTestCase
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
         $body = $response->toArray();
         self::assertSame(
-            ['id', 'email', 'firstname', 'lastname', 'birthDate', 'roles', 'createdAt', 'updatedAt', 'addresses'],
+            ['id', 'email', 'firstname', 'lastname', 'birthDate', 'locale', 'roles', 'createdAt', 'updatedAt', 'addresses'],
             array_keys($body),
         );
         self::assertSame($customer->getId(), $body['id']);
@@ -222,5 +222,28 @@ final class CustomerProfileTest extends AbstractApiTestCase
         $this->em->clear();
         $stored = $this->em->getRepository(Customer::class)->findOneBy(['email' => 'profile-errors@test.com']);
         self::assertSame('Test', $stored->getFirstname());
+    }
+
+    public function testAnEmailChangeIsNotifiedToThePreviousAddress(): void
+    {
+        $token = $this->tokenFor($this->createCustomer('before@test.com', 'password'));
+
+        self::assertSame(Response::HTTP_OK, $this->patchProfile($token, ['email' => 'after@test.com'])->getStatusCode());
+
+        $email = $this->lastEmailTo('before@test.com');
+        self::assertSame('email_changed', self::emailType($email));
+        self::assertStringContainsString('after@test.com', (string) $email->getTextBody());
+        self::assertSame([], $this->sentEmails('after@test.com'));
+    }
+
+    public function testTheLanguageOfTheEmailsCanBeChanged(): void
+    {
+        $token = $this->tokenFor($this->createCustomer('profile@test.com', 'password'));
+
+        $response = $this->patchProfile($token, ['locale' => 'de']);
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame('de', $response->toArray()['locale']);
+
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->patchProfile($token, ['locale' => 'xx'])->getStatusCode());
     }
 }

@@ -12,15 +12,20 @@ use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\RequestBody;
 use ApiPlatform\OpenApi\Model\Response as OpenApiResponse;
 use App\Identity\Domain\Entity\Customer;
+use App\Identity\Infrastructure\Api\Dto\AcceptedRequestOutput;
+use App\Identity\Infrastructure\Api\Dto\AccountEmailInput;
 use App\Identity\Infrastructure\Api\Dto\AddressOutput;
+use App\Identity\Infrastructure\Api\Dto\AuthTokenOutput;
 use App\Identity\Infrastructure\Api\Dto\CustomerDataExportOutput;
 use App\Identity\Infrastructure\Api\Dto\DeleteCustomerAccountInput;
-use App\Identity\Infrastructure\Api\Dto\RegisteredCustomerOutput;
 use App\Identity\Infrastructure\Api\Dto\RegisterCustomerInput;
 use App\Identity\Infrastructure\Api\Dto\UpdateCustomerProfileInput;
+use App\Identity\Infrastructure\Api\Dto\VerifyEmailInput;
 use App\Identity\Infrastructure\Api\Processor\DeleteCustomerAccountProcessor;
 use App\Identity\Infrastructure\Api\Processor\RegisterCustomerProcessor;
+use App\Identity\Infrastructure\Api\Processor\ResendEmailVerificationProcessor;
 use App\Identity\Infrastructure\Api\Processor\UpdateCustomerProfileProcessor;
+use App\Identity\Infrastructure\Api\Processor\VerifyCustomerEmailProcessor;
 use App\Identity\Infrastructure\Api\Provider\CurrentCustomerProvider;
 use App\Identity\Infrastructure\Api\Provider\CustomerDataExportProvider;
 
@@ -97,18 +102,43 @@ use App\Identity\Infrastructure\Api\Provider\CustomerDataExportProvider;
             processor: UpdateCustomerProfileProcessor::class,
             openapi: new OpenApiOperation(
                 summary: 'Update current authenticated customer profile',
-                description: 'Updates the customer linked to the JWT token without requiring a customer id in the URL. Absent or null fields are left unchanged; an embedded address replaces the current one.',
+                description: 'Updates the customer linked to the JWT token without requiring a customer id in the URL. Absent or null fields are left unchanged; an embedded address replaces the current one. locale (fr, en, de, it) is the language of the emails. An email change is notified to the previous address.',
             ),
         ),
         new Post(
             uriTemplate: '/register',
             name: 'api_customer_register',
+            status: 202,
             input: RegisterCustomerInput::class,
-            output: RegisteredCustomerOutput::class,
+            output: AcceptedRequestOutput::class,
             processor: RegisterCustomerProcessor::class,
             openapi: new OpenApiOperation(
                 summary: 'Register a customer',
-                description: 'Public registration endpoint for customer application users.',
+                description: 'Public registration. Always 202 with the same body, whether the address already has an account or not: the outcome is only told by email (confirmation link for a new account, password reset link for an existing one). The account cannot log in until its address is confirmed (POST /api/register/verify). birthDate is optional; locale (fr, en, de, it) sets the language of the emails and defaults to Accept-Language, then fr. 429 after 5 requests in 15 minutes from the same IP.',
+            ),
+        ),
+        new Post(
+            uriTemplate: '/register/verify',
+            name: 'api_customer_verify_email',
+            status: 200,
+            input: VerifyEmailInput::class,
+            output: AuthTokenOutput::class,
+            processor: VerifyCustomerEmailProcessor::class,
+            openapi: new OpenApiOperation(
+                summary: 'Confirm the email address of a new account',
+                description: 'Token of the link sent at registration (valid 48 hours, single use). Returns a JWT: the customer is logged in. 400 when the link is invalid, expired or already used.',
+            ),
+        ),
+        new Post(
+            uriTemplate: '/register/resend-verification',
+            name: 'api_customer_resend_verification',
+            status: 202,
+            input: AccountEmailInput::class,
+            output: AcceptedRequestOutput::class,
+            processor: ResendEmailVerificationProcessor::class,
+            openapi: new OpenApiOperation(
+                summary: 'Send a new confirmation link',
+                description: 'Always 202 with the same body. A new link is sent only when the address has an account that is not confirmed yet; the previous links stop working.',
             ),
         ),
     ],
@@ -132,6 +162,7 @@ final class CustomerResource
         public readonly ?string $firstname = null,
         public readonly ?string $lastname = null,
         public readonly ?\DateTimeImmutable $birthDate = null,
+        public readonly ?string $locale = null,
         public readonly array $roles = [],
         public readonly ?\DateTimeImmutable $createdAt = null,
         public readonly ?\DateTimeImmutable $updatedAt = null,
@@ -152,6 +183,7 @@ final class CustomerResource
             firstname: $customer->getFirstname(),
             lastname: $customer->getLastname(),
             birthDate: $customer->getBirthDate(),
+            locale: $customer->getLocale(),
             roles: array_values($customer->getRoles()),
             createdAt: $customer->getCreatedAt(),
             updatedAt: $customer->getUpdatedAt(),

@@ -1,0 +1,9 @@
+{% extends 'email/layout.html.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+    <p>{{ 'account_exists.intro'|trans }}</p>
+    <p>{{ 'account_exists.login'|trans }}</p>
+    {{ include('email/button.html.twig', {label: 'account_exists.button'|trans}) }}
+    <p>{{ 'password_reset.expiry'|trans }}</p>
+    <p>{{ 'account_exists.ignore'|trans }}</p>
+{% endblock %}

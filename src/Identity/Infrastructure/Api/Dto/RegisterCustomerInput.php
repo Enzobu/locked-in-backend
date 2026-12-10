@@ -3,6 +3,7 @@
 namespace App\Identity\Infrastructure\Api\Dto;
 
 use App\Identity\Application\RegisterCustomer\RegisterCustomerCommand;
+use App\Identity\Domain\Entity\Customer;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -17,7 +18,7 @@ final class RegisterCustomerInput
     public ?string $email = null;
 
     #[Assert\NotBlank(normalizer: 'trim')]
-    #[Assert\Length(min: 8)]
+    #[Assert\Length(min: PasswordRules::MIN_LENGTH, max: PasswordRules::MAX_LENGTH)]
     public ?string $password = null;
 
     #[Assert\NotBlank(normalizer: 'trim')]
@@ -28,8 +29,18 @@ final class RegisterCustomerInput
     #[Assert\Length(max: 255)]
     public ?string $lastname = null;
 
-    #[Assert\NotNull]
+    /**
+     * Optional (#60). When given, it must be a plausible past date.
+     */
+    #[Assert\GreaterThanOrEqual('1900-01-01')]
+    #[Assert\LessThan('today')]
     public ?\DateTimeImmutable $birthDate = null;
+
+    /**
+     * Language of the emails. Defaults to the Accept-Language header, then French.
+     */
+    #[Assert\Choice(choices: Customer::LOCALES)]
+    public ?string $locale = null;
 
     #[Assert\Valid]
     public ?AddressInput $address = null;
@@ -37,15 +48,16 @@ final class RegisterCustomerInput
     /**
      * Only called on a validated input.
      */
-    public function toCommand(): RegisterCustomerCommand
+    public function toCommand(string $defaultLocale = Customer::DEFAULT_LOCALE): RegisterCustomerCommand
     {
         return new RegisterCustomerCommand(
             email: (string) $this->email,
             plainPassword: (string) $this->password,
             firstname: (string) $this->firstname,
             lastname: (string) $this->lastname,
-            birthDate: $this->birthDate ?? throw new \LogicException('birthDate must be validated before building the command.'),
+            birthDate: $this->birthDate,
             address: $this->address?->toAddressData(),
+            locale: $this->locale ?? $defaultLocale,
         );
     }
 }

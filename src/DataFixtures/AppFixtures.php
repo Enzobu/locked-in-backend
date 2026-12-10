@@ -174,7 +174,8 @@ class AppFixtures extends Fixture
                 ->setLastname($faker->lastName())
                 ->setBirthDate(\DateTimeImmutable::createFromMutable($faker->dateTimeBetween('-55 years', '-20 years')))
                 ->setRoles(['ROLE_CUSTOMER'])
-                ->setStripeCustomerId(null);
+                ->setStripeCustomerId(null)
+                ->markEmailVerified(new \DateTimeImmutable());
 
             $customer->addAddress($customerAddress);
             $customer->setPassword($this->passwordHasher->hashPassword($customer, 'password'));

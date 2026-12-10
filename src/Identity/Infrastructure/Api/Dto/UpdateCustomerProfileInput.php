@@ -3,6 +3,7 @@
 namespace App\Identity\Infrastructure\Api\Dto;
 
 use App\Identity\Application\UpdateCustomerProfile\UpdateCustomerProfileCommand;
+use App\Identity\Domain\Entity\Customer;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -25,7 +26,12 @@ final class UpdateCustomerProfileInput
     #[Assert\Length(max: 255, normalizer: 'trim')]
     public ?string $email = null;
 
+    #[Assert\GreaterThanOrEqual('1900-01-01')]
+    #[Assert\LessThan('today')]
     public ?\DateTimeImmutable $birthDate = null;
+
+    #[Assert\Choice(choices: Customer::LOCALES)]
+    public ?string $locale = null;
 
     #[Assert\Valid]
     public ?AddressInput $address = null;
@@ -38,6 +44,7 @@ final class UpdateCustomerProfileInput
             email: $this->email,
             birthDate: $this->birthDate,
             address: $this->address?->toAddressData(),
+            locale: $this->locale,
         );
     }
 }

@@ -39,6 +39,8 @@ final class AdminOpenApiTest extends AbstractApiTestCase
             '/api/admin/lockers/{id}/price',
             '/api/admin/login',
             '/api/admin/me',
+            '/api/admin/password/forgot',
+            '/api/admin/password/reset',
             '/api/admin/reservations',
             '/api/admin/reservations/{id}',
             '/api/admin/users',

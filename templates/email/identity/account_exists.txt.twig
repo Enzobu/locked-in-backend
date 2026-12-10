@@ -1,0 +1,11 @@
+{% extends 'email/layout.txt.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+{{ 'account_exists.intro'|trans }}
+{{ 'account_exists.login'|trans }}
+
+{{ link }}
+
+{{ 'password_reset.expiry'|trans }}
+{{ 'account_exists.ignore'|trans }}
+{% endblock %}

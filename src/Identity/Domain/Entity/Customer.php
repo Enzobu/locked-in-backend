@@ -16,7 +16,10 @@ use Symfony\Component\Security\Core\User\UserInterface;
 class Customer implements UserInterface, PasswordAuthenticatedUserInterface
 {
     public const ANONYMIZED_NAME = 'Anonymized';
-    public const ANONYMIZED_BIRTH_DATE = '1900-01-01';
+
+    /** Languages of the transactional emails (#90). */
+    public const LOCALES = ['fr', 'en', 'de', 'it'];
+    public const DEFAULT_LOCALE = 'fr';
 
     #[ORM\Id]
     #[ORM\GeneratedValue]
@@ -41,8 +44,32 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(length: 255)]
     private ?string $lastname = null;
 
-    #[ORM\Column]
+    /**
+     * Optional (#60): the service does not need it and a declared date proves
+     * nothing, so it is not collected by default (GDPR data minimisation).
+     */
+    #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $birthDate = null;
+
+    /**
+     * Set when the customer proves they own the email address (verification
+     * link or password reset). An unverified account cannot log in (#62).
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $emailVerifiedAt = null;
+
+    /**
+     * Preferred language of the emails sent to the customer (#90).
+     */
+    #[ORM\Column(length: 5, options: ['default' => self::DEFAULT_LOCALE])]
+    private string $locale = self::DEFAULT_LOCALE;
+
+    /**
+     * Bumped when the password changes: JWTs carry the version they were
+     * issued for and are rejected once it changes (#63, #64).
+     */
+    #[ORM\Column(options: ['default' => 1])]
+    private int $sessionVersion = 1;
 
     /**
      * @var Collection<int, Address>
@@ -178,9 +205,56 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->birthDate;
     }
 
-    public function setBirthDate(\DateTimeImmutable $birthDate): static
+    public function setBirthDate(?\DateTimeImmutable $birthDate): static
     {
         $this->birthDate = $birthDate;
+
+        return $this;
+    }
+
+    public function getEmailVerifiedAt(): ?\DateTimeImmutable
+    {
+        return $this->emailVerifiedAt;
+    }
+
+    public function isEmailVerified(): bool
+    {
+        return $this->emailVerifiedAt !== null;
+    }
+
+    public function markEmailVerified(\DateTimeImmutable $at): static
+    {
+        $this->emailVerifiedAt ??= $at;
+
+        return $this;
+    }
+
+    public function getLocale(): string
+    {
+        return $this->locale;
+    }
+
+    public function setLocale(string $locale): static
+    {
+        if (!\in_array($locale, self::LOCALES, true)) {
+            throw new \InvalidArgumentException(sprintf('Unsupported locale "%s".', $locale));
+        }
+        $this->locale = $locale;
+
+        return $this;
+    }
+
+    public function getSessionVersion(): int
+    {
+        return $this->sessionVersion;
+    }
+
+    /**
+     * Invalidates every JWT issued so far for this account.
+     */
+    public function revokeSessions(): static
+    {
+        ++$this->sessionVersion;
 
         return $this;
     }
@@ -363,11 +437,12 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
         $this->email = sprintf('anonymized-%s@anonymized.invalid', $this->id ?? bin2hex(random_bytes(8)));
         $this->firstname = self::ANONYMIZED_NAME;
         $this->lastname = self::ANONYMIZED_NAME;
-        $this->birthDate = new \DateTimeImmutable(self::ANONYMIZED_BIRTH_DATE);
+        $this->birthDate = null;
         // Not a hash any password hasher produces: no password can match it.
         $this->password = '!anonymized:'.bin2hex(random_bytes(16));
         $this->roles = [];
         $this->stripeCustomerId = null;
+        $this->revokeSessions();
         $this->addresses->clear();
         $this->isDeleted = true;
         $this->deletedAt ??= $now;

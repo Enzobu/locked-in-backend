@@ -1,0 +1,31 @@
+common:
+    greeting: 'Bonjour %firstname%,'
+    signature: "L'équipe Locked In"
+    automatic: 'Cet email a été envoyé automatiquement, merci de ne pas y répondre.'
+verify_email:
+    subject: 'Bienvenue sur Locked In : confirmez votre adresse email'
+    intro: 'Bienvenue sur Locked In ! Pour activer votre compte, confirmez votre adresse email.'
+    button: 'Confirmer mon adresse'
+    expiry: 'Ce lien est valable 48 heures.'
+    ignore: "Si vous n'avez pas créé de compte, ignorez cet email : aucun compte ne sera activé."
+account_exists:
+    subject: 'Votre compte Locked In existe déjà'
+    intro: "Quelqu'un a essayé de créer un compte Locked In avec votre adresse email, qui en possède déjà un."
+    login: "Si c'était vous, connectez-vous avec votre mot de passe, ou choisissez-en un nouveau :"
+    button: 'Choisir un nouveau mot de passe'
+    ignore: "Si ce n'était pas vous, ignorez cet email : votre compte n'a pas été modifié."
+password_reset:
+    subject: 'Réinitialisation de votre mot de passe Locked In'
+    intro: 'Vous avez demandé à réinitialiser votre mot de passe. Choisissez-en un nouveau avec le lien ci-dessous.'
+    button: 'Choisir un nouveau mot de passe'
+    expiry: "Ce lien est valable 1 heure et ne peut servir qu'une fois."
+    ignore: "Si vous n'êtes pas à l'origine de cette demande, ignorez cet email : votre mot de passe ne change pas."
+password_changed:
+    subject: 'Votre mot de passe Locked In a été modifié'
+    intro: 'Le mot de passe de votre compte vient d’être modifié.'
+    sessions: 'Par sécurité, vous avez été déconnecté de vos autres appareils.'
+    warning: "Si vous n'êtes pas à l'origine de ce changement, réinitialisez immédiatement votre mot de passe depuis l'application et contactez le support."
+email_changed:
+    subject: 'Votre adresse email Locked In a été modifiée'
+    intro: "L'adresse email de votre compte a été remplacée par %newEmail%. Cette adresse ne recevra plus nos emails."
+    warning: "Si vous n'êtes pas à l'origine de ce changement, contactez immédiatement le support."

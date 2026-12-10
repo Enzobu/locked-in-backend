@@ -1,0 +1,9 @@
+{% trans_default_domain 'emails' %}
+{{ 'common.greeting'|trans({'%firstname%': firstname}) }}
+
+{% block content %}{% endblock %}
+
+{{ 'common.signature'|trans }}
+
+--
+{{ 'common.automatic'|trans }}

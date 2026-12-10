@@ -1,11 +1,5 @@
 # Hand-written controllers, loaded from each module's Infrastructure layer.
 # API Platform operations are declared on the resources (config/routes/api_platform.yaml).
-identity_controllers:
-    resource:
-        path: ../src/Identity/Infrastructure/Controller/
-        namespace: App\Identity\Infrastructure\Controller
-    type: attribute
-
 payment_controllers:
     resource:
         path: ../src/Payment/Infrastructure/Controller/

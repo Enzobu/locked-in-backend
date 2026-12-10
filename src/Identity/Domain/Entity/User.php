@@ -55,6 +55,13 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $deletedAt = null;
 
+    /**
+     * Bumped when the password changes: JWTs carry the version they were
+     * issued for and are rejected once it changes (#63).
+     */
+    #[ORM\Column(options: ['default' => 1])]
+    private int $sessionVersion = 1;
+
     public function __construct()
     {
         $this->createdAt = new \DateTimeImmutable();
@@ -143,6 +150,21 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function eraseCredentials(): void
     {
         // @deprecated, to be removed when upgrading to Symfony 8
+    }
+
+    public function getSessionVersion(): int
+    {
+        return $this->sessionVersion;
+    }
+
+    /**
+     * Invalidates every JWT issued so far for this account.
+     */
+    public function revokeSessions(): static
+    {
+        ++$this->sessionVersion;
+
+        return $this;
     }
 
     public function getCompany(): ?Company

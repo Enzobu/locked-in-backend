@@ -1,6 +1,7 @@
 # One stack per checkout: set COMPOSE_PROJECT_NAME (e.g. locked-in-104) to run
 # several worktrees side by side, each with its own containers and database
-# volume. Host ports can be moved with APACHE_PORT / PMA_PORT / LOCKER_WS_PORT.
+# volume. Host ports can be moved with APACHE_PORT / PMA_PORT / LOCKER_WS_PORT
+# (and MAILPIT_UI_PORT when the optional `mail` profile is on).
 name: locked-in
 
 services:
@@ -106,6 +107,37 @@ services:
       timeout: 3s
       retries: 3
       start_period: 15s
+    restart: unless-stopped
+
+  # Sends the queued emails (Messenger transport `async`, #90). Stops after an
+  # hour or 128 MB and is restarted by Docker, so code changes are picked up.
+  # Same configuration as Apache (.env, .env.local). Logs:
+  # `docker compose logs messenger-worker`.
+  messenger-worker:
+    build:
+      context: .
+      dockerfile: ./Dockerfile
+    command: ["php", "bin/console", "messenger:consume", "async", "--time-limit=3600", "--memory-limit=128M", "-vv"]
+    init: true
+    stop_signal: SIGTERM
+    volumes:
+      - .:/var/www/
+    depends_on:
+      - database
+    networks:
+      - locked-in_network
+    restart: unless-stopped
+
+  # Optional: catches every email sent in dev, web UI on MAILPIT_UI_PORT.
+  # `docker compose --profile mail up -d`, then MAILER_DSN=smtp://mailpit:1025
+  # in .env.local. Not started without the profile.
+  mailpit:
+    image: axllent/mailpit:v1.27.10
+    profiles: ["mail"]
+    ports:
+      - ${MAILPIT_UI_PORT:-15438}:8025
+    networks:
+      - locked-in_network
     restart: unless-stopped
 
   stripe-cli:

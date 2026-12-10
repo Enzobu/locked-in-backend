@@ -19,7 +19,8 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 /**
  * DELETE /api/customers/me: deletes the authenticated customer's account.
  *
- * Wrong passwords are throttled per customer (account_deletion limiter):
+ * Wrong passwords are throttled per customer (password_confirmation limiter,
+ * shared with the password change):
  * a stolen token must not allow guessing the password through this endpoint.
  *
  * @implements ProcessorInterface<DeleteCustomerAccountInput, null>
@@ -29,7 +30,7 @@ final class DeleteCustomerAccountProcessor implements ProcessorInterface
     public function __construct(
         private readonly DeleteCustomerAccount $deleteCustomerAccount,
         private readonly CurrentCustomer $currentCustomer,
-        private readonly RateLimiterFactoryInterface $accountDeletionLimiter,
+        private readonly RateLimiterFactoryInterface $passwordConfirmationLimiter,
     ) {
     }
 
@@ -39,7 +40,7 @@ final class DeleteCustomerAccountProcessor implements ProcessorInterface
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): null
     {
         $customer = $this->currentCustomer->get();
-        $limiter = $this->accountDeletionLimiter->create('customer-'.$customer->getId());
+        $limiter = $this->passwordConfirmationLimiter->create('customer-'.$customer->getId());
         if ($limiter->consume(0)->getRemainingTokens() === 0) {
             throw new TooManyRequestsHttpException(null, 'Too many wrong passwords. Please try again later.');
         }

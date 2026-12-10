@@ -22,12 +22,17 @@ use Symfony\Component\Security\Http\Event\CheckPassportEvent;
  *   be altered by the client).
  * - On every JWT authentication, the claim must match the class of the account
  *   loaded by the firewall's user provider; otherwise the token is rejected (401).
+ *
+ * It also carries the session version of the account (`session_version`,
+ * #63, #64): changing or resetting the password bumps the version, which
+ * revokes every token issued before.
  */
 final class JwtAccountTypeListener
 {
     public const CLAIM = 'account_type';
     public const CUSTOMER = 'customer';
     public const BACK_OFFICE = 'back_office';
+    public const SESSION_VERSION_CLAIM = 'session_version';
 
     #[AsEventListener(event: Events::JWT_CREATED)]
     public function onJwtCreated(JWTCreatedEvent $event): void
@@ -37,8 +42,11 @@ final class JwtAccountTypeListener
             return;
         }
 
+        /** @var Customer|User $account */
+        $account = $event->getUser();
         $payload = $event->getData();
         $payload[self::CLAIM] = $accountType;
+        $payload[self::SESSION_VERSION_CLAIM] = $account->getSessionVersion();
         $event->setData($payload);
     }
 
@@ -56,11 +64,17 @@ final class JwtAccountTypeListener
             return;
         }
 
-        $expected = self::accountTypeOf($passport->getUser());
-        // A token without the claim is rejected on both APIs.
+        $account = $passport->getUser();
+        $expected = self::accountTypeOf($account);
+        // A token without the claims is rejected on both APIs.
         $actual = $payload[self::CLAIM] ?? null;
 
         if ($expected === null || $actual !== $expected) {
+            throw new InvalidTokenException('Invalid JWT Token');
+        }
+
+        /** @var Customer|User $account */
+        if (($payload[self::SESSION_VERSION_CLAIM] ?? null) !== $account->getSessionVersion()) {
             throw new InvalidTokenException('Invalid JWT Token');
         }
     }

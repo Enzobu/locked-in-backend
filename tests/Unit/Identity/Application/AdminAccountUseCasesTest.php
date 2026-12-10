@@ -15,6 +15,7 @@ use App\Identity\Domain\Entity\User;
 use App\Identity\Domain\Exception\CannotDeactivateOwnAccount;
 use App\Identity\Domain\Exception\CustomerAnonymized;
 use App\Identity\Domain\Exception\EmailAlreadyInUse;
+use App\Tests\Double\Identity\InMemoryAccountMailer;
 use App\Tests\Unit\Catalog\Application\InMemoryCatalog;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -30,11 +31,13 @@ final class AdminAccountUseCasesTest extends TestCase
     private InMemoryCatalog $catalog;
     private UserPasswordHasherInterface $hasher;
     private Company $company;
+    private InMemoryAccountMailer $mailer;
 
     protected function setUp(): void
     {
         $this->users = new InMemoryUserRepository();
         $this->customers = new InMemoryCustomerRepository();
+        $this->mailer = new InMemoryAccountMailer();
         $this->catalog = new InMemoryCatalog();
         $this->company = $this->catalog->add((new Company())->setName('Acme'), 1);
         $hasher = $this->createStub(UserPasswordHasherInterface::class);
@@ -77,6 +80,7 @@ final class AdminAccountUseCasesTest extends TestCase
 
         self::assertSame('Op', $user->getFirstname());
         self::assertSame('hashed:new-password', $user->getPassword());
+        self::assertSame(2, $user->getSessionVersion(), 'a new password revokes the sessions');
         self::assertSame($this->company, $user->getCompany());
 
         $this->users->users[] = (new User())->setEmail('other@test.com');
@@ -88,10 +92,12 @@ final class AdminAccountUseCasesTest extends TestCase
     {
         $customer = (new Customer())->setEmail('c@test.com');
 
-        (new SetCustomerPassword($this->customers, $this->hasher))($customer, 'new-password');
+        (new SetCustomerPassword($this->customers, $this->hasher, $this->mailer))($customer, 'new-password');
 
         self::assertSame('hashed:new-password', $customer->getPassword());
         self::assertSame(1, $this->customers->saveCount);
+        self::assertSame(2, $customer->getSessionVersion(), 'the sessions are revoked');
+        self::assertSame(['password_changed'], $this->mailer->types());
     }
 
     public function testCustomerActivation(): void
@@ -114,7 +120,7 @@ final class AdminAccountUseCasesTest extends TestCase
         $customer->anonymize(new \DateTimeImmutable());
 
         try {
-            (new SetCustomerPassword($this->customers, $this->hasher))($customer, 'new-password');
+            (new SetCustomerPassword($this->customers, $this->hasher, $this->mailer))($customer, 'new-password');
             self::fail('Password set on an anonymized account.');
         } catch (CustomerAnonymized) {
         }

@@ -1,0 +1,7 @@
+{% extends 'email/layout.txt.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+{{ 'email_changed.intro'|trans({'%newEmail%': newEmail}) }}
+
+{{ 'email_changed.warning'|trans }}
+{% endblock %}
