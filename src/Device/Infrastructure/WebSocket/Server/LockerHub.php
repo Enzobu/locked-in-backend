@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Device\Infrastructure\WebSocket\Server;
 
-use App\Device\Application\RecordLockerEvent\RecordLockerEventCommand;
+use App\Device\Domain\Enum\LockerEventType;
 use App\Device\Infrastructure\WebSocket\CommandEnvelope;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -149,7 +149,7 @@ final class LockerHub
         if ($envelope->isExpiredAt($now)) {
             // The API has already answered "timeout": opening now would surprise the customer.
             $this->logger->warning('Dropped an expired locker command.', $context);
-            $this->recordEvent($envelope, RecordLockerEventCommand::COMMAND_EXPIRED, ['command' => $envelope->deviceMessage()], $now);
+            $this->recordEvent($envelope, LockerEventType::COMMAND_EXPIRED, ['command' => $envelope->deviceMessage()], $now);
 
             return;
         }
@@ -162,7 +162,7 @@ final class LockerHub
                 'error' => 'device_offline',
                 'correlationId' => $envelope->correlationId,
             ]);
-            $this->recordEvent($envelope, RecordLockerEventCommand::COMMAND_UNDELIVERABLE, [
+            $this->recordEvent($envelope, LockerEventType::COMMAND_UNDELIVERABLE, [
                 'command' => $envelope->deviceMessage(),
                 'reason' => 'device_offline',
             ], $now);
@@ -177,7 +177,7 @@ final class LockerHub
         }
         $session->connection->send($envelope->deviceMessage());
         $this->logger->info('Locker command sent.', $context);
-        $this->recordEvent($envelope, RecordLockerEventCommand::COMMAND_SENT, ['command' => $envelope->deviceMessage()], $now);
+        $this->recordEvent($envelope, LockerEventType::COMMAND_SENT, ['command' => $envelope->deviceMessage()], $now);
     }
 
     /**
@@ -346,7 +346,7 @@ final class LockerHub
         unset($this->pending[$correlationId]);
         $this->responses->publish($correlationId, $message);
         $this->logger->info('Locker command answered.', $context + ['correlationId' => $correlationId, 'status' => $message['status'] ?? $message['error'] ?? null]);
-        $this->recordEvent($pending['envelope'], RecordLockerEventCommand::COMMAND_RESULT, $message, $now);
+        $this->recordEvent($pending['envelope'], LockerEventType::COMMAND_RESULT, $message, $now);
     }
 
     /**
@@ -416,18 +416,18 @@ final class LockerHub
             if ($known !== null) {
                 $payload['openSeconds'] = $now->getTimestamp() - $known['since']->getTimestamp();
             }
-            $this->activity->doorEvent($deviceId, $channel, RecordLockerEventCommand::DOOR_CLOSED, $payload, $now);
+            $this->activity->doorEvent($deviceId, $channel, LockerEventType::DOOR_CLOSED, $payload, $now);
 
             return;
         }
 
         $commandAt = $session->lastOpenCommandAt[$channel] ?? null;
         $commanded = $commandAt !== null && $now->getTimestamp() - $commandAt->getTimestamp() <= $this->commandedWindow;
-        $this->activity->doorEvent($deviceId, $channel, RecordLockerEventCommand::DOOR_OPENED, ['source' => $source, 'commanded' => $commanded], $now);
+        $this->activity->doorEvent($deviceId, $channel, LockerEventType::DOOR_OPENED, ['source' => $source, 'commanded' => $commanded], $now);
 
         if (!$commanded && !($known === null && $source === 'heartbeat')) {
             $this->logger->error('Locker door opened without a command.', $this->context($session->connection, $deviceId) + ['channel' => $channel]);
-            $this->activity->doorEvent($deviceId, $channel, RecordLockerEventCommand::ALERT_DOOR_FORCED, ['source' => $source], $now);
+            $this->activity->doorEvent($deviceId, $channel, LockerEventType::ALERT_DOOR_FORCED, ['source' => $source], $now);
         }
     }
 
@@ -438,7 +438,7 @@ final class LockerHub
             if ($door['open'] && !$door['alerted'] && $openSeconds >= $this->doorOpenAlert) {
                 $session->doors[$channel]['alerted'] = true;
                 $this->logger->error('Locker door left open.', $this->context($session->connection, $session->deviceId) + ['channel' => $channel, 'openSeconds' => $openSeconds]);
-                $this->activity->doorEvent((string) $session->deviceId, $channel, RecordLockerEventCommand::ALERT_DOOR_LEFT_OPEN, ['openSeconds' => $openSeconds], $now);
+                $this->activity->doorEvent((string) $session->deviceId, $channel, LockerEventType::ALERT_DOOR_LEFT_OPEN, ['openSeconds' => $openSeconds], $now);
             }
         }
     }
@@ -461,7 +461,7 @@ final class LockerHub
     /**
      * @param array<string, mixed> $payload
      */
-    private function recordEvent(CommandEnvelope $envelope, string $type, array $payload, \DateTimeImmutable $now): void
+    private function recordEvent(CommandEnvelope $envelope, LockerEventType $type, array $payload, \DateTimeImmutable $now): void
     {
         if ($envelope->lockerId !== null) {
             $this->activity->lockerEvent($envelope->lockerId, $type, $payload + ['deviceId' => $envelope->deviceId], $now);

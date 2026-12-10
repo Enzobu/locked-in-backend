@@ -65,7 +65,7 @@ final class AdminLockerEventResource
 
         return new self(
             id: $event->getId(),
-            type: $event->getType(),
+            type: $event->getType()?->value,
             locker: $locker !== null ? ActivityLockerReference::fromEntity($locker) : null,
             reservationId: $event->getReservation()?->getId(),
             payload: $event->getPayload(),

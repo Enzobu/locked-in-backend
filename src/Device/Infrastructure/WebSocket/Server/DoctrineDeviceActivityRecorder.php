@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Device\Infrastructure\WebSocket\Server;
 
+use App\Device\Domain\Enum\LockerEventType;
 use App\Device\Application\DetectOfflineDevices\DetectOfflineDevices;
 use App\Device\Application\RecordDeviceSeen\RecordDeviceSeen;
 use App\Device\Application\RecordDoorEvent\RecordDoorEvent;
@@ -40,7 +41,7 @@ final class DoctrineDeviceActivityRecorder implements DeviceActivityRecorder
         $this->database->run('record the lastSeenAt', fn () => ($this->recordDeviceSeen)(new RecordDeviceSeenCommand($deviceId, $seenAt)));
     }
 
-    public function lockerEvent(int $lockerId, string $type, array $payload, \DateTimeImmutable $occurredAt): void
+    public function lockerEvent(int $lockerId, LockerEventType $type, array $payload, \DateTimeImmutable $occurredAt): void
     {
         $this->database->run(
             'record the locker event',
@@ -48,7 +49,7 @@ final class DoctrineDeviceActivityRecorder implements DeviceActivityRecorder
         );
     }
 
-    public function doorEvent(string $deviceId, int $channel, string $type, array $payload, \DateTimeImmutable $occurredAt): void
+    public function doorEvent(string $deviceId, int $channel, LockerEventType $type, array $payload, \DateTimeImmutable $occurredAt): void
     {
         $this->database->run(
             'record the door event',

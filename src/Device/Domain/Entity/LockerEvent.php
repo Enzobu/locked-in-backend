@@ -2,6 +2,7 @@
 
 namespace App\Device\Domain\Entity;
 
+use App\Device\Domain\Enum\LockerEventType;
 use App\Booking\Domain\Entity\Reservation;
 use App\Catalog\Domain\Entity\Locker;
 use Doctrine\ORM\Mapping as ORM;
@@ -21,8 +22,8 @@ class LockerEvent
     #[ORM\ManyToOne]
     private ?Reservation $reservation = null;
 
-    #[ORM\Column(length: 100)]
-    private ?string $type = null;
+    #[ORM\Column(length: 100, enumType: LockerEventType::class)]
+    private LockerEventType $type;
 
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $payload = null;
@@ -64,12 +65,12 @@ class LockerEvent
         return $this;
     }
 
-    public function getType(): ?string
+    public function getType(): ?LockerEventType
     {
         return $this->type ?? null;
     }
 
-    public function setType(string $type): static
+    public function setType(LockerEventType $type): static
     {
         $this->type = $type;
 

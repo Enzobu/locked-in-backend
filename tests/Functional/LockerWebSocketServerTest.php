@@ -305,7 +305,7 @@ final class LockerWebSocketServerTest extends AbstractApiTestCase
         $this->em->clear();
         $events = $this->em->getRepository(LockerEvent::class)->findBy(['locker' => $locker->getId()], ['id' => 'ASC']);
 
-        return array_map(static fn (LockerEvent $event): string => (string) $event->getType(), $events);
+        return array_map(static fn (LockerEvent $event): string => (string) $event->getType()?->value, $events);
     }
 
     private function waitFor(callable $condition, string $what): void

@@ -2,6 +2,7 @@
 
 namespace App\Payment\Application\CreatePaymentIntent;
 
+use App\Payment\Domain\Enum\PaymentFlow;
 use App\Booking\Application\CreateReservation\CreateReservation;
 use App\Booking\Application\CreateReservation\CreateReservationCommand;
 use App\Booking\Domain\Entity\Reservation;
@@ -121,7 +122,7 @@ final class CreatePaymentIntent
                 customerId: $this->paymentCustomers->resolve($command->customer),
                 metadata: [
                     'reservation_id' => (string) $reservation->getId(),
-                    'flow' => 'initial',
+                    'flow' => PaymentFlow::INITIAL->value,
                     'customer_id' => (string) $command->customer->getId(),
                     'locker_id' => (string) $reservation->getLocker()?->getId(),
                 ],

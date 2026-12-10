@@ -2,6 +2,7 @@
 
 namespace App\Tests\Functional;
 
+use App\Device\Domain\Enum\LockerActionType;
 use App\Device\Domain\Entity\LockerAction;
 use App\Device\Domain\Entity\LockerEvent;
 use Symfony\Component\HttpFoundation\Response;
@@ -114,7 +115,7 @@ final class ApiWriteSurfaceTest extends AbstractApiTestCase
         $locker = $this->createLocker();
         $action = (new LockerAction())
             ->setLocker($locker)
-            ->setType('open')
+            ->setType(LockerActionType::OPEN)
             ->setRequestedByCustomer($customer)
             ->setRequestedAt(new \DateTimeImmutable());
         $this->em->persist($action);

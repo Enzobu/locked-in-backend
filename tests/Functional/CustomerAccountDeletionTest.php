@@ -2,6 +2,7 @@
 
 namespace App\Tests\Functional;
 
+use App\Device\Domain\Enum\LockerActionType;
 use App\Booking\Domain\Entity\Reservation;
 use App\Catalog\Domain\Entity\Locker;
 use App\Device\Domain\Entity\LockerAction;
@@ -90,7 +91,7 @@ final class CustomerAccountDeletionTest extends AbstractApiTestCase
         $customer = $this->customerWithHistory();
         $locker = $this->createLocker();
         $past = $this->completedReservationFor($customer, $locker);
-        $action = (new LockerAction())->setLocker($locker)->setType(LockerAction::TYPE_OPEN)->setRequestedByCustomer($customer)->setReservation($past);
+        $action = (new LockerAction())->setLocker($locker)->setType(LockerActionType::OPEN)->setRequestedByCustomer($customer)->setReservation($past);
         $this->em->persist($action);
         $this->em->flush();
         $token = $this->tokenFor($customer);

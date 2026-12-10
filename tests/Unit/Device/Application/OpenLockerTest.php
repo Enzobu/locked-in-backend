@@ -2,6 +2,7 @@
 
 namespace App\Tests\Unit\Device\Application;
 
+use App\Device\Domain\Enum\LockerActionType;
 use App\Catalog\Domain\Entity\Locker;
 use App\Device\Application\OpenLocker\OpenLocker;
 use App\Device\Application\OpenLocker\OpenLockerCommand;
@@ -40,7 +41,7 @@ final class OpenLockerTest extends TestCase
 
         $action = $this->singleAction();
         self::assertSame($locker, $action->getLocker());
-        self::assertSame(LockerAction::TYPE_OPEN, $action->getType());
+        self::assertSame(LockerActionType::OPEN, $action->getType());
         self::assertSame($customer, $action->getRequestedByCustomer());
         self::assertNull($action->getRequestedByUser());
         self::assertSame(LockerActionStatus::SUCCESS, $action->getStatus());

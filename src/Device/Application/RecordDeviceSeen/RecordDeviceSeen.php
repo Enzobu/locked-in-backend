@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Device\Application\RecordDeviceSeen;
 
+use App\Device\Domain\Enum\LockerEventType;
 use App\Booking\Application\LockerStateService;
 use App\Catalog\Domain\Enum\LockerStatus;
-use App\Device\Application\RecordLockerEvent\RecordLockerEventCommand;
 use App\Device\Domain\Entity\LockerEvent;
 use App\Device\Domain\Repository\DeviceLockerRepositoryInterface;
 use App\Device\Domain\Repository\LockerDeviceRepositoryInterface;
@@ -48,7 +48,7 @@ final class RecordDeviceSeen
             $this->lockerState->recompute($locker, $command->seenAt);
             $this->events->save((new LockerEvent())
                 ->setLocker($locker)
-                ->setType(RecordLockerEventCommand::DEVICE_ONLINE)
+                ->setType(LockerEventType::DEVICE_ONLINE)
                 ->setPayload(['deviceId' => $command->deviceId, 'status' => $locker->getStatus()->value])
                 ->setOccurredAt($command->seenAt));
         }

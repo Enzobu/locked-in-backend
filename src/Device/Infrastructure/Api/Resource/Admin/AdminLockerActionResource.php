@@ -85,7 +85,7 @@ final class AdminLockerActionResource
 
         return new self(
             id: $action->getId(),
-            type: $action->getType(),
+            type: $action->getType()?->value,
             status: $action->getStatus(),
             locker: $locker !== null ? ActivityLockerReference::fromEntity($locker) : null,
             reservationId: $action->getReservation()?->getId(),

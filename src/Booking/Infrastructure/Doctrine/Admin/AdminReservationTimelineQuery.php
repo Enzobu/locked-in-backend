@@ -66,7 +66,7 @@ final class AdminReservationTimelineQuery
             $entries[] = new AdminTimelineEntry(
                 $action->getRequestedAt(),
                 'locker',
-                (string) $action->getType(),
+                (string) $action->getType()?->value,
                 $user !== null ? 'back_office' : ($customer !== null ? 'customer' : null),
                 $user?->getEmail() ?? $customer?->getEmail(),
                 null,

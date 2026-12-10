@@ -2,6 +2,8 @@
 
 namespace App\Tests\Unit\Entity;
 
+use App\Device\Domain\Enum\LockerActionType;
+use App\Device\Domain\Enum\LockerEventType;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Catalog\Domain\Entity\Company;
@@ -294,7 +296,7 @@ final class EntityAccessorsTest extends TestCase
 
         $action = (new LockerAction())
             ->setLocker($locker)
-            ->setType('open')
+            ->setType(LockerActionType::OPEN)
             ->setStatus(LockerActionStatus::FAILED)
             ->setReservation($reservation)
             ->setRequestedByUser($user)
@@ -305,7 +307,7 @@ final class EntityAccessorsTest extends TestCase
 
         self::assertNull($action->getId());
         self::assertSame($locker, $action->getLocker());
-        self::assertSame('open', $action->getType());
+        self::assertSame(LockerActionType::OPEN, $action->getType());
         self::assertSame(LockerActionStatus::FAILED, $action->getStatus());
         self::assertSame($reservation, $action->getReservation());
         self::assertSame($user, $action->getRequestedByUser());
@@ -317,14 +319,14 @@ final class EntityAccessorsTest extends TestCase
         $event = (new LockerEvent())
             ->setLocker($locker)
             ->setReservation($reservation)
-            ->setType('door_opened')
+            ->setType(LockerEventType::DOOR_OPENED)
             ->setPayload(['ok' => true])
             ->setOccurredAt($time);
 
         self::assertNull($event->getId());
         self::assertSame($locker, $event->getLocker());
         self::assertSame($reservation, $event->getReservation());
-        self::assertSame('door_opened', $event->getType());
+        self::assertSame(LockerEventType::DOOR_OPENED, $event->getType());
         self::assertSame(['ok' => true], $event->getPayload());
         self::assertSame($time, $event->getOccurredAt());
     }

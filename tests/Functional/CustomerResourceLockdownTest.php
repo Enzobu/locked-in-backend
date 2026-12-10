@@ -2,6 +2,7 @@
 
 namespace App\Tests\Functional;
 
+use App\Device\Domain\Enum\LockerActionType;
 use App\Device\Domain\Entity\LockerAction;
 use App\Identity\Domain\Entity\Address;
 use Symfony\Component\HttpFoundation\Response;
@@ -85,7 +86,7 @@ final class CustomerResourceLockdownTest extends AbstractApiTestCase
         $locker = $this->createLocker();
         $action = (new LockerAction())
             ->setLocker($locker)
-            ->setType('open')
+            ->setType(LockerActionType::OPEN)
             ->setRequestedByCustomer($customer)
             ->setRequestedAt(new \DateTimeImmutable());
         $this->em->persist($action);

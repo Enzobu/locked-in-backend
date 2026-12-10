@@ -2,6 +2,8 @@
 
 namespace App\Tests\Functional\Admin;
 
+use App\Device\Domain\Enum\LockerEventType;
+use App\Device\Domain\Enum\LockerActionType;
 use App\Catalog\Domain\Entity\Locker;
 use App\Device\Domain\Entity\LockerAction;
 use App\Device\Domain\Entity\LockerEvent;
@@ -168,12 +170,12 @@ final class AdminOperationsApiTest extends AbstractAdminApiTestCase
         $customer = $locker === $this->lockerA ? $this->customerA : $this->customerB;
         $action = (new LockerAction())
             ->setLocker($locker)
-            ->setType(LockerAction::TYPE_OPEN)
+            ->setType(LockerActionType::OPEN)
             ->setStatus(LockerActionStatus::SUCCESS)
             ->setRequestedByCustomer($customer);
         $event = (new LockerEvent())
             ->setLocker($locker)
-            ->setType('door_opened')
+            ->setType(LockerEventType::DOOR_OPENED)
             ->setPayload(['source' => 'test']);
         $this->em->persist($action);
         $this->em->persist($event);

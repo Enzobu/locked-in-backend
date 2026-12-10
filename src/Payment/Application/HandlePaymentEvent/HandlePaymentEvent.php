@@ -2,6 +2,7 @@
 
 namespace App\Payment\Application\HandlePaymentEvent;
 
+use App\Payment\Domain\Enum\PaymentFlow;
 use App\Booking\Application\LockerStateService;
 use App\Booking\Application\Notification\ReservationNotifier;
 use App\Booking\Domain\Entity\Reservation;
@@ -43,8 +44,6 @@ final class HandlePaymentEvent
     public const PAYMENT_FAILED = 'payment_intent.payment_failed';
     public const PAYMENT_CANCELED = 'payment_intent.canceled';
 
-    private const FLOW_INITIAL = 'initial';
-
     public function __construct(
         private readonly ReservationRepositoryInterface $reservations,
         private readonly LockerStateService $lockerState,
@@ -64,11 +63,11 @@ final class HandlePaymentEvent
             return false;
         }
 
-        $flow = $command->flow ?? '';
-        if ($flow === '') {
-            $flow = $reservation->getPaymentIntentId() === $command->paymentId ? self::FLOW_INITIAL : 'overtime';
-        }
-        $isInitial = $flow === self::FLOW_INITIAL;
+        // Without a known flow in the metadata, the payment is the booking when
+        // it is the reservation's initial payment, the overtime otherwise.
+        $flow = PaymentFlow::tryFrom($command->flow ?? '')
+            ?? ($reservation->getPaymentIntentId() === $command->paymentId ? PaymentFlow::INITIAL : PaymentFlow::OVERTIME);
+        $isInitial = $flow === PaymentFlow::INITIAL;
 
         if (!$this->isCurrentPayment($reservation, $command->paymentId, $isInitial)) {
             return true;

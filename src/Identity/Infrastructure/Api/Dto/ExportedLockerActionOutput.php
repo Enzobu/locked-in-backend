@@ -26,7 +26,7 @@ final class ExportedLockerActionOutput
             id: $action->getId(),
             lockerId: $action->getLocker()?->getId(),
             reservationId: $action->getReservation()?->getId(),
-            type: $action->getType(),
+            type: $action->getType()?->value,
             status: $action->getStatus()->value,
             requestedAt: $action->getRequestedAt(),
             processedAt: $action->getProcessedAt(),

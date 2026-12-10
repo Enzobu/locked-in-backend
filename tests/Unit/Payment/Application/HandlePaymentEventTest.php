@@ -142,6 +142,19 @@ final class HandlePaymentEventTest extends TestCase
         self::assertSame(RefundStatus::NOT_APPLICABLE, $reservation->getRefundStatus());
     }
 
+    /**
+     * #97: without a known flow in the metadata, the reservation's initial
+     * payment is the booking.
+     */
+    public function testAnUnknownFlowIsDeducedFromThePayment(): void
+    {
+        $reservation = $this->pendingReservation();
+
+        $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_initial', 'succeeded', flow: 'unknown', reservationId: $reservation->getId());
+
+        self::assertSame(ReservationStatus::CONFIRMED, $reservation->getStatus());
+    }
+
     public function testThePaymentMethodIsRecordedForTheOvertime(): void
     {
         $reservation = $this->pendingReservation();

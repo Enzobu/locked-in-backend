@@ -16,6 +16,8 @@ use App\Device\Domain\Enum\DoorState;
 use App\Device\Domain\Entity\LockerEvent;
 use App\Device\Domain\Enum\LockerActionStatus;
 use App\Identity\Domain\Entity\Address;
+use App\Device\Domain\Enum\LockerActionType;
+use App\Device\Domain\Enum\LockerEventType;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Entity\LegalAcceptance;
 use App\Identity\Domain\Entity\User;
@@ -349,7 +351,7 @@ class AppFixtures extends Fixture
                             $event = (new LockerEvent())
                                 ->setLocker($locker)
                                 ->setReservation($reservation)
-                                ->setType($reservationStatus === ReservationStatus::ACTIVE ? 'door_opened' : 'reservation_synced')
+                                ->setType($reservationStatus === ReservationStatus::ACTIVE ? LockerEventType::DOOR_OPENED : LockerEventType::DOOR_CLOSED)
                                 ->setOccurredAt($startsAt)
                                 ->setPayload(['status' => $reservationStatus->value]);
                             $entityManager->persist($event);
@@ -365,7 +367,7 @@ class AppFixtures extends Fixture
                             $action = (new LockerAction())
                                 ->setLocker($locker)
                                 ->setReservation($reservation)
-                                ->setType($faker->randomElement(['open', 'close', 'unlock_override']))
+                                ->setType(LockerActionType::OPEN)
                                 ->setStatus($actionStatus)
                                 ->setRequestedByCustomer($customer)
                                 ->setProcessedAt($startsAt->modify('+1 minute'));

@@ -22,6 +22,6 @@ final class InMemoryLockerEventRepository implements LockerEventRepositoryInterf
      */
     public function types(): array
     {
-        return array_map(static fn (LockerEvent $event): string => (string) $event->getType(), $this->saved);
+        return array_map(static fn (LockerEvent $event): string => (string) $event->getType()?->value, $this->saved);
     }
 }
