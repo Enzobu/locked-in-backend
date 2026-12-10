@@ -1,9 +1,11 @@
+# One stack per checkout: set COMPOSE_PROJECT_NAME (e.g. locked-in-104) to run
+# several worktrees side by side, each with its own containers and database
+# volume. Host ports can be moved with APACHE_PORT / PMA_PORT.
 name: locked-in
 
 services:
   database:
     image: mariadb:11.8.5-ubi9
-    container_name: locked-in-database
     environment:
       - MARIADB_ROOT_PASSWORD=${MARIADB_ROOT_PASSWORD:-root_password}
       - MARIADB_USER=${MARIADB_USER:-app}
@@ -20,9 +22,8 @@ services:
 
   phpmyadmin:
     image: phpmyadmin:5.2.3
-    container_name: locked-in-phpmyadmin
     ports:
-      - 15435:80
+      - ${PMA_PORT:-15435}:80
     environment:
       - PMA_ARBITRARY=1
       - PMA_HOST=database
@@ -38,14 +39,13 @@ services:
     build:
       context: .
       dockerfile: ./Dockerfile
-    container_name: locked-in-apache
     volumes:
       - .:/var/www/
       - ./docker/apache/apache.conf:/etc/apache2/sites-enabled/000-default.conf
       - ./docker/apache/php.ini:/usr/local/etc/php/conf.d/php.custom.ini
       - ./docker/apache/.htaccess:/var/www/public/.htaccess
     ports:
-      - 15436:80
+      - ${APACHE_PORT:-15436}:80
     depends_on:
       - database
     networks:
@@ -54,7 +54,6 @@ services:
 
   stripe-cli:
     image: stripe/stripe-cli:latest
-    container_name: locked-in-stripe-cli
     command: listen --forward-to http://apache:80/api/stripe/webhook
     environment:
       - STRIPE_API_KEY=${STRIPE_SECRET_KEY}

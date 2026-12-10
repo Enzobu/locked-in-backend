@@ -11,6 +11,19 @@ The code is organised as a modular monolith (`Identity`, `Catalog`, `Booking`,
 and `Infrastructure` layers. Boundaries are checked by deptrac, run locally before each push.
 See [docs/architecture.md](docs/architecture.md).
 
+## Several worktrees in parallel
+
+Each checkout can run its own stack (containers and database volume) by
+setting a distinct Compose project name, and moving the host ports if needed:
+
+```bash
+export COMPOSE_PROJECT_NAME=locked-in-104 APACHE_PORT=25436 PMA_PORT=25435
+make up && make test
+```
+
+Without these variables the default project `locked-in` is used, with ports
+15436 (Apache) and 15435 (phpMyAdmin).
+
 ## Requirements
 
 - [Docker](https://www.docker.com/)
