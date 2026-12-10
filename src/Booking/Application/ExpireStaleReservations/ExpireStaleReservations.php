@@ -3,6 +3,7 @@
 namespace App\Booking\Application\ExpireStaleReservations;
 
 use App\Booking\Application\LockerStateService;
+use App\Booking\Application\Notification\ReservationNotifier;
 use App\Booking\Application\PendingPaymentCanceller;
 use App\Booking\Domain\Repository\ReservationRepositoryInterface;
 use App\Payment\Domain\Enum\PaymentStatus;
@@ -24,6 +25,7 @@ final class ExpireStaleReservations
         private readonly ReservationRepositoryInterface $reservations,
         private readonly LockerStateService $lockerState,
         private readonly PendingPaymentCanceller $paymentCanceller,
+        private readonly ReservationNotifier $notifier,
     ) {
     }
 
@@ -39,6 +41,7 @@ final class ExpireStaleReservations
             if ($uncancelled === PaymentStatus::SUCCEEDED) {
                 if ($reservation->confirmPayment()) {
                     $this->lockerState->saveAndSync($reservation);
+                    $this->notifier->reservationConfirmed($reservation);
                 }
 
                 continue;

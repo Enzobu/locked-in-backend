@@ -1,0 +1,11 @@
+{% extends 'email/layout.txt.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+{{ 'reservation_ending_soon.intro'|trans({'%time%': reservation.endsAtTime}) }}
+
+{{ include('email/booking/_details.txt.twig') }}
+{{ 'reservation_ending_soon.close'|trans }}
+{{ 'booking.overtime_rule'|trans({'%grace%': reservation.graceMinutes, '%step%': reservation.overtimeStepMinutes, '%price%': reservation.overtimeStepAmount}) }}
+
+{{ 'booking.button'|trans }}: {{ link }}
+{% endblock %}

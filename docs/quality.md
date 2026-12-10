@@ -57,6 +57,12 @@ montant la dépendance concernée, pas en l'ignorant. Les 7 avis d'API Platform
 `CustomerProfileTest::testDottedKeysAreNotFollowedAsPropertyPaths` couvre le plus
 pertinent (clés pointées dans un DTO d'entrée).
 
+Les paquets **abandonnés** sont listés sans faire échouer l'audit
+(`config.audit.abandoned: report`) : depuis Composer 2.11, ils le font échouer par
+défaut, or `doctrine/common` est abandonné mais requis par
+`api-platform/doctrine-common` lui-même, sans remplaçant. Les avis de sécurité,
+eux, font toujours échouer `make audit`.
+
 Une seule version de PHP partout : **8.3.37**, l'image de dev (`Dockerfile`),
 l'image de prod (`docker/prod/Dockerfile`), et `config.platform.php` de
 `composer.json`, qui fait résoudre les dépendances pour cette version même si

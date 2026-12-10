@@ -55,6 +55,9 @@
             "symfony/flex": true,
             "symfony/runtime": true
         },
+        "audit": {
+            "abandoned": "report"
+        },
         "bump-after-update": true,
         "platform": {
             "php": "8.3.37"

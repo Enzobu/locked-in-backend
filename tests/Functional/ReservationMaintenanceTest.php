@@ -121,6 +121,6 @@ final class ReservationMaintenanceTest extends AbstractApiTestCase
         }
         sort($commands);
 
-        self::assertSame(['app:reservations:complete-ended', 'app:reservations:expire', 'app:reservations:retry-overtime'], $commands);
+        self::assertSame(['app:reservations:complete-ended', 'app:reservations:expire', 'app:reservations:retry-overtime', 'app:reservations:send-reminders'], $commands);
     }
 }

@@ -70,6 +70,14 @@ interface ReservationRepositoryInterface
     public function findOverdueActive(\DateTimeImmutable $endedBefore, int $limit = 100): array;
 
     /**
+     * ACTIVE reservations ending at or before $endsBefore whose last reminder
+     * is not sent yet (#93), the earliest end first.
+     *
+     * @return list<Reservation>
+     */
+    public function findActiveEndingBefore(\DateTimeImmutable $endsBefore, int $limit = 100): array;
+
+    /**
      * COMPLETED reservations whose off-session overtime charge failed, with
      * fewer than $maxAttempts attempts, the last one at or before $attemptedBefore.
      *

@@ -9,6 +9,7 @@ use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\Payment\Domain\Enum\PaymentStatus;
+use App\Tests\Double\Booking\RecordingNotifications;
 use App\Tests\Double\BookingFixtures;
 use App\Tests\Double\InMemoryPaymentGateway;
 use App\Tests\Double\InMemoryReservationRepository;
@@ -24,9 +25,11 @@ final class ExpireStaleReservationsTest extends TestCase
 
     private InMemoryReservationRepository $reservations;
     private InMemoryPaymentGateway $gateway;
+    private RecordingNotifications $notifications;
 
     protected function setUp(): void
     {
+        $this->notifications = new RecordingNotifications();
         $this->reservations = new InMemoryReservationRepository();
         $this->gateway = new InMemoryPaymentGateway();
     }
@@ -37,6 +40,7 @@ final class ExpireStaleReservationsTest extends TestCase
             $this->reservations,
             new LockerStateService($this->reservations),
             new PendingPaymentCanceller($this->gateway, new NullLogger()),
+            $this->notifications->notifier,
         ))(new \DateTimeImmutable($createdBefore));
     }
 
@@ -91,6 +95,7 @@ final class ExpireStaleReservationsTest extends TestCase
         self::assertSame(ReservationStatus::CONFIRMED, $pending->getStatus());
         self::assertSame(PaymentStatus::SUCCEEDED, $pending->getPaymentStatus());
         self::assertSame(LockerStatus::RESERVED, $pending->getLocker()?->getStatus());
+        self::assertSame(['reservation_confirmed'], $this->notifications->mailer->types());
     }
 
     public function testAPaymentBeingProcessedKeepsTheReservationPending(): void

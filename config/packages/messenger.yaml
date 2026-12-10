@@ -23,6 +23,8 @@ framework:
 
         routing:
             Symfony\Component\Mailer\Messenger\SendEmailMessage: async
+            # Push notifications (#93), delivered by the same worker.
+            App\Notification\Application\SendPushNotification\PushNotificationMessage: async
             Symfony\Component\Notifier\Message\ChatMessage: async
             Symfony\Component\Notifier\Message\SmsMessage: async
 

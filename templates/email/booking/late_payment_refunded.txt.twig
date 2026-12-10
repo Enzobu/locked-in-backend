@@ -1,0 +1,10 @@
+{% extends 'email/layout.txt.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+{{ 'late_payment_refunded.intro'|trans }}
+
+{{ include('email/booking/_details.txt.twig', {extra_rows: [
+    {label: 'late_payment_refunded.amount'|trans, value: reservation.refundAmount},
+]}) }}
+{{ 'late_payment_refunded.delay'|trans }}
+{% endblock %}

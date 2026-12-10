@@ -91,6 +91,17 @@ deptrac:
           collectors:
               - { type: classLike, value: '^App\\Device\\Infrastructure\\.*' }
 
+        # --- Notification -----------------------------------------------
+        - name: Notification_Domain
+          collectors:
+              - { type: classLike, value: '^App\\Notification\\Domain\\.*' }
+        - name: Notification_Application
+          collectors:
+              - { type: classLike, value: '^App\\Notification\\Application\\.*' }
+        - name: Notification_Infrastructure
+          collectors:
+              - { type: classLike, value: '^App\\Notification\\Infrastructure\\.*' }
+
         # --- Shared -----------------------------------------------------
         - name: Shared_Domain
           collectors:
@@ -114,59 +125,76 @@ deptrac:
               - { type: classLike, value: '^Symfony\\Component\\HttpKernel\\Exception\\.*' }
 
     ruleset:
-        Identity_Domain: [Shared_Domain, Catalog_Domain, Booking_Domain, Payment_Domain, Device_Domain]
+        Identity_Domain: [Shared_Domain, Catalog_Domain, Booking_Domain, Payment_Domain, Device_Domain, Notification_Domain]
         Identity_Application:
             [Identity_Domain, Shared_Domain, Shared_Application,
              Catalog_Domain, Catalog_Application, Booking_Domain, Booking_Application,
-             Payment_Domain, Payment_Application, Device_Domain, Device_Application]
+             Payment_Domain, Payment_Application, Device_Domain, Device_Application,
+             Notification_Domain, Notification_Application]
         Identity_Infrastructure:
             [Identity_Domain, Identity_Application, Shared_Domain, Shared_Application, Shared_Infrastructure,
              Catalog_Domain, Catalog_Application, Booking_Domain, Booking_Application,
-             Payment_Domain, Payment_Application, Device_Domain, Device_Application, Http]
+             Payment_Domain, Payment_Application, Device_Domain, Device_Application,
+             Notification_Domain, Notification_Application, Http]
 
-        Catalog_Domain: [Shared_Domain, Identity_Domain, Booking_Domain, Payment_Domain, Device_Domain]
+        Catalog_Domain: [Shared_Domain, Identity_Domain, Booking_Domain, Payment_Domain, Device_Domain, Notification_Domain]
         Catalog_Application:
             [Catalog_Domain, Shared_Domain, Shared_Application,
              Identity_Domain, Identity_Application, Booking_Domain, Booking_Application,
-             Payment_Domain, Payment_Application, Device_Domain, Device_Application]
+             Payment_Domain, Payment_Application, Device_Domain, Device_Application,
+             Notification_Domain, Notification_Application]
         Catalog_Infrastructure:
             [Catalog_Domain, Catalog_Application, Shared_Domain, Shared_Application, Shared_Infrastructure,
              Identity_Domain, Identity_Application, Booking_Domain, Booking_Application,
-             Payment_Domain, Payment_Application, Device_Domain, Device_Application, Http]
+             Payment_Domain, Payment_Application, Device_Domain, Device_Application,
+             Notification_Domain, Notification_Application, Http]
 
-        Booking_Domain: [Shared_Domain, Identity_Domain, Catalog_Domain, Payment_Domain, Device_Domain]
+        Booking_Domain: [Shared_Domain, Identity_Domain, Catalog_Domain, Payment_Domain, Device_Domain, Notification_Domain]
         Booking_Application:
             [Booking_Domain, Shared_Domain, Shared_Application,
              Identity_Domain, Identity_Application, Catalog_Domain, Catalog_Application,
-             Payment_Domain, Payment_Application, Device_Domain, Device_Application]
+             Payment_Domain, Payment_Application, Device_Domain, Device_Application,
+             Notification_Domain, Notification_Application]
         Booking_Infrastructure:
             [Booking_Domain, Booking_Application, Shared_Domain, Shared_Application, Shared_Infrastructure,
              Identity_Domain, Identity_Application, Catalog_Domain, Catalog_Application,
-             Payment_Domain, Payment_Application, Device_Domain, Device_Application, Http]
+             Payment_Domain, Payment_Application, Device_Domain, Device_Application,
+             Notification_Domain, Notification_Application, Http]
 
-        Payment_Domain: [Shared_Domain, Identity_Domain, Catalog_Domain, Booking_Domain, Device_Domain]
+        Payment_Domain: [Shared_Domain, Identity_Domain, Catalog_Domain, Booking_Domain, Device_Domain, Notification_Domain]
         Payment_Application:
             [Payment_Domain, Shared_Domain, Shared_Application,
              Identity_Domain, Identity_Application, Catalog_Domain, Catalog_Application,
-             Booking_Domain, Booking_Application, Device_Domain, Device_Application]
+             Booking_Domain, Booking_Application, Device_Domain, Device_Application,
+             Notification_Domain, Notification_Application]
         Payment_Infrastructure:
             [Payment_Domain, Payment_Application, Shared_Domain, Shared_Application, Shared_Infrastructure,
              Identity_Domain, Identity_Application, Catalog_Domain, Catalog_Application,
-             Booking_Domain, Booking_Application, Device_Domain, Device_Application, Http]
+             Booking_Domain, Booking_Application, Device_Domain, Device_Application,
+             Notification_Domain, Notification_Application, Http]
 
-        Device_Domain: [Shared_Domain, Identity_Domain, Catalog_Domain, Booking_Domain, Payment_Domain]
+        Device_Domain: [Shared_Domain, Identity_Domain, Catalog_Domain, Booking_Domain, Payment_Domain, Notification_Domain]
         Device_Application:
             [Device_Domain, Shared_Domain, Shared_Application,
              Identity_Domain, Identity_Application, Catalog_Domain, Catalog_Application,
-             Booking_Domain, Booking_Application, Payment_Domain, Payment_Application]
+             Booking_Domain, Booking_Application, Payment_Domain, Payment_Application,
+             Notification_Domain, Notification_Application]
         Device_Infrastructure:
             [Device_Domain, Device_Application, Shared_Domain, Shared_Application, Shared_Infrastructure,
              Identity_Domain, Identity_Application, Catalog_Domain, Catalog_Application,
-             Booking_Domain, Booking_Application, Payment_Domain, Payment_Application, Http]
+             Booking_Domain, Booking_Application, Payment_Domain, Payment_Application,
+             Notification_Domain, Notification_Application, Http]
+
+        Notification_Domain: [Shared_Domain, Identity_Domain]
+        Notification_Application:
+            [Notification_Domain, Shared_Domain, Shared_Application, Identity_Domain]
+        Notification_Infrastructure:
+            [Notification_Domain, Notification_Application, Shared_Domain, Shared_Application, Shared_Infrastructure,
+             Identity_Domain, Http]
 
         Shared_Domain: []
         Shared_Application: [Shared_Domain]
         Shared_Infrastructure: [Shared_Domain, Shared_Application, Http]
 
         DataFixtures:
-            [Identity_Domain, Catalog_Domain, Booking_Domain, Payment_Domain, Device_Domain, Shared_Domain]
+            [Identity_Domain, Catalog_Domain, Booking_Domain, Payment_Domain, Device_Domain, Notification_Domain, Shared_Domain]

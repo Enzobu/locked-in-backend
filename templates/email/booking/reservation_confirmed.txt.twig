@@ -1,0 +1,15 @@
+{% extends 'email/layout.txt.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+{{ 'reservation_confirmed.intro'|trans }}
+
+{{ 'reservation_confirmed.receipt'|trans }}
+{{ include('email/booking/_details.txt.twig', {extra_rows: [
+    {label: 'booking.amount_paid'|trans, value: reservation.amount},
+]}) }}
+{{ 'reservation_confirmed.open'|trans }}
+{{ 'reservation_confirmed.cancellation'|trans }}
+{{ 'booking.overtime_rule'|trans({'%grace%': reservation.graceMinutes, '%step%': reservation.overtimeStepMinutes, '%price%': reservation.overtimeStepAmount}) }}
+
+{{ 'booking.button'|trans }}: {{ link }}
+{% endblock %}

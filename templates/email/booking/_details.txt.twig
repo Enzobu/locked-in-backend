@@ -1,0 +1,9 @@
+{% trans_default_domain 'emails' %}
+{{ 'booking.reservation'|trans }}: {{ reservation.code }}
+{{ 'booking.locker'|trans }}: {{ 'booking.locker_value'|trans({'%number%': reservation.lockerNumber, '%bay%': reservation.bayName}) }}
+{% if reservation.address %}{{ 'booking.address'|trans }}: {{ reservation.address }}
+{% endif %}
+{{ 'booking.starts_at'|trans }}: {{ reservation.startsAt }}
+{{ 'booking.ends_at'|trans }}: {{ reservation.endsAt }}
+{% for row in extra_rows|default([]) %}{{ row.label }}: {{ row.value }}
+{% endfor %}

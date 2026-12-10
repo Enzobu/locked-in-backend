@@ -10,6 +10,7 @@ use App\Payment\Application\HandlePaymentEvent\HandlePaymentEvent;
 use App\Payment\Application\HandlePaymentEvent\HandlePaymentEventCommand;
 use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Enum\RefundStatus;
+use App\Tests\Double\Booking\RecordingNotifications;
 use App\Tests\Double\BookingFixtures;
 use App\Tests\Double\InMemoryPaymentGateway;
 use App\Tests\Double\InMemoryReservationRepository;
@@ -25,12 +26,14 @@ final class HandlePaymentEventTest extends TestCase
     private InMemoryReservationRepository $reservations;
     private InMemoryPaymentGateway $gateway;
     private HandlePaymentEvent $handle;
+    private RecordingNotifications $notifications;
 
     protected function setUp(): void
     {
         $this->reservations = new InMemoryReservationRepository();
         $this->gateway = new InMemoryPaymentGateway();
-        $this->handle = new HandlePaymentEvent($this->reservations, new LockerStateService($this->reservations), $this->gateway, new NullLogger());
+        $this->notifications = new RecordingNotifications();
+        $this->handle = new HandlePaymentEvent($this->reservations, new LockerStateService($this->reservations), $this->gateway, $this->notifications->notifier, new NullLogger());
     }
 
     private function pendingReservation(string $startsAt = '+1 day', string $endsAt = '+1 day 2 hours'): Reservation
@@ -55,6 +58,9 @@ final class HandlePaymentEventTest extends TestCase
         self::assertSame(ReservationStatus::CONFIRMED, $reservation->getStatus());
         self::assertSame(PaymentStatus::SUCCEEDED, $reservation->getPaymentStatus());
         self::assertSame(LockerStatus::RESERVED, $reservation->getLocker()?->getStatus());
+        // #90, #93: confirmation email with the receipt, push notification.
+        self::assertSame(['reservation_confirmed'], $this->notifications->mailer->types());
+        self::assertSame(['confirmed'], $this->notifications->push->types());
     }
 
     public function testTheLockerIsOccupiedWhenTheSlotCoversNow(): void
@@ -74,6 +80,9 @@ final class HandlePaymentEventTest extends TestCase
         $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_initial', 'succeeded');
 
         self::assertSame(ReservationStatus::CONFIRMED, $reservation->getStatus());
+        // The confirmation is sent once.
+        self::assertSame(['reservation_confirmed'], $this->notifications->mailer->types());
+        self::assertSame(['confirmed'], $this->notifications->push->types());
     }
 
     /**
@@ -88,6 +97,7 @@ final class HandlePaymentEventTest extends TestCase
         $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_initial', 'succeeded');
 
         self::assertSame(ReservationStatus::COMPLETED, $reservation->getStatus());
+        self::assertSame([], $this->notifications->mailer->types());
     }
 
     public function testASuccessNeverResurrectsAnExpiredReservationAndIsRefunded(): void
@@ -114,6 +124,9 @@ final class HandlePaymentEventTest extends TestCase
         self::assertSame(ReservationStatus::CANCELLED, $reservation->getStatus());
         self::assertSame(['pi_initial'], $this->gateway->callsTo('refund'));
         self::assertSame(2400, $reservation->getRefundAmountCents());
+        // The customer is told once, and never told the reservation is confirmed.
+        self::assertSame(['late_payment_refunded'], $this->notifications->mailer->types());
+        self::assertSame([], $this->notifications->push->types());
     }
 
     public function testAPaidReservationCancelledWithoutRefundIsNotRefundedOnReplay(): void

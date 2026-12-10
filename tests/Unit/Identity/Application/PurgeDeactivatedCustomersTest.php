@@ -9,6 +9,7 @@ use App\Identity\Domain\Entity\Customer;
 use App\Tests\Double\BookingFixtures;
 use App\Tests\Double\InMemoryPaymentGateway;
 use App\Tests\Double\InMemoryReservationRepository;
+use App\Tests\Double\Notification\InMemoryPushDeviceRepository;
 use PHPUnit\Framework\TestCase;
 
 final class PurgeDeactivatedCustomersTest extends TestCase
@@ -26,7 +27,7 @@ final class PurgeDeactivatedCustomersTest extends TestCase
         $this->reservations = new InMemoryReservationRepository();
         $this->purge = new PurgeDeactivatedCustomers(
             $this->customers,
-            new AnonymizeCustomer($this->customers, $this->reservations, new InMemoryPaymentGateway()),
+            new AnonymizeCustomer($this->customers, $this->reservations, new InMemoryPaymentGateway(), new InMemoryPushDeviceRepository()),
         );
         $this->threshold = new \DateTimeImmutable('2025-12-10');
     }

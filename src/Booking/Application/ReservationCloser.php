@@ -2,6 +2,7 @@
 
 namespace App\Booking\Application;
 
+use App\Booking\Application\Notification\ReservationNotifier;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Exception\InvalidReservationTransition;
@@ -25,6 +26,7 @@ final class ReservationCloser
         private readonly ReservationPricingService $pricing,
         private readonly OvertimeCharger $overtimeCharger,
         private readonly LockerStateService $lockerState,
+        private readonly ReservationNotifier $notifier,
     ) {
     }
 
@@ -54,6 +56,8 @@ final class ReservationCloser
         }
 
         $this->lockerState->saveAndSync($reservation, $now);
+        // Overtime: the customer is told the amount and whether it was paid (#90).
+        $this->notifier->overtimeCharged($reservation);
 
         return $charged;
     }

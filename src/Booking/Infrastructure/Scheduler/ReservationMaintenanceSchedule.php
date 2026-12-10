@@ -10,7 +10,7 @@ use Symfony\Component\Scheduler\ScheduleProviderInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 
 /**
- * Reservation lifecycle jobs (#74, #75), run by the worker
+ * Reservation lifecycle jobs (#74, #75) and reminders (#93), run by the worker
  * `messenger:consume scheduler_reservations` (service `scheduler` of
  * compose.yml). Each job is a console command, which can also be run by hand.
  *
@@ -34,6 +34,8 @@ final class ReservationMaintenanceSchedule implements ScheduleProviderInterface
                 RecurringMessage::every('5 minutes', new RunCommandMessage('app:reservations:expire')),
                 // Ended reservations nobody closed: completed, overtime charged, locker freed.
                 RecurringMessage::every('5 minutes', new RunCommandMessage('app:reservations:complete-ended')),
+                // End-of-reservation reminders (#93): 15 minutes before the end, at the end, overtime started.
+                RecurringMessage::every('1 minute', new RunCommandMessage('app:reservations:send-reminders')),
                 // Declined overtime charges: retried (3 attempts, 6 hours apart).
                 RecurringMessage::every('1 hour', new RunCommandMessage('app:reservations:retry-overtime')),
             );

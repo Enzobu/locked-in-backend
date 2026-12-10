@@ -1,0 +1,15 @@
+reservation_confirmed:
+    title: 'Reservation confirmed'
+    body: 'Your reservation %code% is confirmed. Starts: %start%.'
+reservation_cancelled:
+    title: 'Reservation cancelled'
+    body: 'Your reservation %code% is cancelled. The refund details have been sent to you by email.'
+reservation_ending_soon:
+    title: 'Your reservation ends soon'
+    body: 'Ends at %time%. Remember to collect your belongings and close the reservation.'
+reservation_ended:
+    title: 'Your reservation has ended'
+    body: 'Collect your belongings and close the reservation: overtime is charged after %grace% minutes.'
+reservation_overtime:
+    title: 'Overtime running'
+    body: 'Your reservation %code% has run over: each %step%-minute block is charged %price%. Close it as soon as possible.'

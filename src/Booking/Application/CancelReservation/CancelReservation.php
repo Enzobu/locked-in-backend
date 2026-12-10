@@ -3,6 +3,7 @@
 namespace App\Booking\Application\CancelReservation;
 
 use App\Booking\Application\LockerStateService;
+use App\Booking\Application\Notification\ReservationNotifier;
 use App\Booking\Application\PendingPaymentCanceller;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
@@ -17,7 +18,8 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Customer cancellation (#76): refunds the customer when the cancellation
- * policy allows it, then frees the locker.
+ * policy allows it, then frees the locker and confirms the cancellation to the
+ * customer (email with the refund, push notification).
  *
  * Cancellation policy:
  * - PENDING (not paid): the payment is cancelled at the provider, nothing to refund;
@@ -32,6 +34,7 @@ final class CancelReservation
         private readonly PaymentGatewayInterface $paymentGateway,
         private readonly PendingPaymentCanceller $paymentCanceller,
         private readonly LockerStateService $lockerState,
+        private readonly ReservationNotifier $notifier,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -65,6 +68,7 @@ final class CancelReservation
         $reservation->cancel($now);
 
         $this->lockerState->saveAndSync($reservation, $now);
+        $this->notifier->reservationCancelled($reservation);
 
         return $reservation;
     }

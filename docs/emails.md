@@ -1,6 +1,6 @@
 # Emails transactionnels
 
-Mis en place par #90 (socle et emails du compte), utilisé par #62, #63 et #64.
+Mis en place par #90 (socle et emails du compte, puis emails des réservations), utilisé par #62, #63, #64 et #76. Les notifications push sont décrites dans [notifications.md](notifications.md).
 
 ## Envoi
 
@@ -33,11 +33,12 @@ L'interface est sur `http://localhost:${MAILPIT_UI_PORT:-15438}`. Mailpit est op
 
 ## Gabarits et langues
 
-- Gabarits Twig dans `templates/email/` : `layout.{html,txt}.twig`, puis un gabarit HTML et un gabarit texte par email, rangés par module (`identity/`).
-- Textes dans `translations/emails.<locale>.yaml` pour `fr`, `en`, `de` et `it`. `PasswordResetTest::testEveryLanguageHasEveryText` vérifie que chaque langue a toutes les clés.
+- Gabarits Twig dans `templates/email/` : `layout.{html,txt}.twig`, puis un gabarit HTML et un gabarit texte par email, rangés par module (`identity/`, `booking/`). Les emails des réservations partagent le récapitulatif `booking/_details.{html,txt}.twig`.
+- Textes dans `translations/emails.<locale>.yaml` pour `fr`, `en`, `de` et `it`. `PasswordResetTest::testEveryLanguageHasEveryText` vérifie que chaque langue a toutes les clés ; `BookingNotificationTest::testEveryEmailRendersInEveryLanguage` rend chaque email des réservations dans chaque langue.
+- **Dates et montants** (emails des réservations) : formatés dans la langue du client (`IntlDateFormatter`, `NumberFormatter`), dates dans le fuseau `APP_TIMEZONE` (`Europe/Paris` par défaut ; la base stocke l'UTC). Le contexte du gabarit ne contient que des scalaires (`ReservationPresenter`) : le message mis en file ne transporte aucune entité.
 - **Langue** : `Customer::locale` (`fr` par défaut), choisie à l'inscription (`locale`, sinon l'en-tête `Accept-Language`, sinon `fr`) et modifiable par `PATCH /api/customers`. Les comptes back office reçoivent leurs emails en français (pas encore de langue sur `User`).
-- **Liens** : `CUSTOMER_APP_URL` (lien profond de l'app mobile, `lockedin://app` par défaut) et `BACKOFFICE_APP_URL` (front du back office). Chemins : `/verify-email?token=…` et `/reset-password?token=…`. L'app appelle ensuite l'API avec le jeton.
-- Chaque email porte l'en-tête `X-Locked-In-Email` (son type), utile pour les tests et le support.
+- **Liens** : `CUSTOMER_APP_URL` (lien profond de l'app mobile, `lockedin://app` par défaut) et `BACKOFFICE_APP_URL` (front du back office). Chemins : `/verify-email?token=…`, `/reset-password?token=…` et `/reservations/{id}` (emails des réservations). L'app appelle ensuite l'API avec le jeton.
+- Chaque email porte l'en-tête `X-Locked-In-Email` (son type), utile pour les tests et le support ; ceux des réservations portent aussi `X-Locked-In-Reservation` (`RES-{id}`).
 
 ## Emails envoyés
 
@@ -48,8 +49,17 @@ L'interface est sur `http://localhost:${MAILPIT_UI_PORT:-15438}`. Mailpit est op
 | `password_reset` | `POST /api/password/forgot`, `POST /api/admin/password/forgot` | Identity |
 | `password_changed` | changement ou réinitialisation du mot de passe, mot de passe fixé par un admin | Identity |
 | `email_changed` (envoyé à l'ancienne adresse) | changement d'email du profil | Identity |
+| `reservation_confirmed` (confirmation avec reçu : casier, adresse, créneau, montant payé, politique d'annulation, prix du dépassement) | premier paiement réussi (webhook `payment_intent.succeeded`, ou paiement constaté par l'expiration) ; jamais renvoyé sur un événement rejoué | Booking |
+| `reservation_ending_soon` (rappel avant la fin, avec le prix du dépassement) | 15 minutes avant la fin d'une réservation `ACTIVE` (`app:reservations:send-reminders`) | Booking |
+| `overtime_charged` (dépassement facturé : durée, montant, débité, en cours ou à régler dans l'app) | clôture avec dépassement, par le client ou automatique | Booking |
+| `reservation_cancelled` (annulation et remboursement : remboursé, en cours, non remboursable car commencée, échec signalé au support, ou rien à rembourser) | `POST /api/reservations/{id}/cancel` | Booking |
+| `late_payment_refunded` (remboursement d'un paiement arrivé après l'annulation ou l'expiration) | webhook, remboursement automatique réussi ou en cours | Booking |
 
-Restent à écrire, dans le module `Booking` (#90) : confirmation de réservation avec reçu, rappel avant la fin, dépassement facturé, annulation et remboursement. Ils suivent le même modèle : un port `Domain/Port/*MailerInterface` dans le module, un adapter `Infrastructure/Mailer` qui envoie un `TemplatedEmail`.
+Les emails des réservations suivent le modèle d'`Identity` : port `Booking/Domain/Port/BookingMailerInterface`, adapter `Booking/Infrastructure/Mailer/BookingMailer`. Ils sont demandés par `Booking/Application/Notification/ReservationNotifier`, appelé par les cas d'usage une fois le changement enregistré :
+
+- un échec d'envoi est journalisé et ne fait jamais échouer l'opération (webhook, annulation, tâche planifiée) ;
+- un client anonymisé ne reçoit rien ;
+- ces emails sont transactionnels : ils sont toujours envoyés, les préférences de notification ne concernent que le push.
 
 ## Plafonds
 

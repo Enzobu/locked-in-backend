@@ -1,0 +1,15 @@
+reservation_confirmed:
+    title: 'Prenotazione confermata'
+    body: 'La tua prenotazione %code% è confermata. Inizio: %start%.'
+reservation_cancelled:
+    title: 'Prenotazione cancellata'
+    body: 'La tua prenotazione %code% è cancellata. I dettagli del rimborso ti sono stati inviati via email.'
+reservation_ending_soon:
+    title: 'La tua prenotazione sta per terminare'
+    body: 'Fine alle %time%. Ricordati di ritirare i tuoi effetti personali e di chiudere la prenotazione.'
+reservation_ended:
+    title: 'La tua prenotazione è terminata'
+    body: 'Ritira i tuoi effetti personali e chiudi la prenotazione: lo sforamento viene addebitato dopo %grace% minuti.'
+reservation_overtime:
+    title: 'Sforamento in corso'
+    body: 'La tua prenotazione %code% è scaduta: ogni blocco di %step% minuti viene addebitato %price%. Chiudila il prima possibile.'

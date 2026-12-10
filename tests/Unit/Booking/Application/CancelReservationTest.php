@@ -14,6 +14,7 @@ use App\Catalog\Domain\Enum\LockerStatus;
 use App\Identity\Domain\Entity\Customer;
 use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Enum\RefundStatus;
+use App\Tests\Double\Booking\RecordingNotifications;
 use App\Tests\Double\BookingFixtures;
 use App\Tests\Double\InMemoryPaymentGateway;
 use App\Tests\Double\InMemoryReservationRepository;
@@ -31,6 +32,7 @@ final class CancelReservationTest extends TestCase
     private InMemoryPaymentGateway $gateway;
     private CancelReservation $cancelReservation;
     private Customer $owner;
+    private RecordingNotifications $notifications;
 
     protected function setUp(): void
     {
@@ -41,6 +43,7 @@ final class CancelReservationTest extends TestCase
             $this->gateway,
             new PendingPaymentCanceller($this->gateway, new NullLogger()),
             new LockerStateService($this->reservations),
+            ($this->notifications = new RecordingNotifications())->notifier,
             new NullLogger(),
         );
         $this->owner = $this->customer();
@@ -85,6 +88,22 @@ final class CancelReservationTest extends TestCase
         self::assertNotNull($reservation->getRefundId());
         self::assertSame(LockerStatus::AVAILABLE, $reservation->getLocker()?->getStatus());
         self::assertGreaterThan(0, $this->reservations->saveCount);
+        // #76: cancellation email with the refund, push notification.
+        self::assertSame(['reservation_cancelled'], $this->notifications->mailer->types());
+        self::assertSame(['cancelled'], $this->notifications->push->types());
+    }
+
+    public function testANotificationFailureNeverFailsTheCancellation(): void
+    {
+        $reservation = $this->paidReservation('+1 day', '+1 day 2 hours');
+        $this->notifications->mailer->fail = true;
+
+        $this->cancel($reservation);
+
+        self::assertSame(ReservationStatus::CANCELLED, $reservation->getStatus());
+        self::assertSame(RefundStatus::SUCCEEDED, $reservation->getRefundStatus());
+        // The push notification is still sent.
+        self::assertSame(['cancelled'], $this->notifications->push->types());
     }
 
     public function testNoRefundOnceTheSlotHasStarted(): void
