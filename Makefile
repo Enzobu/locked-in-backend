@@ -96,8 +96,8 @@ phpstan-baseline: lint-container
 phpunit:
 	$(EXEC) php vendor/bin/phpunit
 
-# Security advisories of the locked dependencies. The API Platform advisories
-# awaiting #68 are ignored in composer.json (config.audit.ignore), with their reason
+# Security advisories of the locked dependencies. No advisory is ignored: fix
+# them by upgrading the dependency (see docs/quality.md)
 audit:
 	$(EXEC) composer audit --locked
 
