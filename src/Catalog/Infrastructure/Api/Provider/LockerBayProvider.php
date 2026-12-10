@@ -2,6 +2,7 @@
 
 namespace App\Catalog\Infrastructure\Api\Provider;
 
+use App\Shared\Infrastructure\Api\PaginatedCollection;
 use ApiPlatform\Metadata\CollectionOperationInterface;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;

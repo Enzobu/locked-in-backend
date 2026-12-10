@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Tests\Functional\Admin;
+
+use ApiPlatform\OpenApi\Factory\OpenApiFactoryInterface;
+use App\Tests\Functional\AbstractApiTestCase;
+
+/**
+ * Every admin API operation is tagged "admin" (x-apiplatform-tag), so the admin
+ * documentation can be exported on its own: GET /api/docs?filter_tags[]=admin
+ * or bin/console api:openapi:export --filter-tags=admin (#108).
+ */
+final class AdminOpenApiTest extends AbstractApiTestCase
+{
+    public function testAdminDocumentationOnlyContainsTheAdminApi(): void
+    {
+        $factory = static::getContainer()->get(OpenApiFactoryInterface::class);
+
+        $adminPaths = array_keys($factory(['filter_tags' => ['admin']])->getPaths()->getPaths());
+        sort($adminPaths);
+
+        self::assertSame([
+            '/api/admin/companies',
+            '/api/admin/companies/{id}',
+            '/api/admin/customers',
+            '/api/admin/customers/{id}',
+            '/api/admin/customers/{id}/deactivate',
+            '/api/admin/customers/{id}/reactivate',
+            '/api/admin/dashboard',
+            '/api/admin/locker-actions',
+            '/api/admin/locker-actions/{id}',
+            '/api/admin/locker-bays',
+            '/api/admin/locker-bays/{id}',
+            '/api/admin/locker-bays/{id}/settings',
+            '/api/admin/locker-events',
+            '/api/admin/locker-events/{id}',
+            '/api/admin/lockers',
+            '/api/admin/lockers/{id}',
+            '/api/admin/lockers/{id}/price',
+            '/api/admin/login',
+            '/api/admin/me',
+            '/api/admin/reservations',
+            '/api/admin/reservations/{id}',
+            '/api/admin/users',
+            '/api/admin/users/{id}',
+            '/api/admin/users/{id}/deactivate',
+            '/api/admin/users/{id}/reactivate',
+        ], $adminPaths);
+
+        $allPaths = array_keys($factory([])->getPaths()->getPaths());
+        $untagged = array_filter($allPaths, static fn (string $path) => str_starts_with($path, '/api/admin') && !\in_array($path, $adminPaths, true));
+        self::assertSame([], array_values($untagged));
+    }
+}

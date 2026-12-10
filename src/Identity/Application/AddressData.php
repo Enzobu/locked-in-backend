@@ -21,7 +21,15 @@ final readonly class AddressData
 
     public function toAddress(): Address
     {
-        return (new Address())
+        return $this->applyTo(new Address());
+    }
+
+    /**
+     * Overwrites the fields of an existing address (a company's address is edited in place).
+     */
+    public function applyTo(Address $address): Address
+    {
+        return $address
             ->setNumber($this->number)
             ->setStreet($this->street)
             ->setCity($this->city)

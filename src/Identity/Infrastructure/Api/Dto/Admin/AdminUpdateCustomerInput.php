@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Identity\Infrastructure\Api\Dto\Admin;
+
+use App\Identity\Application\UpdateCustomerProfile\UpdateCustomerProfileCommand;
+use App\Identity\Infrastructure\Api\Dto\AddressInput;
+use Symfony\Component\Validator\Constraints as Assert;
+
+/**
+ * Body of PATCH /api/admin/customers/{id}: the profile fields of PATCH
+ * /api/customers, plus a new password set by the back office. An absent or
+ * null field is left unchanged; an address replaces the current addresses.
+ */
+final class AdminUpdateCustomerInput
+{
+    #[Assert\NotBlank(allowNull: true, normalizer: 'trim')]
+    #[Assert\Length(max: 255)]
+    public ?string $firstname = null;
+
+    #[Assert\NotBlank(allowNull: true, normalizer: 'trim')]
+    #[Assert\Length(max: 255)]
+    public ?string $lastname = null;
+
+    #[Assert\NotBlank(allowNull: true, normalizer: 'trim')]
+    #[Assert\Email(normalizer: 'trim')]
+    #[Assert\Length(max: 255, normalizer: 'trim')]
+    public ?string $email = null;
+
+    public ?\DateTimeImmutable $birthDate = null;
+
+    #[Assert\Valid]
+    public ?AddressInput $address = null;
+
+    #[Assert\NotBlank(allowNull: true, normalizer: 'trim')]
+    #[Assert\Length(min: 8)]
+    public ?string $password = null;
+
+    public function toProfileCommand(): UpdateCustomerProfileCommand
+    {
+        return new UpdateCustomerProfileCommand(
+            firstname: $this->firstname,
+            lastname: $this->lastname,
+            email: $this->email,
+            birthDate: $this->birthDate,
+            address: $this->address?->toAddressData(),
+        );
+    }
+}

@@ -78,6 +78,18 @@
     {
       "key": "reservationId",
       "value": "1"
+    },
+    {
+      "key": "adminEmail",
+      "value": "superadmin@openinnov.com"
+    },
+    {
+      "key": "adminPassword",
+      "value": "password"
+    },
+    {
+      "key": "userId",
+      "value": "1"
     }
   ],
   "item": [
@@ -542,6 +554,923 @@
             },
             "url": "{{baseUrl}}{{apiPrefix}}/locker_events"
           }
+        }
+      ]
+    },
+    {
+      "name": "Admin API",
+      "description": "API du back office (#108), sous /api/admin. JWT admin obtenu par « Admin login » (variable adminToken). ROLE_ADMIN : toute la plateforme ; ROLE_OPERATOR : sa société uniquement. Listes paginées (page, 30 éléments). Prix en centimes. Documentation seule : /api/docs?filter_tags[]=admin.",
+      "item": [
+        {
+          "name": "Admin login (JWT)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/admin/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('JWT token present', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.have.property('token');",
+                  "});",
+                  "",
+                  "var json = pm.response.json();",
+                  "if (json && json.token) {",
+                  "  pm.environment.set('adminToken', json.token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/ld+json"
+              }
+            ],
+            "url": "{{baseUrl}}{{apiPrefix}}/admin/me"
+          }
+        },
+        {
+          "name": "Dashboard",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/ld+json"
+              }
+            ],
+            "url": "{{baseUrl}}{{apiPrefix}}/admin/dashboard"
+          }
+        },
+        {
+          "name": "Companies (ROLE_ADMIN)",
+          "item": [
+            {
+              "name": "List companies",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/companies?q="
+              }
+            },
+            {
+              "name": "Get company",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/companies/{{companyId}}"
+              }
+            },
+            {
+              "name": "Create company",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/companies",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Acme\",\n  \"siret\": \"12345678900011\",\n  \"siren\": \"123456789\",\n  \"ape\": \"6201Z\",\n  \"juridicForm\": \"SAS\",\n  \"phone\": \"0102030405\",\n  \"address\": {\n    \"number\": \"3\",\n    \"street\": \"Rue de la Paix\",\n    \"city\": \"Paris\",\n    \"country\": \"FR\",\n    \"complement\": null\n  }\n}"
+                }
+              }
+            },
+            {
+              "name": "Update company",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/merge-patch+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/companies/{{companyId}}",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"phone\": \"0600000000\"\n}"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Locker bays",
+          "item": [
+            {
+              "name": "List locker bays",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/locker-bays?q=&companyId="
+              }
+            },
+            {
+              "name": "Get locker bay",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/locker-bays/{{lockerBayId}}"
+              }
+            },
+            {
+              "name": "Create locker bay (ROLE_ADMIN)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/locker-bays",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"companyId\": {{companyId}},\n  \"name\": \"Nord\",\n  \"latitude\": 48.8566,\n  \"longitude\": 2.3522,\n  \"minDuration\": 30,\n  \"maxDuration\": 720,\n  \"overtimeSurchargePercent\": 20\n}"
+                }
+              }
+            },
+            {
+              "name": "Update locker bay (ROLE_ADMIN)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/merge-patch+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/locker-bays/{{lockerBayId}}",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Nord 2\"\n}"
+                }
+              }
+            },
+            {
+              "name": "Set durations and surcharge",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/locker-bays/{{lockerBayId}}/settings",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"minDuration\": 30,\n  \"maxDuration\": null,\n  \"overtimeSurchargePercent\": 20\n}"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lockers",
+          "item": [
+            {
+              "name": "List lockers",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/lockers?lockerBayId={{lockerBayId}}&status=&q="
+              }
+            },
+            {
+              "name": "Get locker",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/lockers/{{lockerId}}"
+              }
+            },
+            {
+              "name": "Create locker (ROLE_ADMIN)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/lockers",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"lockerBayId\": {{lockerBayId}},\n  \"number\": 42,\n  \"specificationId\": {{specificationId}},\n  \"priceCents\": 1200,\n  \"hardwareId\": \"HW-42\",\n  \"status\": \"available\"\n}"
+                }
+              }
+            },
+            {
+              "name": "Update locker (ROLE_ADMIN)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/merge-patch+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/lockers/{{lockerId}}",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"status\": \"out_of_order\"\n}"
+                }
+              }
+            },
+            {
+              "name": "Set locker price (cents)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/lockers/{{lockerId}}/price",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"priceCents\": 990\n}"
+                }
+              }
+            },
+            {
+              "name": "Locker reservations (current)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/reservations?lockerId={{lockerId}}&period=current"
+              }
+            },
+            {
+              "name": "Locker reservations (upcoming)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/reservations?lockerId={{lockerId}}&period=upcoming"
+              }
+            },
+            {
+              "name": "Locker reservations (past)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/reservations?lockerId={{lockerId}}&period=past"
+              }
+            },
+            {
+              "name": "Locker actions",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/locker-actions?lockerId={{lockerId}}"
+              }
+            },
+            {
+              "name": "Locker events",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/locker-events?lockerId={{lockerId}}"
+              }
+            },
+            {
+              "name": "Get reservation",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/reservations/{{reservationId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customers",
+          "item": [
+            {
+              "name": "List customers",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/customers?q=&deleted=false"
+              }
+            },
+            {
+              "name": "Get customer",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/customers/{{customerId}}"
+              }
+            },
+            {
+              "name": "Update customer (ROLE_ADMIN)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/merge-patch+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/customers/{{customerId}}",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"firstname\": \"Nina\",\n  \"address\": {\n    \"number\": \"5\",\n    \"street\": \"Rue Haute\",\n    \"city\": \"Nantes\",\n    \"country\": \"FR\",\n    \"complement\": null\n  },\n  \"password\": null\n}"
+                }
+              }
+            },
+            {
+              "name": "Deactivate customer (ROLE_ADMIN)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/customers/{{customerId}}/deactivate"
+              }
+            },
+            {
+              "name": "Reactivate customer (ROLE_ADMIN)",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/customers/{{customerId}}/reactivate"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Back-office users (ROLE_ADMIN)",
+          "item": [
+            {
+              "name": "List users",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/users?q=&deleted=false"
+              }
+            },
+            {
+              "name": "Get user",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/users/{{userId}}"
+              }
+            },
+            {
+              "name": "Create user",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/users",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"new.operator@example.com\",\n  \"password\": \"password123\",\n  \"firstname\": \"Nina\",\n  \"lastname\": \"Roux\",\n  \"companyId\": {{companyId}},\n  \"roles\": [\n    \"ROLE_OPERATOR\"\n  ]\n}"
+                }
+              }
+            },
+            {
+              "name": "Update user",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/merge-patch+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/users/{{userId}}",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"roles\": [\n    \"ROLE_ADMIN\"\n  ]\n}"
+                }
+              }
+            },
+            {
+              "name": "Deactivate user",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/users/{{userId}}/deactivate"
+              }
+            },
+            {
+              "name": "Reactivate user",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/ld+json"
+                  }
+                ],
+                "url": "{{baseUrl}}{{apiPrefix}}/admin/users/{{userId}}/reactivate"
+              }
+            }
+          ]
         }
       ]
     }

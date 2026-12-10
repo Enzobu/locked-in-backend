@@ -65,6 +65,11 @@ docker compose exec apache php vendor/bin/phpunit tests/Functional/ReservationGu
 | Reservation state transitions, locker access policy | `Unit/Booking/Domain/*Test.php` |
 | Booking use cases (`CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`, `OpenReservationLocker`) | `Unit/Booking/Application/*Test.php` |
 | Payment use cases (`CreatePaymentIntent`, `HandlePaymentEvent`) and Stripe adapter | `Unit/Payment/**/*Test.php` |
+| Admin API: companies, locker bays, lockers, access per role and company (#108, #61) | `Functional/Admin/AdminCatalogApiTest.php` |
+| Admin API: reservations of a locker, locker actions and events, dashboard, pagination | `Functional/Admin/AdminOperationsApiTest.php` |
+| Admin API: customers and back-office users | `Functional/Admin/AdminIdentityApiTest.php` |
+| Admin OpenAPI documentation (`x-apiplatform-tag: admin`) | `Functional/Admin/AdminOpenApiTest.php` |
+| Admin use cases (Catalog, back-office users, account activation) | `Unit/Catalog/Application/*Test.php`, `Unit/Identity/Application/AdminAccountUseCasesTest.php` |
 
 ## Test doubles
 

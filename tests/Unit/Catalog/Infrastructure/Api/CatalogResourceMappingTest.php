@@ -7,7 +7,7 @@ use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Entity\LockerBay;
 use App\Catalog\Domain\Entity\Specification;
 use App\Catalog\Domain\Enum\LockerStatus;
-use App\Catalog\Infrastructure\Api\Provider\PaginatedCollection;
+use App\Shared\Infrastructure\Api\PaginatedCollection;
 use App\Catalog\Infrastructure\Api\Resource\LockerBayResource;
 use App\Catalog\Infrastructure\Api\Resource\LockerResource;
 use App\Identity\Domain\Entity\Address;

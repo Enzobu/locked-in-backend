@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Catalog\Infrastructure\Api\Provider;
+namespace App\Shared\Infrastructure\Api;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\Pagination;
@@ -58,5 +58,42 @@ final class PaginatedCollection
         }
 
         return \is_int($id) && $id > 0 ? $id : null;
+    }
+
+    /**
+     * Positive integer query filter (?lockerBayId=3), null when absent or not made of digits.
+     *
+     * @param array<string, mixed> $context
+     */
+    public static function intFilter(array $context, string $name): ?int
+    {
+        return self::id(['id' => $context['filters'][$name] ?? null]);
+    }
+
+    /**
+     * Trimmed text query filter (?q=…), null when absent or empty.
+     *
+     * @param array<string, mixed> $context
+     */
+    public static function stringFilter(array $context, string $name): ?string
+    {
+        $value = $context['filters'][$name] ?? null;
+        if (!\is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        return trim($value);
+    }
+
+    /**
+     * Boolean query filter (?deleted=true|1), false when absent.
+     *
+     * @param array<string, mixed> $context
+     */
+    public static function boolFilter(array $context, string $name): bool
+    {
+        $value = $context['filters'][$name] ?? null;
+
+        return \is_string($value) && \in_array(strtolower($value), ['1', 'true'], true);
     }
 }
