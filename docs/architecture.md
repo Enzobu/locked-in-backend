@@ -2,18 +2,18 @@
 
 Le backend est un **monolithe modulaire** avec un découpage hexagonal léger. Le code est rangé par contexte métier (module), puis par couche. La cible et les décisions sont décrites dans l'epic #101 ; ce document décrit la structure en place et les règles à respecter.
 
-> **État de transition.** La structure a été posée par #102, par un déplacement mécanique sans changement de comportement. `Identity` a été migré vers la cible par #103 : c'est le [modèle de référence](#modèle-dapi-référence--identity) pour les modules suivants. `Device` a été migré par #106 (voir [Port vers un système externe](#port-vers-un-système-externe-référence--device)), `Catalog` par #104 (ressources en [lecture seule](#ressources-en-lecture-seule-référence--catalog)), `Booking` et `Payment` par #105 (voir [Transitions d'état et transactions](#transitions-détat-et-transactions-booking)). Les écarts restants sont listés dans [Écarts connus](#écarts-connus) et seront résorbés par les sous-tickets #104 à #109.
+> **État de transition.** La structure a été posée par #102, par un déplacement mécanique sans changement de comportement. `Identity` a été migré vers la cible par #103 : c'est le [modèle de référence](#modèle-dapi-référence--identity) pour les modules suivants. `Device` a été migré par #106 (voir [Port vers un système externe](#port-vers-un-système-externe-référence--device)), `Catalog` par #104 (ressources en [lecture seule](#ressources-en-lecture-seule-référence--catalog)), `Booking` et `Payment` par #105 (voir [Transitions d'état et transactions](#transitions-détat-et-transactions-booking)). L'API admin, à parité avec le back office Twig, est livrée par #108 (voir [API admin](#api-admin-108)). Les écarts restants sont listés dans [Écarts connus](#écarts-connus) et seront résorbés par les sous-tickets #104 à #109.
 
 ## Modules
 
 | Module | Responsabilité | Contenu actuel |
 |---|---|---|
-| `Identity` | Comptes, authentification, JWT, RGPD | `User`, `Customer`, `Address`, cas d'usage `RegisterCustomer`, `UpdateCustomerProfile`, `DeleteCustomerAccount`, `AnonymizeCustomer`, `ExportCustomerData` et `PurgeDeactivatedCustomers`, ressources API `Customer` et `BackOfficeUser` (DTO), commande de purge, user checker, garde du type de compte JWT, handler d'échec de login, limiteur d'inscription, contrôleur de changement de mot de passe |
-| `Catalog` | Offre de casiers | `Company`, `LockerBay`, `Locker`, `Specification`, `LockerStatus`, interface `LockerRepositoryInterface`, ressources API en lecture seule `LockerBay`, `Locker` et `Specification` (DTO) |
-| `Booking` | Réservations | `Reservation` (transitions d'état), `ReservationStatus`, tarification, disponibilité, synchronisation du statut des casiers, cas d'usage `CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`, `OpenReservationLocker`, politique d'accès au casier `LockerAccessPolicy`, ressource API `Reservation` (DTO, dont l'ouverture du casier), commande d'expiration |
+| `Identity` | Comptes, authentification, JWT, RGPD | `User`, `Customer`, `Address`, cas d'usage `RegisterCustomer`, `UpdateCustomerProfile`, `DeleteCustomerAccount`, `AnonymizeCustomer`, `ExportCustomerData`, `PurgeDeactivatedCustomers`, `SetCustomerPassword`, `CreateBackOfficeUser`, `UpdateBackOfficeUser` et `ChangeAccountActivation`, périmètre admin `AdminScope`, ressources API `Customer` et `BackOfficeUser` (DTO), ressources admin `AdminCustomer` et `AdminUser`, commande de purge, user checker, garde du type de compte JWT, handler d'échec de login, limiteur d'inscription, contrôleur de changement de mot de passe |
+| `Catalog` | Offre de casiers | `Company`, `LockerBay`, `Locker`, `Specification`, `LockerStatus`, interfaces de persistance (`Company`, `LockerBay`, `Locker`, `Specification`), cas d'usage `CreateCompany`, `UpdateCompany`, `CreateLockerBay`, `UpdateLockerBay`, `ChangeLockerBaySettings`, `CreateLocker` et `UpdateLocker`, ressources API en lecture seule `LockerBay`, `Locker` et `Specification` (DTO), ressources admin `AdminCompany`, `AdminLockerBay` et `AdminLocker` |
+| `Booking` | Réservations | `Reservation` (transitions d'état), `ReservationStatus`, tarification, disponibilité, synchronisation du statut des casiers, cas d'usage `CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`, `OpenReservationLocker`, politique d'accès au casier `LockerAccessPolicy`, ressource API `Reservation` (DTO, dont l'ouverture du casier), commande d'expiration, ressources admin `AdminReservation` et `AdminDashboard` (tableau de bord, lecture multi-modules) |
 | `Payment` | Paiement Stripe | port `PaymentGatewayInterface` et son adapter Stripe, enums `PaymentStatus` et `RefundStatus`, cas d'usage `CreatePaymentIntent` et `HandlePaymentEvent`, ressource API `PaymentIntent` (DTO), contrôleur du webhook |
-| `Device` | Pilotage physique des casiers | `LockerAction`, `LockerEvent`, `LockerActionStatus`, port `LockerGatewayInterface` (résultat `LockerCommandOutcome`), cas d'usage `OpenLocker` et `RecordRefusedOpening`, passerelle WebSocket. Pas de ressource API : l'ouverture est exposée par `Booking` (#58) |
-| `Shared` | Briques communes (horloge, exceptions, types) | `TransactionManagerInterface` et son implémentation Doctrine, listener `ResponseStatus` (statut HTTP qui dépend du résultat) |
+| `Device` | Pilotage physique des casiers | `LockerAction`, `LockerEvent`, `LockerActionStatus`, port `LockerGatewayInterface` (résultat `LockerCommandOutcome`), cas d'usage `OpenLocker` et `RecordRefusedOpening`, ressources admin en lecture `AdminLockerAction` et `AdminLockerEvent`, passerelle WebSocket. Pas de ressource API : l'ouverture est exposée par `Booking` (#58) |
+| `Shared` | Briques communes (horloge, exceptions, types) | `TransactionManagerInterface` et son implémentation Doctrine, listener `ResponseStatus` (statut HTTP qui dépend du résultat), `PaginatedCollection` (pagination API Platform d'une requête Doctrine, filtres de requête) |
 
 Hors modules :
 
@@ -148,7 +148,7 @@ Mis en place par #77, pour que l'application mobile lise une page de réservatio
 - **Déconnexion** : le JWT reste signé mais son identifiant (l'ancien email) ne correspond plus à aucun compte : 401 à la requête suivante. L'email peut servir à un nouveau compte.
 - **Export** : jamais le hash du mot de passe ni les rôles ; uniquement les données liées au client du jeton (aucun identifiant dans l'URL). Contrairement au modèle de lecture des réservations (#77), l'export inclut les identifiants Stripe (`paymentId`, `overtimePaymentId`, `refundId`, `paymentProviderCustomerId`) : la portabilité porte sur toutes les données du client, et ces références lui permettent de rapprocher ses paiements.
 - **Essais de mot de passe** : seuls les échecs consomment le limiteur `account_deletion` (5 par 15 minutes et par client). Au-delà, même le bon mot de passe reçoit 429 jusqu'à la fin de la fenêtre, pour qu'un jeton volé ne permette pas de deviner le mot de passe.
-- **Purge** : vise les comptes désactivés par un administrateur (`isDeleted`, posé par l'ancien back office Twig et, demain, par le back office API), qui gardaient toutes leurs données. `PurgeDeactivatedCustomers` passe par le même `AnonymizeCustomer`. Un compte bloqué (réservation ouverte, Stripe indisponible) est ignoré et retenté au passage suivant. Durée par défaut : 12 mois.
+- **Purge** : vise les comptes désactivés par un administrateur (`isDeleted`, posé par l'ancien back office Twig et désormais par `POST /api/admin/customers/{id}/deactivate`, #108), qui gardaient toutes leurs données. `PurgeDeactivatedCustomers` passe par le même `AnonymizeCustomer`. Un compte bloqué (réservation ouverte, Stripe indisponible) est ignoré et retenté au passage suivant. Durée par défaut : 12 mois.
 
 ### Décisions de conservation (#66)
 
@@ -207,11 +207,40 @@ Mis en place par #104. Une ressource sans écriture n'a ni DTO d'entrée, ni pro
 
 - la ressource (`Infrastructure/Api/Resource`) ne déclare que `Get` et `GetCollection`, chacune avec son provider. Aucune route d'écriture n'est générée (405 sur `POST`, `PATCH`, `PUT`, `DELETE`) ;
 - le provider gère l'item et la collection (`$operation instanceof CollectionOperationInterface`). Il lit l'entité dans le repository Doctrine du module et la convertit avec `fromEntity()` ;
-- la pagination reste celle d'API Platform (paramètre `page`, 30 éléments par page) grâce à `PaginatedCollection`, qui applique le service `Pagination` à une requête Doctrine et renvoie un `TraversablePaginator` de DTO. Les filtres sont lus dans `$context['filters']` (ex. `lockerBayId`) et documentés par un `Parameter` OpenAPI sur l'opération ;
+- la pagination reste celle d'API Platform (paramètre `page`, 30 éléments par page) grâce à `Shared/Infrastructure/Api/PaginatedCollection`, qui applique le service `Pagination` à une requête Doctrine et renvoie un `TraversablePaginator` de DTO. Les filtres sont lus dans `$context['filters']` (ex. `lockerBayId`) et documentés par un `Parameter` OpenAPI sur l'opération ;
 - une relation affichée en résumé (la baie d'un casier, la société d'une baie) est un DTO simple dans `Infrastructure/Api/Dto`. La baie d'un casier porte ses durées minimale et maximale, sa majoration de dépassement et sa société avec son adresse (#77) ; la requête de la collection les charge par jointure. Une relation vers une autre ressource du module peut l'embarquer avec `#[ApiProperty(readableLink: true)]` ;
 - seules les données utiles au client sont exposées : pas de `hardwareId`, pas de SIRET, APE, téléphone ni utilisateurs de la société.
 
 En écriture, `Reservation` référence le casier par la chaîne `/api/lockers/{id}` (ou son id numérique). En lecture, le casier est embarqué (#77, voir [Lecture des réservations](#lecture-des-réservations-booking)).
+
+## API admin (#108)
+
+L'API du back office, sous `/api/admin/*`, remplace le back office Twig (#109). Elle suit le [modèle de référence](#modèle-dapi-référence--identity) : chaque module expose ses ressources admin dans `Infrastructure/Api/Resource/Admin` (DTO, providers et processors dans les sous-dossiers `Admin` correspondants), et les écritures passent par des cas d'usage d'`Application`.
+
+### Rôles et périmètre (#61)
+
+| Rôle | Qui | Périmètre |
+|---|---|---|
+| `ROLE_ADMIN` | administrateur de la plateforme | toutes les sociétés |
+| `ROLE_OPERATOR` | tout compte back office (implicite, `User::getRoles()`) | sa société uniquement |
+
+- **Le périmètre est appliqué dans les requêtes, pas endpoint par endpoint.** `Identity/Application/AdminScope` donne la société du compte (`company()`, `null` pour un `ROLE_ADMIN`). Chaque provider ou processor admin la passe à la requête Doctrine de son module (`paginateForAdmin()`, `findOneForAdmin()`, `AdminDashboardQuery`, `AdminLockerActivityQuery`), qui filtre sur `lockerBay.company`. Un enregistrement d'une autre société est donc **introuvable (404)**, jamais « interdit » : son existence n'est pas révélée.
+- **Ce qui est réservé à `ROLE_ADMIN`** (403 pour un opérateur) : sociétés, création et modification des baies et des casiers, écriture sur les clients, utilisateurs back office. Déclaré par `security: "is_granted('ROLE_ADMIN')"` sur l'opération.
+- **Clients** : un opérateur lit les clients qui ont au moins une réservation sur un casier de sa société, en lecture seule.
+- **Prix, durées et majoration** : un opérateur fixe le prix (en centimes) des casiers de sa société et les durées et la majoration de ses baies ; un admin aussi, sur toutes les baies (le Twig interdisait la majoration aux admins, incohérence relevée par #89).
+- La liste complète des routes et de leurs règles d'accès est dans la PR #108 et dans la documentation OpenAPI.
+
+### Conventions
+
+- **Pagination** sur toutes les listes : `PaginatedCollection` (paramètre `page`, 30 éléments). Les réponses JSON-LD portent `totalItems` et `view` ; le JSON simple ne renvoie que le tableau.
+- **Filtres** lus dans `$context['filters']` et documentés par un `Parameter` OpenAPI (`q`, `companyId`, `lockerBayId`, `lockerId`, `status`, `period`, `deleted`). Une valeur invalide est ignorée.
+- **Prix en centimes** (`priceCents`, entier). Plus aucun montant saisi en euros n'est analysé.
+- **Écritures** : `POST` pour créer (201), `PATCH` partiel (`null` ou absent = inchangé, `application/merge-patch+json` ou `application/json`), `PUT` pour remplacer un sous-ensemble cohérent (`/settings` d'une baie, `/price` d'un casier), `POST …/deactivate` et `…/reactivate` sans corps (200). Champs inconnus refusés (400, `allow_extra_attributes: false`).
+- **Erreurs métier** : `CatalogHttpErrors` et `IdentityHttpErrors` traduisent `DuplicateCatalogEntry` et `EmailAlreadyInUse` en 409, `UnknownCatalogReference` (société, baie ou spécification inexistante) et `InvalidDurationRange` en 422, `CannotDeactivateOwnAccount` en 409.
+- **Unicité** : SIRET et SIREN d'une société, nom d'une baie dans sa société, numéro d'un casier dans sa baie, `hardwareId` : vérifiés par les index uniques, traduits en `DuplicateCatalogEntry` par `save()`.
+- **Documentation séparée** : chaque opération admin porte l'extension `x-apiplatform-tag: admin`. `GET /api/docs?filter_tags[]=admin` ou `bin/console api:openapi:export --filter-tags=admin` ne donne que l'API admin. Les tags d'affichage sont les `shortName` (`AdminCompany`, `AdminLocker`…).
+- **Tableau de bord** (`GET /api/admin/dashboard`) : lecture multi-modules dans `Booking/Infrastructure/Doctrine/Admin/AdminDashboardQuery`, qui n'utilise que les entités (`Domain`) des autres modules.
+- **Tests** : `tests/Functional/Admin/*` (deux sociétés, un opérateur et un client chacune, un admin) couvrent chaque règle d'accès : sans jeton, jeton client, opérateur d'une autre société, opérateur de la société, admin.
 
 ## Vérification avec deptrac
 
@@ -248,6 +277,7 @@ Autres écarts non détectables par deptrac :
 - Une réservation `ACTIVE` n'est jamais clôturée automatiquement (#74) : tant qu'elle n'est pas clôturée, elle bloque l'ouverture du casier par la réservation suivante (409).
 - `POST /api/reservations` est conservé (utilisé par l'application mobile) alors que #59 propose de ne créer une réservation que via `POST /api/payments/intents`.
 - `ApiCustomerPasswordController` (`POST /api/customers/me/password`) reste un contrôleur écrit à la main : il n'était pas dans le périmètre de #103.
+- API admin (#108) : #88 (gestion des réservations : recherche, annulation, remboursement, export) et #89 (ouverture à distance, état temps réel, appareil, spécifications, journal d'audit) s'ajouteront sur cette base. La suppression et la création de clients, la suppression de sociétés, baies et casiers, et la saisie manuelle de `lastSeenAt`, possibles dans le Twig, ne sont pas reprises (hors liste de #108).
 
 ## Configuration liée à la structure
 
