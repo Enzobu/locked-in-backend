@@ -90,6 +90,14 @@ until `FCM_CREDENTIALS` (base64 service account JSON) is set. Device tokens,
 preferences and the list of notifications:
 [docs/notifications.md](docs/notifications.md).
 
+## Invoices and payouts
+
+The platform invoices the customers (PDF emailed and downloadable, credit
+notes for refunds) with the seller details from the `INVOICE_SELLER_*`
+variables (dev placeholders in `.env`, required in production). Companies are
+paid their share each month through Stripe Connect. Numbering, VAT, legal
+mentions and payouts: [docs/invoicing.md](docs/invoicing.md).
+
 ## Locker WebSocket server
 
 The locker boards connect to a separate long-running process,
