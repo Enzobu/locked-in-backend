@@ -37,6 +37,7 @@ final class WebSocketLockerGateway implements LockerGatewayInterface
                 'locker' => $locker->getId(),
             ],
             self::OPEN_TIMEOUT_MS,
+            $locker->getId(),
         );
 
         if ($response === null) {
