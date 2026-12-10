@@ -46,6 +46,30 @@ final class PaginatedCollection
     }
 
     /**
+     * Same as provide(), for a query that is not a Doctrine Paginator (an
+     * aggregate SQL query, for instance): $query returns one page of output
+     * items and the total number of items.
+     *
+     * @template TOutput of object
+     *
+     * @param array<string, mixed>                                              $context
+     * @param callable(int $offset, ?int $limit): array{0: list<TOutput>, 1: int} $query
+     *
+     * @return iterable<TOutput>
+     */
+    public function provideCounted(Operation $operation, array $context, callable $query): iterable
+    {
+        if (!$this->pagination->isEnabled($operation, $context)) {
+            return $query(0, null)[0];
+        }
+
+        [$page, $offset, $limit] = $this->pagination->getPagination($operation, $context);
+        [$items, $total] = $query($offset, $limit);
+
+        return new TraversablePaginator(new \ArrayIterator($items), $page, $limit, $total);
+    }
+
+    /**
      * Identifier from the URI ("/lockers/{id}"), or null when it cannot match a row.
      *
      * @param array<string, mixed> $uriVariables

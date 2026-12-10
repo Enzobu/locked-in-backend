@@ -44,9 +44,11 @@ final class CatalogReadTest extends AbstractApiTestCase
         $item = $this->getJson('/api/locker_bays/'.$bay->getId());
 
         self::assertSame(
-            ['id', 'name', 'latitude', 'longitude', 'company', 'maxDuration', 'minDuration', 'overtimeSurchargePercent', 'createdAt', 'updatedAt'],
+            ['id', 'name', 'latitude', 'longitude', 'address', 'company', 'maxDuration', 'minDuration', 'overtimeSurchargePercent', 'distanceKm', 'lockers', 'sizes', 'createdAt', 'updatedAt'],
             array_keys($item),
         );
+        // The bay's own address (#94), not the company's head office.
+        self::assertSame(['number' => '5', 'street' => 'Station Sq', 'postalCode' => '75010', 'city' => 'Paris', 'country' => 'FR', 'complement' => null], $item['address']);
         self::assertSame($bay->getId(), $item['id']);
         self::assertSame('48.8566000', $item['latitude']);
         self::assertSame('2.3522000', $item['longitude']);
@@ -54,12 +56,9 @@ final class CatalogReadTest extends AbstractApiTestCase
         self::assertSame(30, $item['minDuration']);
         self::assertSame(15, $item['overtimeSurchargePercent']);
 
-        // Public identity only: no SIRET, APE code, phone, legal form or users.
-        self::assertSame(['id', 'name', 'siren', 'address'], array_keys($item['company']));
+        // Public identity only: no SIRET, APE code, phone, legal form, users nor head office.
+        self::assertSame(['id', 'name', 'siren'], array_keys($item['company']));
         self::assertSame($bay->getCompany()->getSiren(), $item['company']['siren']);
-        // A null complement is omitted, as before the migration.
-        self::assertSame(['id', 'number', 'street', 'city', 'country'], array_keys($item['company']['address']));
-        self::assertSame('Main St', $item['company']['address']['street']);
 
         $collection = $this->getJson('/api/locker_bays');
         self::assertCount(1, $collection);
@@ -93,6 +92,7 @@ final class CatalogReadTest extends AbstractApiTestCase
                 'name' => $bay->getName(),
                 'latitude' => '48.8566000',
                 'longitude' => '2.3522000',
+                'address' => ['number' => '5', 'street' => 'Station Sq', 'postalCode' => '75010', 'city' => 'Paris', 'country' => 'FR'],
                 'minDuration' => 60,
                 'maxDuration' => 720,
                 'overtimeSurchargePercent' => 0,
@@ -100,7 +100,6 @@ final class CatalogReadTest extends AbstractApiTestCase
                     'id' => $company->getId(),
                     'name' => $company->getName(),
                     'siren' => $company->getSiren(),
-                    'address' => ['id' => $company->getAddress()->getId(), 'number' => '1', 'street' => 'Main St', 'city' => 'Paris', 'country' => 'FR'],
                 ],
             ],
             $item['lockerBay'],

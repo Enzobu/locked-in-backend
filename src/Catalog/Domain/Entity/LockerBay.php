@@ -9,6 +9,9 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: LockerBayRepository::class)]
 #[ORM\UniqueConstraint(name: 'uniq_company_locker_bay_name', columns: ['company_id', 'name'])]
+// Search by distance (bounding box first) and by city (#94).
+#[ORM\Index(name: 'idx_locker_bay_coordinates', columns: ['latitude', 'longitude'])]
+#[ORM\Index(name: 'idx_locker_bay_city', columns: ['address_city'])]
 #[ORM\HasLifecycleCallbacks]
 class LockerBay
 {
@@ -25,6 +28,9 @@ class LockerBay
 
     #[ORM\Column(type: 'decimal', precision: 10, scale: 7)]
     private ?string $longitude = null;
+
+    #[ORM\Embedded(class: LockerBayAddress::class, columnPrefix: 'address_')]
+    private LockerBayAddress $address;
 
     #[ORM\ManyToOne(inversedBy: 'lockerBays')]
     #[ORM\JoinColumn(nullable: false)]
@@ -54,6 +60,7 @@ class LockerBay
     public function __construct()
     {
         $this->lockers = new ArrayCollection();
+        $this->address = new LockerBayAddress();
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTimeImmutable();
     }
@@ -95,6 +102,21 @@ class LockerBay
     public function setLongitude(string $longitude): static
     {
         $this->longitude = $longitude;
+
+        return $this;
+    }
+
+    /**
+     * Where the lockers are, null when the bay has no address yet.
+     */
+    public function getAddress(): ?LockerBayAddress
+    {
+        return $this->address->isEmpty() ? null : $this->address;
+    }
+
+    public function setAddress(?LockerBayAddress $address): static
+    {
+        $this->address = $address ?? new LockerBayAddress();
 
         return $this;
     }
@@ -163,6 +185,25 @@ class LockerBay
         $this->minDuration = $minDuration;
 
         return $this;
+    }
+
+    /**
+     * True when a booking of this many minutes fits the bay's bounds (a null
+     * bound means no limit). The rule applied by Booking (#73) and by the
+     * availability search (#94).
+     */
+    public function acceptsDuration(int $minutes): bool
+    {
+        return ($this->minDuration === null || $minutes >= $this->minDuration)
+            && ($this->maxDuration === null || $minutes <= $this->maxDuration);
+    }
+
+    /**
+     * Duration of a booking window in whole minutes, as compared with the bounds.
+     */
+    public static function durationMinutes(\DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt): int
+    {
+        return intdiv($endsAt->getTimestamp() - $startsAt->getTimestamp(), 60);
     }
 
     public function getCreatedAt(): ?\DateTimeImmutable

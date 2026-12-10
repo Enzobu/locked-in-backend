@@ -20,6 +20,7 @@ use App\Catalog\Application\UpdateLockerBay\UpdateLockerBayCommand;
 use App\Catalog\Domain\Entity\Company;
 use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Entity\LockerBay;
+use App\Catalog\Domain\Entity\LockerBayAddress;
 use App\Catalog\Domain\Entity\Specification;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\Catalog\Domain\Exception\InvalidDurationRange;
@@ -90,6 +91,26 @@ final class CatalogAdminUseCasesTest extends TestCase
         self::assertSame([$bay], $this->catalog->saved);
     }
 
+    public function testCreateLockerBayTakesItsOwnAddressOrTheCompanyOne(): void
+    {
+        $this->company->setAddress((new AddressData('Head Office St', 'Paris', 'FR', '1'))->toAddress());
+        $create = new CreateLockerBay($this->catalog->companies(), $this->catalog->lockerBays());
+
+        $own = $create(new CreateLockerBayCommand(1, 'Station', '1', '2', address: new LockerBayAddress('3', 'Station Sq', '69002', 'Lyon', 'FR')));
+        self::assertSame('Station Sq', $own->getAddress()?->getStreet());
+        self::assertSame('69002', $own->getAddress()?->getPostalCode());
+        self::assertSame('Lyon', $own->getAddress()?->getCity());
+
+        $inherited = $create(new CreateLockerBayCommand(1, 'Office', '1', '2'));
+        self::assertSame('Head Office St', $inherited->getAddress()?->getStreet());
+        self::assertSame('1', $inherited->getAddress()?->getNumber());
+        self::assertNull($inherited->getAddress()?->getPostalCode());
+
+        // Later changes to the company address do not move the bay.
+        $this->company->getAddress()?->setStreet('Elsewhere');
+        self::assertSame('Head Office St', $inherited->getAddress()?->getStreet());
+    }
+
     public function testCreateLockerBayRefusesAnUnknownCompanyOrAnInvertedRange(): void
     {
         $create = new CreateLockerBay($this->catalog->companies(), $this->catalog->lockerBays());
@@ -111,6 +132,18 @@ final class CatalogAdminUseCasesTest extends TestCase
         self::assertSame('Renamed', $this->lockerBay->getName());
         self::assertSame('1', $this->lockerBay->getLatitude());
         self::assertSame([$this->lockerBay], $this->catalog->saved);
+    }
+
+    public function testUpdateLockerBayReplacesTheAddress(): void
+    {
+        $this->lockerBay->setAddress(new LockerBayAddress('1', 'Old St', '75001', 'Paris', 'FR', 'Level -1'));
+
+        (new UpdateLockerBay($this->catalog->lockerBays()))($this->lockerBay, new UpdateLockerBayCommand(name: 'Renamed'));
+        self::assertSame('Old St', $this->lockerBay->getAddress()?->getStreet());
+
+        (new UpdateLockerBay($this->catalog->lockerBays()))($this->lockerBay, new UpdateLockerBayCommand(address: new LockerBayAddress(street: 'New St', city: 'Lyon', country: 'FR')));
+        self::assertSame('New St', $this->lockerBay->getAddress()?->getStreet());
+        self::assertNull($this->lockerBay->getAddress()?->getComplement());
     }
 
     public function testChangeLockerBaySettingsReplacesTheThreeSettings(): void

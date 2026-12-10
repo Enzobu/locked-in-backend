@@ -17,6 +17,7 @@ use App\Catalog\Infrastructure\Api\Dto\Admin\CreateLockerBayInput;
 use App\Catalog\Infrastructure\Api\Dto\Admin\LockerBaySettingsInput;
 use App\Catalog\Infrastructure\Api\Dto\Admin\LockerCountsOutput;
 use App\Catalog\Infrastructure\Api\Dto\Admin\UpdateLockerBayInput;
+use App\Catalog\Infrastructure\Api\Dto\LockerBayAddressOutput;
 use App\Catalog\Infrastructure\Api\Processor\Admin\ChangeLockerBaySettingsProcessor;
 use App\Catalog\Infrastructure\Api\Processor\Admin\CreateLockerBayProcessor;
 use App\Catalog\Infrastructure\Api\Processor\Admin\UpdateLockerBayProcessor;
@@ -64,7 +65,7 @@ use App\Catalog\Infrastructure\Api\Provider\Admin\AdminLockerBayProvider;
             read: false,
             processor: UpdateLockerBayProcessor::class,
             denormalizationContext: ['allow_extra_attributes' => false],
-            openapi: new OpenApiOperation(summary: 'Rename or move a locker bay', description: 'Absent or null fields are left unchanged. Durations and surcharge: PUT /admin/locker-bays/{id}/settings.', extensionProperties: ['x-apiplatform-tag' => 'admin']),
+            openapi: new OpenApiOperation(summary: 'Rename or move a locker bay', description: 'Absent or null fields are left unchanged; address replaces the whole address. Durations and surcharge: PUT /admin/locker-bays/{id}/settings.', extensionProperties: ['x-apiplatform-tag' => 'admin']),
         ),
         new Put(
             uriTemplate: '/admin/locker-bays/{id}/settings',
@@ -87,6 +88,7 @@ final class AdminLockerBayResource
         public readonly ?string $name = null,
         public readonly ?string $latitude = null,
         public readonly ?string $longitude = null,
+        public readonly ?LockerBayAddressOutput $address = null,
         public readonly ?AdminCompanyReference $company = null,
         public readonly ?int $minDuration = null,
         public readonly ?int $maxDuration = null,
@@ -106,6 +108,7 @@ final class AdminLockerBayResource
             name: $lockerBay->getName(),
             latitude: $lockerBay->getLatitude(),
             longitude: $lockerBay->getLongitude(),
+            address: LockerBayAddressOutput::fromAddress($lockerBay->getAddress()),
             company: $company !== null ? AdminCompanyReference::fromEntity($company) : null,
             minDuration: $lockerBay->getMinDuration(),
             maxDuration: $lockerBay->getMaxDuration(),

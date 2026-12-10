@@ -4,6 +4,7 @@ namespace App\Catalog\Infrastructure\Doctrine\Repository;
 
 use App\Catalog\Domain\Entity\Company;
 use App\Catalog\Domain\Entity\Locker;
+use App\Catalog\Domain\Entity\LockerBay;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\Catalog\Domain\Exception\DuplicateCatalogEntry;
 use App\Identity\Domain\Entity\User;
@@ -50,6 +51,7 @@ class LockerRepository extends ServiceEntityRepository implements LockerReposito
 
     /**
      * Lockers exposed by the API, in id order, optionally restricted to one bay.
+     * The bay, its company and the specification are fetched in the same query.
      *
      * @return Paginator<Locker>
      */
@@ -59,7 +61,6 @@ class LockerRepository extends ServiceEntityRepository implements LockerReposito
             ->innerJoin('l.lockerBay', 'b')->addSelect('b')
             ->innerJoin('l.specification', 's')->addSelect('s')
             ->leftJoin('b.company', 'c')->addSelect('c')
-            ->leftJoin('c.address', 'a')->addSelect('a')
             ->orderBy('l.id', 'ASC')
             ->setFirstResult($offset)
             ->setMaxResults($limit);
@@ -69,6 +70,31 @@ class LockerRepository extends ServiceEntityRepository implements LockerReposito
         }
 
         return new Paginator($qb->getQuery(), fetchJoinCollection: false);
+    }
+
+    /**
+     * Lockers of a bay with their specification, by number (#94: availability
+     * of a bay), optionally restricted to one size or to (non-)rechargeable lockers.
+     *
+     * @return list<Locker>
+     */
+    public function findInBay(LockerBay $bay, ?int $specificationId = null, ?bool $rechargeable = null): array
+    {
+        $qb = $this->createQueryBuilder('l')
+            ->innerJoin('l.specification', 's')->addSelect('s')
+            ->andWhere('l.lockerBay = :bay')
+            ->setParameter('bay', $bay)
+            ->orderBy('l.number', 'ASC')
+            ->addOrderBy('l.id', 'ASC');
+
+        if ($specificationId !== null) {
+            $qb->andWhere('s.id = :specificationId')->setParameter('specificationId', $specificationId);
+        }
+        if ($rechargeable !== null) {
+            $qb->andWhere('s.isRechargeable = :rechargeable')->setParameter('rechargeable', $rechargeable);
+        }
+
+        return $qb->getQuery()->getResult();
     }
 
     public function save(Locker $locker): void

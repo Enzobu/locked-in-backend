@@ -37,6 +37,10 @@ final class CreateLockerBayInput
     #[Assert\PositiveOrZero]
     public ?int $overtimeSurchargePercent = null;
 
+    /** Where the lockers are; the company's address when absent. */
+    #[Assert\Valid]
+    public ?LockerBayAddressInput $address = null;
+
     public function toCommand(): CreateLockerBayCommand
     {
         return new CreateLockerBayCommand(
@@ -47,6 +51,7 @@ final class CreateLockerBayInput
             minDuration: $this->minDuration,
             maxDuration: $this->maxDuration,
             overtimeSurchargePercent: $this->overtimeSurchargePercent ?? 0,
+            address: $this->address?->toAddress(),
         );
     }
 }

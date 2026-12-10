@@ -7,6 +7,7 @@ use ApiPlatform\Symfony\Bundle\Test\Client;
 use App\Catalog\Domain\Entity\Company;
 use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Entity\LockerBay;
+use App\Catalog\Domain\Entity\LockerBayAddress;
 use App\Catalog\Domain\Entity\Specification;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\Device\Domain\Entity\LockerDevice;
@@ -183,7 +184,8 @@ abstract class AbstractApiTestCase extends ApiTestCase
             ->setCompany($company)
             ->setMinDuration($minDuration)
             ->setMaxDuration($maxDuration)
-            ->setOvertimeSurchargePercent($surchargePercent);
+            ->setOvertimeSurchargePercent($surchargePercent)
+            ->setAddress(new LockerBayAddress('5', 'Station Sq', '75010', 'Paris', 'FR'));
 
         $specification = (new Specification())
             ->setName('Spec '.$this->sequence)

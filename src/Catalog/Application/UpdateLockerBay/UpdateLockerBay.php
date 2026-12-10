@@ -30,6 +30,9 @@ final class UpdateLockerBay
         if ($command->longitude !== null) {
             $lockerBay->setLongitude($command->longitude);
         }
+        if ($command->address !== null) {
+            $lockerBay->setAddress($command->address);
+        }
 
         $this->lockerBays->save($lockerBay);
 

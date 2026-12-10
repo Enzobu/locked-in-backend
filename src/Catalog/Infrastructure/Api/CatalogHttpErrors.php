@@ -3,6 +3,7 @@
 namespace App\Catalog\Infrastructure\Api;
 
 use App\Catalog\Domain\Exception\DuplicateCatalogEntry;
+use App\Catalog\Domain\Exception\InvalidAvailabilityWindow;
 use App\Catalog\Domain\Exception\InvalidDurationRange;
 use App\Catalog\Domain\Exception\UnknownCatalogReference;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -37,6 +38,7 @@ final class CatalogHttpErrors
         return match (true) {
             $e instanceof DuplicateCatalogEntry => new ConflictHttpException($e->getMessage(), $e),
             $e instanceof UnknownCatalogReference,
+            $e instanceof InvalidAvailabilityWindow,
             $e instanceof InvalidDurationRange => new UnprocessableEntityHttpException($e->getMessage(), $e),
             default => null,
         };
