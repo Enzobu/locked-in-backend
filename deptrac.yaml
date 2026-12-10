@@ -11,6 +11,27 @@ imports:
     - deptrac.baseline.yaml
 
 deptrac:
+    # Permanent exception (decision on #102): entities keep their Doctrine
+    # attributes (#101), so #[ORM\Entity(repositoryClass: ...)] points from
+    # Domain to Infrastructure. Only each entity -> its own repository is allowed.
+    skip_violations:
+        App\Identity\Domain\Entity\User:
+            - App\Identity\Infrastructure\Doctrine\Repository\UserRepository
+        App\Identity\Domain\Entity\Customer:
+            - App\Identity\Infrastructure\Doctrine\Repository\CustomerRepository
+        App\Identity\Domain\Entity\Address:
+            - App\Identity\Infrastructure\Doctrine\Repository\AddressRepository
+        App\Catalog\Domain\Entity\Company:
+            - App\Catalog\Infrastructure\Doctrine\Repository\CompanyRepository
+        App\Catalog\Domain\Entity\LockerBay:
+            - App\Catalog\Infrastructure\Doctrine\Repository\LockerBayRepository
+        App\Catalog\Domain\Entity\Locker:
+            - App\Catalog\Infrastructure\Doctrine\Repository\LockerRepository
+        App\Catalog\Domain\Entity\Specification:
+            - App\Catalog\Infrastructure\Doctrine\Repository\SpecificationRepository
+        App\Booking\Domain\Entity\Reservation:
+            - App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository
+
     paths:
         - ./src
 

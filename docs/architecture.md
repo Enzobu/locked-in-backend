@@ -51,7 +51,7 @@ Une couche sans contenu contient un `.gitkeep`.
 3. Un module n'utilise d'un autre module que son `Domain` et son `Application` (cas d'usage publics). L'`Infrastructure` d'un module est privée.
 4. `Shared` ne dépend d'aucun module ; tous les modules peuvent utiliser `Shared`.
 5. Aucun type HTTP (`Request`, `Response`, exceptions `HttpKernel\Exception\*`) dans `Domain` ni `Application`. Les cas d'usage lèvent des exceptions métier, traduites en HTTP dans `Infrastructure`.
-6. Les entités gardent leurs attributs Doctrine : on ne sépare pas modèle de domaine et mapping.
+6. Les entités gardent leurs attributs Doctrine : on ne sépare pas modèle de domaine et mapping. Conséquence assumée : `#[ORM\Entity(repositoryClass: …)]` fait pointer chaque entité vers son repository, dans `Infrastructure/Doctrine`. Cette dépendance est autorisée explicitement dans `deptrac.yaml` (`skip_violations`), uniquement pour le couple entité → son propre repository.
 7. Cible (pas encore appliquée) : aucune entité ne porte `#[ApiResource]` ; l'API expose des DTO dédiés, via des providers et processors qui appellent un cas d'usage. Seule exception : le webhook Stripe, qui reste un contrôleur.
 8. Les ports (interfaces dans `Domain/Port`) sont réservés aux systèmes externes : paiement, casiers, email, push.
 
@@ -81,14 +81,15 @@ Puis vérifier dans le diff que seules des lignes ont été retirées.
 
 ## Écarts connus
 
-La baseline contient 22 dépendances interdites (31 occurrences dans le code) au moment de #102, regroupées par cause :
+La baseline contient 14 dépendances interdites au moment de #102, regroupées par cause :
 
 | Cause | Violations | Résorbé par |
 |---|---|---|
-| Les entités référencent leur repository (`#[ORM\Entity(repositoryClass: …)]`), qui vit dans `Infrastructure/Doctrine` | 8 | À décider (voir ci-dessous) |
 | Les entités `Customer` et `Reservation` référencent des contrôleurs et processors API Platform dans leurs attributs `#[ApiResource]` | 5 | Passage aux DTO (#103 à #108) |
 | Services `Booking/Application` qui utilisent des repositories Doctrine, `StripeClient` sans interface, ou lèvent des exceptions HTTP | 6 | Sous-tickets Booking et Payment |
 | Contrôleur de paiement et processor de réservation qui utilisent les repositories d'autres modules | 3 | Sous-tickets Booking et Payment |
+
+Le lien entité → repository (`repositoryClass`, 8 entités) n'est pas dans la baseline : c'est une exception permanente, déclarée dans `deptrac.yaml` (voir la règle 6).
 
 Autres écarts non détectables par deptrac :
 
@@ -97,8 +98,6 @@ Autres écarts non détectables par deptrac :
 - `ApiStripePaymentController` regroupe paiement, clôture de réservation et webhook ; il a été déplacé d'un bloc dans `Payment`.
 - `ReservationPostProcessor` re-parse le JWT à la main.
 - `src/BackOffice` est autorisé à dépendre de tout, en attendant sa suppression par #109.
-
-**Point à trancher** : l'attribut `repositoryClass` crée une dépendance `Domain → Infrastructure` dans chaque entité. Soit on l'accepte comme exception permanente (et on l'autorise explicitement dans `deptrac.yaml` au lieu de la baseline), soit on retire `repositoryClass` des entités et on enregistre les repositories comme services sans ce lien.
 
 ## Configuration liée à la structure
 
