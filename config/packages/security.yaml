@@ -23,7 +23,7 @@ security:
 
     firewalls:
         dev:
-            pattern: ^/(_(profiler|wdt)|css|images|js)/
+            pattern: ^/_(profiler|wdt)/
             security: false
 
         # Admin API (back-office users, provider User). Declared before the
@@ -74,23 +74,9 @@ security:
             user_checker: App\Identity\Infrastructure\Security\ActiveUserChecker
             jwt: ~
 
-        main:
-            lazy: true
-            provider: app_user_provider
-            user_checker: App\Identity\Infrastructure\Security\ActiveUserChecker
-            form_login:
-                login_path: app_admin_login
-                check_path: app_admin_login
-                default_target_path: app_admin_dashboard
-                enable_csrf: true
-            logout:
-                path: app_admin_logout
-                target: app_admin_login
-
     # Easy way to control access for large sections of your site
     # Note: Only the *first* access control that matches will be used
     access_control:
-        - { path: ^/admin/login$, roles: PUBLIC_ACCESS }
         - { path: ^/api/admin/login$, roles: PUBLIC_ACCESS }
         - { path: ^/api/admin(/|$), roles: ROLE_OPERATOR }
         - { path: ^/api/register$, roles: PUBLIC_ACCESS }
@@ -98,8 +84,6 @@ security:
         - { path: ^/api($|/docs|/docs\.jsonopenapi), roles: PUBLIC_ACCESS }
         - { path: ^/api/stripe/webhook$, roles: PUBLIC_ACCESS }
         - { path: ^/api, roles: ROLE_CUSTOMER }
-        - { path: ^/admin/users, roles: ROLE_ADMIN }
-        - { path: ^/admin, roles: ROLE_USER }
 
 when@test:
     security:

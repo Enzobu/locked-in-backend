@@ -34,13 +34,11 @@ test:
 rm-symfony:
 	docker compose exec apache sh -c \
 	"rm -rf \
-	./assets \
 	./bin \
 	./config \
 	./migrations \
 	./public/index.php \
 	./src \
-	./templates \
 	./tests \
 	./translations \
 	./var \
@@ -51,8 +49,7 @@ rm-symfony:
 	./phpunit.xml.dist \
 	./.env \
 	./.env.test \
-	./.gitignore \
-	./importmap.php"
+	./.gitignore"
 
 # Command to remove Docker containers and volumes
 rm-containers:

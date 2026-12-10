@@ -17,7 +17,6 @@ Le backend est un **monolithe modulaire** avec un découpage hexagonal léger. L
 
 Hors modules :
 
-- `src/BackOffice/` : back office Twig (contrôleurs `Admin*`, `HomeController`, formulaires). **Provisoire**, déplacé tel quel et supprimé par #109. Les templates restent dans `templates/`.
 - `src/DataFixtures/` : fixtures de développement, qui touchent toutes les entités.
 - `src/Kernel.php`.
 
@@ -144,8 +143,8 @@ Deux populations de comptes, deux API, une seule clé de signature JWT (#107) :
 |---|---|---|---|---|---|
 | Clients (`Customer`) | `app_customer_provider` | `POST /api/login` | `/api/*` | `api_login`, `api` | `ROLE_CUSTOMER` |
 | Back office (`User`) | `app_user_provider` | `POST /api/admin/login` | `/api/admin/*` | `api_admin_login`, `api_admin` | `ROLE_OPERATOR` |
-| Back office Twig, provisoire (#109) | `app_user_provider` | formulaire `/admin/login`, session | `/admin/*` | `main` | `ROLE_USER` |
 
+- **API uniquement** (#109) : le back office Twig, son firewall `main` (formulaire de login, session) et la page `/` ont été supprimés. Tous les firewalls sont `stateless`, la session est désactivée (`framework.session: false`) et `/` renvoie une 404. L'administration passe par `/api/admin/*` en attendant le nouveau front.
 - Les firewalls admin sont déclarés avant `api_login` et `api`, sinon `^/api` capterait `/api/admin`.
 - **Type de compte dans le jeton.** `JwtAccountTypeListener` ajoute au JWT un claim signé `account_type` (`customer` ou `back_office`) et, à chaque requête authentifiée par JWT, vérifie qu'il correspond à la classe du compte chargé par le provider du firewall. Sans ce contrôle, un jeton client dont l'email existe aussi comme `User` serait accepté sur l'API admin, et inversement. Un jeton sans claim est refusé sur les deux API.
 - **Hiérarchie de rôles** : `ROLE_ADMIN` > `ROLE_OPERATOR` > `ROLE_USER`. Tout `User` est au moins `ROLE_OPERATOR` (opérateur d'une société, garanti par `User::getRoles()`) ; `ROLE_ADMIN` donne l'accès à toute la plateforme. Les clients n'ont que `ROLE_CUSTOMER`. `GET /api/admin/me` renvoie les rôles effectifs (hiérarchie appliquée) et la société.
@@ -166,7 +165,7 @@ Mis en place par #104. Une ressource sans écriture n'a ni DTO d'entrée, ni pro
 
 ## Vérification avec deptrac
 
-- Configuration : [`deptrac.yaml`](../deptrac.yaml). Une couche deptrac par couple module/couche (`Booking_Domain`, `Booking_Application`…), plus `BackOffice`, `DataFixtures` et `Http` (types `HttpFoundation` et exceptions `HttpKernel`).
+- Configuration : [`deptrac.yaml`](../deptrac.yaml). Une couche deptrac par couple module/couche (`Booking_Domain`, `Booking_Application`…), plus `DataFixtures` et `Http` (types `HttpFoundation` et exceptions `HttpKernel`).
 - Baseline : [`deptrac.baseline.yaml`](../deptrac.baseline.yaml), qui listait les violations existantes au moment de #102. Elle est vide depuis #105.
 - Vérification **en local, avant chaque push** : la CI n'est plus déclenchée automatiquement. Le workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) (tests, deptrac, php-cs-fixer) reste lançable à la main depuis l'onglet Actions. deptrac échoue sur toute violation absente de la baseline.
 
@@ -199,7 +198,6 @@ Autres écarts non détectables par deptrac :
 - `GET /api/locker/{id}/open` ouvre n'importe quel casier pour tout client connecté, sans contrôle de réservation, avec un `GET` à effet de bord : à remplacer par l'endpoint de #58, qui appellera `OpenLocker` après ses contrôles.
 - `POST /api/reservations` est conservé (utilisé par l'application mobile) alors que #59 propose de ne créer une réservation que via `POST /api/payments/intents`.
 - `ApiCustomerPasswordController` (`POST /api/customers/me/password`) reste un contrôleur écrit à la main : il n'était pas dans le périmètre de #103.
-- `src/BackOffice` est autorisé à dépendre de tout, en attendant sa suppression par #109.
 
 ## Configuration liée à la structure
 
@@ -207,7 +205,7 @@ Autres écarts non détectables par deptrac :
 |---|---|
 | `config/packages/doctrine.yaml` | Un mapping par module (`Identity`, `Catalog`, `Booking`, `Device`) pointant sur `src/<Module>/Domain/Entity` |
 | `config/packages/api_platform.yaml` | `mapping.paths` : uniquement les dossiers `Infrastructure/Api/Resource` des modules |
-| `config/routes.yaml` | Un import d'attributs par dossier `Infrastructure/Controller` (`Identity`, `Payment`), plus `src/BackOffice/Controller` |
+| `config/routes.yaml` | Un import d'attributs par dossier `Infrastructure/Controller` (`Identity`, `Payment`) |
 | `config/services.yaml` | Autoconfiguration de `src/`, alias des ports `LockerGatewayInterface` (faux en mémoire en `when@test`) et `PaymentGatewayInterface` (adapter Stripe) |
 | `config/packages/security.yaml` | Providers sur `App\Identity\Domain\Entity\User` et `Customer`, firewalls client et admin, hiérarchie de rôles (voir [Authentification](#authentification)) |
 

@@ -95,8 +95,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     {
         $roles = $this->roles;
         // Every back-office account is at least an operator (company scoped);
-        // ROLE_ADMIN adds platform-wide access. ROLE_USER is kept for the Twig
-        // back office until #109. See role_hierarchy in security.yaml.
+        // ROLE_ADMIN adds platform-wide access. ROLE_USER stays the base role
+        // of the hierarchy. See role_hierarchy in security.yaml.
         $roles[] = 'ROLE_OPERATOR';
         $roles[] = 'ROLE_USER';
 

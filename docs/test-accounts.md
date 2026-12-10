@@ -1,6 +1,10 @@
 # Test Accounts
 
-## Backoffice
+## Back office (admin API)
+
+There is no Twig back office any more (#109): back-office users log in with
+`POST /api/admin/login` (JSON `email` / `password`) and use the returned JWT
+on `/api/admin/*`.
 
 - Super admin
   - Email: `superadmin@openinnov.com`

@@ -55,8 +55,6 @@ RUN echo 'alias dfl="symfony console doctrine:database:drop --force && symfony c
 RUN echo 'alias sc="symfony console"' >> ~/.bashrc
 RUN echo 'alias scme="symfony console make:entity"' >> ~/.bashrc
 RUN echo 'alias scmc="symfony console make:controller"' >> ~/.bashrc
-RUN echo 'alias scmcrud="symfony console make:crud"' >> ~/.bashrc
-RUN echo 'alias scmf="symfony console make:form"' >> ~/.bashrc
 RUN echo 'alias cc="symfony console cache:clear"' >> ~/.bashrc
 
 CMD ["/entrypoint.sh"]

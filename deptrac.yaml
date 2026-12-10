@@ -103,10 +103,6 @@ deptrac:
               - { type: classLike, value: '^App\\Shared\\Infrastructure\\.*' }
 
         # --- Outside the modules ----------------------------------------
-        # Temporary Twig back office, removed by #109.
-        - name: BackOffice
-          collectors:
-              - { type: classLike, value: '^App\\BackOffice\\.*' }
         - name: DataFixtures
           collectors:
               - { type: classLike, value: '^App\\DataFixtures\\.*' }
@@ -172,13 +168,5 @@ deptrac:
         Shared_Application: [Shared_Domain]
         Shared_Infrastructure: [Shared_Domain, Shared_Application, Http]
 
-        # Provisional: the Twig back office may use everything until #109 deletes it.
-        BackOffice:
-            [Identity_Domain, Identity_Application, Identity_Infrastructure,
-             Catalog_Domain, Catalog_Application, Catalog_Infrastructure,
-             Booking_Domain, Booking_Application, Booking_Infrastructure,
-             Payment_Domain, Payment_Application, Payment_Infrastructure,
-             Device_Domain, Device_Application, Device_Infrastructure,
-             Shared_Domain, Shared_Application, Shared_Infrastructure, Http]
         DataFixtures:
             [Identity_Domain, Catalog_Domain, Booking_Domain, Payment_Domain, Device_Domain, Shared_Domain]
