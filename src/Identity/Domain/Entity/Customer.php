@@ -139,9 +139,17 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function setEmail(string $email): static
     {
-        $this->email = strtolower(trim($email));
+        $this->email = self::normalizeEmail($email);
 
         return $this;
+    }
+
+    /**
+     * Emails are stored trimmed and lowercased: they are the login identifier.
+     */
+    public static function normalizeEmail(string $email): string
+    {
+        return strtolower(trim($email));
     }
 
     public function getUserIdentifier(): string

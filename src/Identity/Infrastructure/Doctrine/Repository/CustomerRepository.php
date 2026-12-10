@@ -3,17 +3,39 @@
 namespace App\Identity\Infrastructure\Doctrine\Repository;
 
 use App\Identity\Domain\Entity\Customer;
+use App\Identity\Domain\Exception\EmailAlreadyInUse;
+use App\Identity\Domain\Repository\CustomerRepositoryInterface;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
  * @extends ServiceEntityRepository<Customer>
  */
-class CustomerRepository extends ServiceEntityRepository
+class CustomerRepository extends ServiceEntityRepository implements CustomerRepositoryInterface
 {
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Customer::class);
+    }
+
+    public function findOneByEmail(string $email): ?Customer
+    {
+        return $this->findOneBy(['email' => Customer::normalizeEmail($email)]);
+    }
+
+    public function save(Customer $customer): void
+    {
+        $entityManager = $this->getEntityManager();
+        $entityManager->persist($customer);
+
+        try {
+            $entityManager->flush();
+        } catch (UniqueConstraintViolationException $e) {
+            // Two concurrent requests passed the application-level check:
+            // the UNIQ_CUSTOMER_EMAIL index has the final word.
+            throw new EmailAlreadyInUse((string) $customer->getEmail(), $e);
+        }
     }
 
     /**
