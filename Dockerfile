@@ -51,7 +51,7 @@ RUN chmod a+x /entrypoint.sh && \
     a2enmod rewrite remoteip ssl
 
 RUN echo 'alias ll="ls -al"' >> ~/.bashrc
-RUN echo 'alias dfl="symfony console doctrine:database:drop --force && symfony console doctrine:database:create && symfony console d:s:u --force -n && symfony console doctrine:fixtures:load -n"' >> ~/.bashrc
+RUN echo 'alias dfl="symfony console doctrine:database:drop --force --if-exists && symfony console doctrine:database:create && symfony console doctrine:migrations:migrate -n && symfony console doctrine:fixtures:load -n"' >> ~/.bashrc
 RUN echo 'alias sc="symfony console"' >> ~/.bashrc
 RUN echo 'alias scme="symfony console make:entity"' >> ~/.bashrc
 RUN echo 'alias scmc="symfony console make:controller"' >> ~/.bashrc

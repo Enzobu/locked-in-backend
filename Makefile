@@ -20,11 +20,32 @@ init-symfony:
 
 init: build up init-symfony
 
-# Prepare the test database schema (run once, or after entity changes)
+# Database schema: built by the migrations only, never by doctrine:schema:update
+# (see docs/database.md).
+CONSOLE = docker compose exec apache php bin/console
+
+# Apply the pending migrations to the dev database
+db-migrate:
+	$(CONSOLE) doctrine:migrations:migrate --no-interaction
+
+# Rebuild the dev database from scratch: migrations, then fixtures
+db-reset:
+	$(CONSOLE) doctrine:database:drop --force --if-exists
+	$(CONSOLE) doctrine:database:create
+	$(CONSOLE) doctrine:migrations:migrate --no-interaction
+	$(CONSOLE) doctrine:fixtures:load --no-interaction
+
+# Rebuild the test database from the migrations (the functional tests also apply
+# pending migrations on their own)
 test-init:
-	docker compose exec apache php bin/console doctrine:database:create --env=test --if-not-exists
-	docker compose exec apache php bin/console doctrine:schema:drop --force --full-database --env=test
-	docker compose exec apache php bin/console doctrine:schema:create --env=test
+	$(CONSOLE) doctrine:database:drop --force --if-exists --env=test
+	$(CONSOLE) doctrine:database:create --env=test
+	$(CONSOLE) doctrine:migrations:migrate --no-interaction --env=test
+
+# Check that the migrations reproduce the mapped schema: empty test database,
+# migrations only, then schema:validate
+db-check: test-init
+	$(CONSOLE) doctrine:schema:validate --env=test
 
 # Run the PHPUnit test suite (unit + functional)
 test:
