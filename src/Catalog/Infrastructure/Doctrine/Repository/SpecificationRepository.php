@@ -3,6 +3,7 @@
 namespace App\Catalog\Infrastructure\Doctrine\Repository;
 
 use App\Catalog\Domain\Entity\Specification;
+use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -40,4 +41,21 @@ class SpecificationRepository extends ServiceEntityRepository
     //            ->getOneOrNullResult()
     //        ;
     //    }
+
+
+    /**
+     * Specifications exposed by the API, in id order.
+     *
+     * @return Paginator<Specification>
+     */
+    public function paginateForApi(int $offset, ?int $limit): Paginator
+    {
+        $query = $this->createQueryBuilder('s')
+            ->orderBy('s.id', 'ASC')
+            ->setFirstResult($offset)
+            ->setMaxResults($limit)
+            ->getQuery();
+
+        return new Paginator($query, fetchJoinCollection: false);
+    }
 }

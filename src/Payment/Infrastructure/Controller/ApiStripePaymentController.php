@@ -9,7 +9,7 @@ use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Service\ReservationPricingService;
 use App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository;
 use App\Catalog\Domain\Entity\Locker;
-use App\Catalog\Infrastructure\Doctrine\Repository\LockerRepository;
+use App\Catalog\Domain\Repository\LockerRepositoryInterface;
 use App\Identity\Domain\Entity\Customer;
 use App\Payment\Infrastructure\Stripe\StripeClient;
 use Doctrine\ORM\EntityManagerInterface;
@@ -26,7 +26,7 @@ class ApiStripePaymentController extends AbstractController
     #[Route('/payments/intents', name: 'api_payments_create_intent', methods: ['POST'])]
     public function createIntent(
         Request $request,
-        LockerRepository $lockerRepository,
+        LockerRepositoryInterface $lockerRepository,
         ReservationRepository $reservationRepository,
         ReservationPricingService $pricingService,
         StripeClient $stripeClient,
@@ -320,14 +320,14 @@ class ApiStripePaymentController extends AbstractController
         return $this->json(['received' => true], Response::HTTP_OK);
     }
 
-    private function resolveLocker(string $reference, LockerRepository $lockerRepository): ?Locker
+    private function resolveLocker(string $reference, LockerRepositoryInterface $lockerRepository): ?Locker
     {
         if (is_numeric($reference)) {
-            return $lockerRepository->find((int) $reference);
+            return $lockerRepository->findById((int) $reference);
         }
 
         if (preg_match('#^/api/lockers/(\d+)$#', $reference, $matches) === 1) {
-            return $lockerRepository->find((int) $matches[1]);
+            return $lockerRepository->findById((int) $matches[1]);
         }
 
         return null;

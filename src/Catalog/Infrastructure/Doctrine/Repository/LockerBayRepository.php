@@ -4,6 +4,7 @@ namespace App\Catalog\Infrastructure\Doctrine\Repository;
 
 use App\Catalog\Domain\Entity\LockerBay;
 use App\Identity\Domain\Entity\User;
+use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -58,5 +59,24 @@ class LockerBayRepository extends ServiceEntityRepository
         }
 
         return $qb->getQuery()->getOneOrNullResult();
+    }
+
+
+    /**
+     * Locker bays exposed by the API, in id order, with their company and address.
+     *
+     * @return Paginator<LockerBay>
+     */
+    public function paginateForApi(int $offset, ?int $limit): Paginator
+    {
+        $query = $this->createQueryBuilder('b')
+            ->innerJoin('b.company', 'c')->addSelect('c')
+            ->innerJoin('c.address', 'a')->addSelect('a')
+            ->orderBy('b.id', 'ASC')
+            ->setFirstResult($offset)
+            ->setMaxResults($limit)
+            ->getQuery();
+
+        return new Paginator($query, fetchJoinCollection: false);
     }
 }

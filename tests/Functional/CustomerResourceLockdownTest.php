@@ -71,12 +71,13 @@ final class CustomerResourceLockdownTest extends AbstractApiTestCase
         $customer->addAddress($address);
         $this->em->flush();
 
-        $response = $this->client->request('GET', '/api/companies/'.$locker->getLockerBay()->getCompany()->getId(), [
+        // Since #104 the company address is only exposed embedded in a locker bay.
+        $response = $this->client->request('GET', '/api/locker_bays/'.$locker->getLockerBay()->getId(), [
             'headers' => ['Authorization' => 'Bearer '.$this->tokenFor($customer), 'Accept' => 'application/json'],
         ]);
 
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
-        $embedded = $response->toArray()['address'];
+        $embedded = $response->toArray()['company']['address'];
         self::assertSame('Main St', $embedded['street']);
         self::assertArrayNotHasKey('customer', $embedded);
         self::assertArrayNotHasKey('companies', $embedded);

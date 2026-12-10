@@ -7,7 +7,6 @@ use App\Identity\Infrastructure\Doctrine\Repository\AddressRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
-use Symfony\Component\Serializer\Annotation\Groups;
 use Symfony\Component\Serializer\Annotation\Ignore;
 
 #[ORM\Entity(repositoryClass: AddressRepository::class)]
@@ -16,31 +15,25 @@ class Address
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
-    #[Groups(['locker_bay:read'])]
     private ?int $id = null;
 
     #[ORM\Column(length: 20, nullable: true)]
-    #[Groups(['locker_bay:read'])]
     private ?string $number = null;
 
     #[ORM\Column(length: 255)]
-    #[Groups(['locker_bay:read'])]
     private ?string $city = null;
 
     #[ORM\Column(length: 255)]
-    #[Groups(['locker_bay:read'])]
     private ?string $country = null;
 
     #[ORM\Column(length: 255)]
-    #[Groups(['locker_bay:read'])]
     private ?string $street = null;
 
     #[ORM\Column(length: 255, nullable: true)]
-    #[Groups(['locker_bay:read'])]
     private ?string $complement = null;
 
-    // Address is embedded in other resources (Company, LockerBay): never expose
-    // its owner or the reverse side of the Company relation.
+    // Address is not an API resource: should it ever be serialized, never
+    // expose its owner or the reverse side of the Company relation.
     #[ORM\ManyToOne(inversedBy: 'addresses')]
     #[Ignore]
     private ?Customer $customer = null;
