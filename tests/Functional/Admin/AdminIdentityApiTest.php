@@ -73,6 +73,31 @@ final class AdminIdentityApiTest extends AbstractAdminApiTestCase
         self::assertSame(Response::HTTP_OK, $login->getStatusCode());
     }
 
+    /**
+     * #65: the back office changes the email at once (support case), but the
+     * new address must be verified before the customer logs in again.
+     */
+    public function testAdminChangesACustomerEmailThatMustThenBeVerified(): void
+    {
+        $customerToken = $this->tokenFor($this->customerA);
+
+        $response = $this->as($this->admin, 'PATCH', '/api/admin/customers/'.$this->customerA->getId(), ['email' => 'Moved@Test.com']);
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame('moved@test.com', $response->toArray()['email']);
+        self::assertSame(Response::HTTP_UNAUTHORIZED, $this->authedRequest('GET', '/api/customers/me', $customerToken)->getStatusCode());
+        self::assertSame('email_changed', self::emailType($this->lastEmailTo('customer-a@test.com')));
+
+        $login = ['json' => ['email' => 'moved@test.com', 'password' => 'password']];
+        self::assertSame(Response::HTTP_UNAUTHORIZED, $this->client->request('POST', '/api/login', $login)->getStatusCode());
+
+        $verification = $this->lastEmailTo('moved@test.com');
+        self::assertSame('verify_email', self::emailType($verification));
+        $verified = $this->client->request('POST', '/api/register/verify', ['json' => ['token' => self::tokenInEmail($verification)]]);
+        self::assertSame(Response::HTTP_OK, $verified->getStatusCode());
+        self::assertSame(Response::HTTP_OK, $this->client->request('POST', '/api/login', $login)->getStatusCode());
+    }
+
     public function testCustomerUpdateIsValidated(): void
     {
         $url = '/api/admin/customers/'.$this->customerA->getId();

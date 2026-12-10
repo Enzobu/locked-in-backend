@@ -61,6 +61,14 @@ final class AccountMailer implements AccountMailerInterface
         $this->send($account, 'password_changed');
     }
 
+    public function sendEmailChangeConfirmation(Customer $customer, string $token): void
+    {
+        $this->send($customer, 'confirm_email_change', [
+            'newEmail' => $customer->getPendingEmail(),
+            'link' => $this->link($customer, 'confirm-email-change', $token),
+        ], to: $customer->getPendingEmail() ?? throw new \LogicException('No pending email to confirm.'));
+    }
+
     public function sendEmailChanged(Customer $customer, string $previousEmail): void
     {
         $this->send($customer, 'email_changed', ['newEmail' => $customer->getEmail()], to: $previousEmail);

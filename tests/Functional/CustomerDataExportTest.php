@@ -35,6 +35,7 @@ final class CustomerDataExportTest extends AbstractApiTestCase
     {
         $me = $this->createCustomer('me@test.com', 'password');
         $me->setStripeCustomerId('cus_me');
+        $me->setPhone('+33612345678');
         $me->addAddress((new Address())->setNumber('3')->setStreet('Rue Privée')->setCity('Lyon')->setCountry('FR'));
         $other = $this->createCustomer('other@test.com', 'password');
         $locker = $this->createLocker();
@@ -55,9 +56,10 @@ final class CustomerDataExportTest extends AbstractApiTestCase
 
         self::assertSame(['exportedAt', 'customer', 'reservations', 'lockerActions'], array_keys($data));
         self::assertSame(
-            ['id', 'email', 'firstname', 'lastname', 'birthDate', 'createdAt', 'updatedAt', 'addresses', 'paymentProviderCustomerId'],
+            ['id', 'email', 'pendingEmail', 'phone', 'firstname', 'lastname', 'birthDate', 'createdAt', 'updatedAt', 'addresses', 'paymentProviderCustomerId'],
             array_keys($data['customer']),
         );
+        self::assertSame('+33612345678', $data['customer']['phone']);
         self::assertSame($me->getId(), $data['customer']['id']);
         self::assertSame('me@test.com', $data['customer']['email']);
         self::assertSame('cus_me', $data['customer']['paymentProviderCustomerId']);

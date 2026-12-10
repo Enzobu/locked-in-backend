@@ -37,18 +37,19 @@ L'interface est sur `http://localhost:${MAILPIT_UI_PORT:-15438}`. Mailpit est op
 - Textes dans `translations/emails.<locale>.yaml` pour `fr`, `en`, `de` et `it`. `PasswordResetTest::testEveryLanguageHasEveryText` vérifie que chaque langue a toutes les clés ; `BookingNotificationTest::testEveryEmailRendersInEveryLanguage` rend chaque email des réservations dans chaque langue.
 - **Dates et montants** (emails des réservations) : formatés dans la langue du client (`IntlDateFormatter`, `NumberFormatter`), dates dans le fuseau `APP_TIMEZONE` (`Europe/Paris` par défaut ; la base stocke l'UTC). Le contexte du gabarit ne contient que des scalaires (`ReservationPresenter`) : le message mis en file ne transporte aucune entité.
 - **Langue** : `Customer::locale` (`fr` par défaut), choisie à l'inscription (`locale`, sinon l'en-tête `Accept-Language`, sinon `fr`) et modifiable par `PATCH /api/customers`. Les comptes back office reçoivent leurs emails en français (pas encore de langue sur `User`).
-- **Liens** : `CUSTOMER_APP_URL` (lien profond de l'app mobile, `lockedin://app` par défaut) et `BACKOFFICE_APP_URL` (front du back office). Chemins : `/verify-email?token=…`, `/reset-password?token=…` et `/reservations/{id}` (emails des réservations). L'app appelle ensuite l'API avec le jeton.
+- **Liens** : `CUSTOMER_APP_URL` (lien profond de l'app mobile, `lockedin://app` par défaut) et `BACKOFFICE_APP_URL` (front du back office). Chemins : `/verify-email?token=…`, `/reset-password?token=…`, `/confirm-email-change?token=…` et `/reservations/{id}` (emails des réservations). L'app appelle ensuite l'API avec le jeton.
 - Chaque email porte l'en-tête `X-Locked-In-Email` (son type), utile pour les tests et le support ; ceux des réservations portent aussi `X-Locked-In-Reservation` (`RES-{id}`).
 
 ## Emails envoyés
 
 | Email | Déclencheur | Module |
 |---|---|---|
-| `verify_email` (bienvenue et confirmation de l'adresse) | inscription, `POST /api/register/resend-verification` | Identity |
+| `verify_email` (bienvenue et confirmation de l'adresse) | inscription, `POST /api/register/resend-verification`, changement d'email par un admin | Identity |
 | `account_exists` (lien pour choisir un nouveau mot de passe) | inscription avec une adresse qui a déjà un compte | Identity |
 | `password_reset` | `POST /api/password/forgot`, `POST /api/admin/password/forgot` | Identity |
 | `password_changed` | changement ou réinitialisation du mot de passe, mot de passe fixé par un admin | Identity |
-| `email_changed` (envoyé à l'ancienne adresse) | changement d'email du profil | Identity |
+| `confirm_email_change` (envoyé à la nouvelle adresse, lien de confirmation) | `PATCH /api/customers` avec un nouvel email | Identity |
+| `email_changed` (envoyé à l'ancienne adresse) | changement d'email confirmé, ou fait par un admin | Identity |
 | `reservation_confirmed` (confirmation avec reçu : casier, adresse, créneau, montant payé, politique d'annulation, prix du dépassement) | premier paiement réussi (webhook `payment_intent.succeeded`, ou paiement constaté par l'expiration) ; jamais renvoyé sur un événement rejoué | Booking |
 | `reservation_ending_soon` (rappel avant la fin, avec le prix du dépassement) | 15 minutes avant la fin d'une réservation `ACTIVE` (`app:reservations:send-reminders`) | Booking |
 | `overtime_charged` (dépassement facturé : durée, montant, débité, en cours ou à régler dans l'app) | clôture avec dépassement, par le client ou automatique | Booking |
@@ -63,4 +64,4 @@ Les emails des réservations suivent le modèle d'`Identity` : port `Booking/Dom
 
 ## Plafonds
 
-Les endpoints publics qui envoient un email sont limités par IP (voir [architecture.md](architecture.md#authentification)). En plus, une même adresse reçoit au plus 3 emails par heure de ces endpoints (`account_email_address`, `AccountEmailThrottle`) : au-delà, rien n'est envoyé mais la réponse reste la même, pour qu'on ne puisse pas s'en servir pour inonder une boîte ni pour savoir si l'adresse a un compte.
+Les endpoints publics qui envoient un email sont limités par IP (voir [architecture.md](architecture.md#authentification)). En plus, une même adresse reçoit au plus 3 emails par heure de ces endpoints et des liens de changement d'email (`account_email_address`, `AccountEmailThrottle`) : au-delà, rien n'est envoyé mais la réponse reste la même, pour qu'on ne puisse pas s'en servir pour inonder une boîte ni pour savoir si l'adresse a un compte.

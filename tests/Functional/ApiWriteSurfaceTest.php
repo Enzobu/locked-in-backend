@@ -33,6 +33,7 @@ final class ApiWriteSurfaceTest extends AbstractApiTestCase
         'api_admin_logout' => 'revokes the given refresh token only (#67)',
         '_api_/customers_patch' => 'profile of the authenticated customer only',
         'api_customer_change_password' => 'password of the authenticated customer only',
+        'api_customer_confirm_email_change' => 'email change of the authenticated customer only, with the emailed token (#65)',
         'api_customer_delete' => 'GDPR deletion of the authenticated customer only (#66)',
         'api_reservations_open' => 'opening of an owned, active reservation only (#58)',
         // Admin API (#108): ^/api/admin requires ROLE_OPERATOR (security.yaml).

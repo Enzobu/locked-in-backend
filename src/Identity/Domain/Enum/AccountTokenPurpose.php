@@ -14,6 +14,11 @@ enum AccountTokenPurpose: string
     case PASSWORD_RESET = 'password_reset';
 
     /**
+     * Proves the customer owns the new address of an email change (#65, #78).
+     */
+    case EMAIL_CHANGE = 'email_change';
+
+    /**
      * How long a token stays valid.
      */
     public function lifetime(): \DateInterval
@@ -21,6 +26,7 @@ enum AccountTokenPurpose: string
         return match ($this) {
             self::EMAIL_VERIFICATION => new \DateInterval('P2D'),
             self::PASSWORD_RESET => new \DateInterval('PT1H'),
+            self::EMAIL_CHANGE => new \DateInterval('P1D'),
         };
     }
 }

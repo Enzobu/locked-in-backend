@@ -58,7 +58,7 @@ docker compose exec apache php vendor/bin/phpunit tests/Functional/ReservationGu
 | Registration, embedded address, validation, rate limit | `Functional/RegistrationTest.php`, `Functional/RateLimitTest.php` |
 | Booking emails (receipt, reminder, overtime, cancellation and refund) in every language, push notifications queued, reminders | `Functional/BookingNotificationTest.php`, `Unit/Booking/Application/SendReservationRemindersTest.php`, `Unit/Booking/Application/ReservationNotifierTest.php` |
 | Push device tokens and notification preferences, FCM adapter | `Functional/PushNotificationApiTest.php`, `Unit/Notification/` |
-| Profile read / update (`/api/customers/me`, `PATCH /api/customers`) | `Functional/CustomerProfileTest.php` |
+| Profile read / update (`/api/customers/me`, `PATCH /api/customers`, phone, email change and its confirmation) | `Functional/CustomerProfileTest.php` |
 | No generic Customer / Address endpoints, no customer leak in other resources | `Functional/CustomerResourceLockdownTest.php` |
 | Identity use cases (`RegisterCustomer`, `UpdateCustomerProfile`) | `Unit/Identity/Application/*Test.php` |
 | Locker opening (`POST /api/reservations/{id}/open`): ownership, payment, status, window, throttling, journal | `Functional/ReservationLockerOpeningTest.php` |
@@ -83,3 +83,5 @@ docker compose exec apache php vendor/bin/phpunit tests/Functional/ReservationGu
 ```php
 static::getContainer()->set(PaymentGatewayInterface::class, new InMemoryPaymentGateway());
 ```
+
+`Identity/InMemoryPaymentCustomerProfileSync` records the profiles copied to the Stripe customer; `CustomerProfileTest` installs it the same way for `PaymentCustomerProfileSyncInterface`.

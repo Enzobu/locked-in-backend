@@ -103,7 +103,7 @@ Légende : ✅ fait · ⚠️ partiel/fragile · ❌ absent.
 ### Front
 - **[P1] Pas de refresh token.** Sur 401 l'interceptor purge tout → déconnexion sèche (TTL JWT 24h). Acceptable en MVP mais prévoir refresh pour l'UX.
 - **[P1] Profil sur `/customers/{id}` au lieu de `/me`** (`api_profile_datasource.dart:18`, TODO) — aligner quand le back expose le PATCH `/me`.
-- **[P1] Champ téléphone** non envoyé (`api_profile_datasource.dart:31`, TODO) — à activer quand le back ajoute le champ.
+- **[P1] Champ téléphone** non envoyé (`api_profile_datasource.dart:31`, TODO) — le back expose `phone` (format E.164) depuis #78 : à activer côté mobile.
 
 ### Transverse / infra
 - **[P1] CI back** (le front a déjà sa CI ; ajouter lint + tests PHP côté back).

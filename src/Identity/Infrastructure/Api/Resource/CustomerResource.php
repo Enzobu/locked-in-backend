@@ -21,6 +21,7 @@ use App\Identity\Infrastructure\Api\Dto\DeleteCustomerAccountInput;
 use App\Identity\Infrastructure\Api\Dto\RegisterCustomerInput;
 use App\Identity\Infrastructure\Api\Dto\UpdateCustomerProfileInput;
 use App\Identity\Infrastructure\Api\Dto\VerifyEmailInput;
+use App\Identity\Infrastructure\Api\Processor\ConfirmCustomerEmailChangeProcessor;
 use App\Identity\Infrastructure\Api\Processor\DeleteCustomerAccountProcessor;
 use App\Identity\Infrastructure\Api\Processor\RegisterCustomerProcessor;
 use App\Identity\Infrastructure\Api\Processor\ResendEmailVerificationProcessor;
@@ -102,7 +103,32 @@ use App\Identity\Infrastructure\Api\Provider\CustomerDataExportProvider;
             processor: UpdateCustomerProfileProcessor::class,
             openapi: new OpenApiOperation(
                 summary: 'Update current authenticated customer profile',
-                description: 'Updates the customer linked to the JWT token without requiring a customer id in the URL. Absent or null fields are left unchanged; an embedded address replaces the current one. locale (fr, en, de, it) is the language of the emails. An email change is notified to the previous address.',
+                description: 'Updates the customer linked to the JWT token without requiring a customer id in the URL. Absent or null fields are left unchanged; an embedded address replaces the current one. locale (fr, en, de, it) is the language of the emails. phone uses the international format (+33612345678; spaces, dots and dashes tolerated), an empty string removes it. A new email is not applied right away: it needs currentPassword, is returned as pendingEmail and receives a confirmation link (POST /api/customers/me/email/confirm); the current email keeps working until then. Sending the current email again cancels the pending change, sending the pending one sends a new link. 403 when currentPassword is wrong (429 after 5 wrong passwords in 15 minutes), 409 when the new email belongs to another account, 422 on invalid fields or a missing currentPassword.',
+                responses: [
+                    '200' => new OpenApiResponse(description: 'Profile updated'),
+                    '403' => new OpenApiResponse(description: 'Wrong current password (email change)'),
+                    '409' => new OpenApiResponse(description: 'The new email belongs to another account'),
+                    '422' => new OpenApiResponse(description: 'Invalid field, or email change without currentPassword'),
+                    '429' => new OpenApiResponse(description: 'Too many wrong passwords, retry later'),
+                ],
+            ),
+        ),
+        new Post(
+            uriTemplate: '/customers/me/email/confirm',
+            name: 'api_customer_confirm_email_change',
+            status: 200,
+            security: "is_granted('ROLE_CUSTOMER')",
+            input: VerifyEmailInput::class,
+            output: AuthTokenOutput::class,
+            processor: ConfirmCustomerEmailChangeProcessor::class,
+            openapi: new OpenApiOperation(
+                summary: 'Confirm a new email address',
+                description: 'Token of the link sent to the pending email (valid 24 hours, single use), by the customer who asked for the change. The email is replaced, the previous address is notified, and every session of the account is revoked (the JWT carries the email): the response carries a new JWT and refresh token for the caller. 400 when the link is invalid, expired, already used, of another account or replaced by a newer request; 409 when another account took the address in the meantime (the pending change is cancelled).',
+                responses: [
+                    '200' => new OpenApiResponse(description: 'Email changed, new tokens'),
+                    '400' => new OpenApiResponse(description: 'Invalid, expired or used link'),
+                    '409' => new OpenApiResponse(description: 'The address now belongs to another account'),
+                ],
             ),
         ),
         new Post(
@@ -159,9 +185,12 @@ final class CustomerResource
         #[ApiProperty(identifier: true)]
         public readonly ?int $id = null,
         public readonly ?string $email = null,
+        // New email waiting for the confirmation link, null when none.
+        public readonly ?string $pendingEmail = null,
         public readonly ?string $firstname = null,
         public readonly ?string $lastname = null,
         public readonly ?\DateTimeImmutable $birthDate = null,
+        public readonly ?string $phone = null,
         public readonly ?string $locale = null,
         public readonly array $roles = [],
         public readonly ?\DateTimeImmutable $createdAt = null,
@@ -180,9 +209,11 @@ final class CustomerResource
         return new self(
             id: $customer->getId(),
             email: $customer->getEmail(),
+            pendingEmail: $customer->getPendingEmail(),
             firstname: $customer->getFirstname(),
             lastname: $customer->getLastname(),
             birthDate: $customer->getBirthDate(),
+            phone: $customer->getPhone(),
             locale: $customer->getLocale(),
             roles: array_values($customer->getRoles()),
             createdAt: $customer->getCreatedAt(),
