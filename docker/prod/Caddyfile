@@ -1,0 +1,38 @@
+# Reverse proxy of the production stack (#80): TLS termination with automatic
+# certificates, then routing to the API (app) or to the locker WebSocket
+# server (locker-ws). Settings come from the environment (compose.prod.yml).
+{
+	email {$ACME_EMAIL}
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Locker boards: wss://<API_DOMAIN>/locker-ws (#69, #71). Only the WebSocket
+	# upgrade is forwarded; the server's GET /health stays private.
+	@lockerWebSocket {
+		path /locker-ws /locker-ws/*
+		header Connection *Upgrade*
+		header Upgrade websocket
+	}
+	handle @lockerWebSocket {
+		reverse_proxy locker-ws:8080
+	}
+	handle /locker-ws* {
+		respond 404
+	}
+
+	handle {
+		reverse_proxy app:8080
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

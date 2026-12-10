@@ -59,6 +59,12 @@ There is no automatic CI: run `make check` (tests, deptrac, PHP CS Fixer,
 PHPStan, schema validation, container lint, `composer audit`) before pushing.
 See [docs/quality.md](docs/quality.md).
 
+## Production
+
+The production image (`docker/prod/Dockerfile`) and stack (`compose.prod.yml`:
+API, Messenger worker, locker WebSocket server, scheduler, MariaDB, Redis,
+Caddy with TLS) are described in [docs/deployment.md](docs/deployment.md).
+
 ## Requirements
 
 - [Docker](https://www.docker.com/)

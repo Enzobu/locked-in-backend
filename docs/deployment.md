@@ -1,0 +1,196 @@
+# Déploiement en production (#80)
+
+Ce document décrit l'image de production, la stack qui la fait tourner et la
+procédure de déploiement. L'environnement de développement (`compose.yml`,
+`./Dockerfile`) n'est pas concerné.
+
+## Vue d'ensemble
+
+```
+Internet ──► caddy (80/443, TLS Let's Encrypt)
+               ├── /locker-ws (upgrade WebSocket) ──► locker-ws  (app:locker:ws-server)
+               └── tout le reste ─────────────────► app        (Apache + mod_php, :8080)
+
+réseau backend : app, worker, locker-ws, scheduler, migrate ──► database (MariaDB 11.8)
+réseau cache (interne) : app, worker, locker-ws, scheduler ──► redis (file des commandes casiers)
+```
+
+Une seule image (`docker/prod/Dockerfile`) sert à tous les processus PHP ; seule
+la commande change :
+
+| Service | Commande | Rôle |
+|---|---|---|
+| `migrate` | `doctrine:migrations:migrate` | Étape dédiée : applique les migrations puis s'arrête. Tous les autres services PHP attendent son succès. |
+| `app` | `apache2-foreground` (par défaut) | API HTTP, port 8080, sonde `GET /health`. |
+| `worker` | `messenger:consume $MESSENGER_CONSUME_TRANSPORTS` | Worker Messenger générique (`async` par défaut). Redémarre toutes les heures ou à 128 Mo. |
+| `locker-ws` | `app:locker:ws-server -vv` | Serveur WebSocket des cartes (#69). **Une seule instance.** Sonde `GET /health` interne. |
+| `scheduler` | `supercronic /etc/supercronic/crontab` | Tâches périodiques (`docker/prod/crontab`). |
+| `caddy` | — | Reverse proxy TLS, seul service exposé. |
+| `database`, `redis` | — | MariaDB (volume `database_data`) et Redis (sans persistance, mot de passe, réseau interne). |
+
+## L'image
+
+`docker/prod/Dockerfile`, multi-étapes :
+
+- **base** : `php:8.3.37-apache-bookworm`, extensions `intl opcache pcntl pdo_mysql redis`, [supercronic](https://github.com/aptible/supercronic) (somme de contrôle vérifiée), `php.ini-production` + `docker/prod/php.ini`.
+- **build** : `composer install --no-dev`, autoloader `--classmap-authoritative`, `composer dump-env prod`, `cache:warmup` (prod), `assets:install` (Swagger UI). Aucun secret n'est nécessaire au build.
+- **app** : code copié de l'étape build, possédé par root et en lecture seule ; seul `var/` appartient à `www-data`. Apache tourne en `www-data` (non root) et écoute sur 8080. `HEALTHCHECK` sur `/health`.
+
+OPcache : `validate_timestamps=0` (le code ne change jamais dans l'image), préchargement de `config/preload.php` (liste générée par le cache prod), `enable_cli=0`.
+
+Journaux : tout part sur stdout/stderr (Apache, PHP, Monolog en JSON), collecté par Docker (`json-file`, 5 × 10 Mo par conteneur).
+
+### Variables d'environnement
+
+L'image contient `.env.local.php` (valeurs par défaut de `.env`, aucun secret).
+Les vraies variables d'environnement du conteneur l'emportent toujours, y compris
+sous Apache grâce à `variables_order = "EGPCS"`. Les DSN qui dépendent d'un
+mot de passe (`DATABASE_URL`, `LOCKER_WS_REDIS_DSN`) sont construits par
+`compose.prod.yml` à partir des mots de passe du fichier d'environnement.
+
+### Route de santé
+
+`GET /health` (publique, hors pare-feu) : `200 {"status":"ok"}` si PHP tourne et
+que la base répond, `503 {"status":"unavailable"}` sinon. Utilisée par le
+`HEALTHCHECK` de l'image, et disponible pour une supervision externe
+(`https://<domaine>/health`). Le `/health` du serveur WebSocket n'est pas
+transmis par Caddy.
+
+## Préparer le serveur
+
+1. Une VM Linux (Ubuntu 24.04 LTS, 2 vCPU, 4 Go de RAM suffisent au départ) avec
+   Docker Engine et le plugin Compose, `git` et `make`. Ouvrir uniquement les
+   ports 22, 80 et 443 (UDP 443 en plus pour HTTP/3).
+2. Un enregistrement DNS `A`/`AAAA` du domaine de l'API vers la VM (Caddy en a
+   besoin pour obtenir le certificat).
+3. Cloner le dépôt, puis créer le fichier d'environnement **sur le serveur** :
+
+   ```bash
+   cp docker/prod/prod.env.dist docker/prod/prod.env
+   chmod 600 docker/prod/prod.env
+   # remplir : APP_SECRET, mots de passe (openssl rand -hex 32), domaine,
+   # clés Stripe live, passphrase JWT...
+   ```
+
+4. Générer la paire de clés JWT (lisible par l'uid 33, `www-data` dans l'image) :
+
+   ```bash
+   mkdir -p docker/prod/jwt
+   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -aes256 \
+       -pass env:JWT_PASSPHRASE -out docker/prod/jwt/private.pem
+   openssl pkey -in docker/prod/jwt/private.pem -passin env:JWT_PASSPHRASE \
+       -pubout -out docker/prod/jwt/public.pem
+   sudo chown 33:33 docker/prod/jwt/*.pem && sudo chmod 400 docker/prod/jwt/*.pem
+   ```
+
+   (avec `JWT_PASSPHRASE` exportée, la même valeur que dans `prod.env`). Les
+   clés sont montées en secrets Compose dans `/run/secrets/`.
+
+`docker/prod/*.env` et `docker/prod/jwt/` sont ignorés par Git et exclus du
+contexte de build Docker : ils ne quittent jamais le serveur.
+
+## Déployer
+
+```bash
+git fetch && git checkout <commit ou tag>
+make prod-build          # image locked-in-backend:<commit> et :latest
+make prod-up             # migrations (service migrate), puis app, worker, locker-ws, scheduler, caddy
+make prod-ps             # état et santé des services
+make prod-logs           # journaux
+```
+
+`make prod-up` démarre la base et Redis, lance **d'abord les migrations seules**
+(`run --rm migrate`) avec la nouvelle image, puis seulement remplace les
+conteneurs. Si une migration échoue, `make` s'arrête et l'ancienne version
+continue de servir (vérifié : un simple `docker compose up -d` recréerait `app`
+puis le laisserait arrêté, d'où cette étape séparée). Les migrations doivent
+rester compatibles avec le code précédent pendant la bascule.
+
+Autres commandes : `make prod-migrate` (migrations seules),
+`make prod-console CMD="messenger:failed:show"`, `make prod-down` (arrêt, volumes
+conservés).
+
+**Retour arrière** : mettre `APP_IMAGE=locked-in-backend:<commit précédent>` dans
+le fichier d'environnement et relancer `make prod-up`. Une migration déjà
+appliquée n'est pas annulée automatiquement (`make prod-console
+CMD="doctrine:migrations:migrate prev"` si elle est réversible).
+
+**Coupure** : la recréation de `app` coupe le service quelques secondes (une seule
+instance). La recréation de `locker-ws` déconnecte les cartes, qui se
+reconnectent.
+
+### Staging
+
+Même procédure, sur une **seconde VM** (Caddy occupe les ports 80/443), avec
+son propre fichier d'environnement : clés Stripe **de test**, autre domaine
+(`staging-api...`), autres secrets.
+
+```bash
+make prod-build prod-up PROD_PROJECT=locked-in-staging PROD_ENV_FILE=docker/prod/staging.env
+```
+
+Ordre de mise en production : déployer un commit sur le staging, vérifier
+(`/health`, parcours de réservation avec une carte de test Stripe), puis
+déployer **le même commit** en production.
+
+## Tâches périodiques
+
+`docker/prod/crontab` (heures UTC), exécuté par le service `scheduler` :
+
+| Fréquence | Commande |
+|---|---|
+| toutes les 5 min | `app:reservations:expire` (réservations impayées) |
+| tous les jours à 3 h | `app:customers:purge-deactivated` (RGPD) |
+
+Ajouter une tâche = ajouter une ligne au crontab et reconstruire l'image. Si le
+code passe un jour à Symfony Scheduler, ajouter `scheduler_default` à
+`MESSENGER_CONSUME_TRANSPORTS` et retirer la ligne du crontab.
+
+## Worker Messenger
+
+Le worker consomme `MESSENGER_CONSUME_TRANSPORTS` (`async` par défaut, où sont
+routés les emails). Un nouveau transport (par exemple pour #90) s'ajoute à
+cette variable, séparé par des espaces. Les messages en échec vont dans le
+transport `failed` : `make prod-console CMD="messenger:failed:show"`.
+
+Après un déploiement, le worker est recréé avec la nouvelle image ; il finit le
+message en cours sur `SIGTERM` avant de s'arrêter.
+
+## Décisions
+
+- **Hébergement : une VM unique avec Docker Compose.** Le trafic attendu est
+  faible, le serveur WebSocket ne peut tourner qu'en une instance (voir
+  `docs/locker-websocket.md`) et l'équipe n'a pas d'outillage Kubernetes. Toute
+  VM Linux convient (Hetzner, OVH, Scaleway...) ; rien n'est spécifique à un
+  fournisseur.
+- **Apache + mod_php**, comme en développement, plutôt que FrankenPHP ou
+  PHP-FPM + Nginx : même comportement qu'en dev, un seul processus par
+  conteneur, et pas de mode worker (concerné par des avis de sécurité d'API
+  Platform, #68).
+- **Caddy en reverse proxy** : certificats Let's Encrypt automatiques et
+  renouvelés, WebSocket sans configuration particulière, configuration courte.
+- **Docker comme gestionnaire de processus** : politiques `restart:
+  unless-stopped` et sondes de santé ; `tini` (`init: true`) transmet `SIGTERM`
+  aux processus PHP longs (l'image Apache utilise `SIGWINCH`).
+- **supercronic** plutôt que `symfony/scheduler` : pas de nouvelle dépendance
+  applicative, les commandes existent déjà et documentent leur fréquence.
+- **Migrations en étape dédiée** (service `migrate`) plutôt que dans le point
+  d'entrée : une seule exécution par déploiement, même avec plusieurs
+  conteneurs PHP, et échec visible avant le démarrage du nouveau code.
+- **Secrets en variables d'environnement** depuis un fichier présent seulement
+  sur le serveur (`chmod 600`), clés JWT en secrets Compose. Pas de coffre
+  Symfony (`secrets:set`) : il faudrait de toute façon déposer sa clé de
+  déchiffrement sur le serveur.
+- **Build sur le serveur**, sans registre : pas de CI (#81) et un seul
+  serveur par environnement. Pour builder ailleurs, pousser l'image sur un
+  registre (GHCR) et mettre son nom dans `APP_IMAGE`.
+- **Base de données dans la stack** (volume Docker). Une base managée reste
+  possible : retirer le service `database` et pointer `DATABASE_URL` dessus.
+
+## Reste à faire hors dépôt
+
+- Créer les VM de staging et de production, les DNS et les fichiers d'environnement.
+- Sauvegardes de la base (par exemple `mariadb-dump` quotidien depuis l'hôte, copié hors de la VM) et test de restauration.
+- Supervision externe de `https://<domaine>/health` et alertes.
+- Webhook Stripe : déclarer `https://<domaine>/api/stripe/webhook` dans le tableau de bord Stripe et reporter son secret dans `STRIPE_WEBHOOK_SECRET`.
+- Transport d'email réel (`MAILER_DSN`), avec #90.

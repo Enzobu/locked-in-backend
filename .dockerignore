@@ -1,0 +1,29 @@
+# Build context of both images. The development image (./Dockerfile) only
+# copies docker/apache/entrypoint.sh, its code is bind-mounted; the production
+# image (docker/prod/Dockerfile) copies the application directories it lists.
+# Keep out dependencies, caches, local secrets and dev-only files.
+.git
+.github
+.idea
+.vscode
+**/.DS_Store
+.env.local
+.env.*.local
+.env.local.php
+.php-cs-fixer.cache
+.phpunit.cache
+.deptrac.cache
+php-cs-fixer
+var
+vendor
+public/bundles
+config/jwt/*.pem
+tools
+tests
+postman
+docs
+docker/database
+docker/prod/*.env
+docker/prod/jwt
+compose*.yml
+Makefile

@@ -1,6 +1,6 @@
 .PHONY: build up logs stop restart exec init-symfony init db-migrate db-reset test-init db-check test \
 	check tools cs cs-fix deptrac lint-container phpstan phpstan-baseline phpunit audit \
-	rm-symfony rm-containers prune
+	prod-build prod-up prod-ps prod-logs prod-migrate prod-console prod-down rm-symfony rm-containers prune
 
 build:
 	docker compose --progress=plain build
@@ -100,6 +100,46 @@ phpunit:
 # awaiting #68 are ignored in composer.json (config.audit.ignore), with their reason
 audit:
 	$(EXEC) composer audit --locked
+
+# --- Production image and stack (#80, see docs/deployment.md) ---------------
+# PROD_ENV_FILE holds the settings and secrets of the stack, on the server only.
+# Staging: make prod-up PROD_PROJECT=locked-in-staging PROD_ENV_FILE=docker/prod/staging.env
+PROD_PROJECT ?= locked-in-prod
+PROD_ENV_FILE ?= docker/prod/prod.env
+PROD_IMAGE ?= locked-in-backend
+PROD_TAG ?= $(shell git rev-parse --short HEAD)
+PROD_COMPOSE = docker compose -p $(PROD_PROJECT) --env-file $(PROD_ENV_FILE) -f compose.prod.yml
+
+# Build the production image, tagged with the commit and "latest"
+prod-build:
+	docker build -f docker/prod/Dockerfile -t $(PROD_IMAGE):$(PROD_TAG) -t $(PROD_IMAGE):latest .
+
+# Start or update the stack. The migrations run alone first: if they fail, make
+# stops before any running container is replaced (a plain `up` would recreate
+# app, then leave it stopped)
+prod-up:
+	$(PROD_COMPOSE) up -d --wait database redis
+	$(PROD_COMPOSE) run --rm migrate
+	$(PROD_COMPOSE) up -d --remove-orphans
+	$(PROD_COMPOSE) ps
+
+prod-ps:
+	$(PROD_COMPOSE) ps -a
+
+prod-logs:
+	$(PROD_COMPOSE) logs -f --tail=100
+
+# Run the migrations alone (they also run at each prod-up)
+prod-migrate:
+	$(PROD_COMPOSE) run --rm migrate
+
+# Run a console command: make prod-console CMD="messenger:failed:show"
+prod-console:
+	$(PROD_COMPOSE) exec app php bin/console $(CMD)
+
+# Stop the stack, keeping the volumes (database, certificates)
+prod-down:
+	$(PROD_COMPOSE) down
 
 # Command to remove Symfony project files only
 rm-symfony:
