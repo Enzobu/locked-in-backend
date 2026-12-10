@@ -2,6 +2,7 @@
 
 namespace App\Tests\Functional\Admin;
 
+use App\Device\Domain\Enum\LockerEventType;
 use App\Catalog\Domain\Entity\Locker;
 use App\Device\Domain\Entity\LockerDevice;
 use App\Device\Domain\Entity\LockerEvent;
@@ -166,11 +167,11 @@ final class AdminDeviceApiTest extends AbstractAdminApiTestCase
     public function testAlertsAreListedAmongTheLockerEvents(): void
     {
         $ids = [];
-        foreach (['door_opened', 'alert_door_forced', 'device_offline', 'alert_door_left_open', 'alertness_test'] as $type) {
+        foreach ([LockerEventType::DOOR_OPENED, LockerEventType::ALERT_DOOR_FORCED, LockerEventType::DEVICE_OFFLINE, LockerEventType::ALERT_DOOR_LEFT_OPEN] as $type) {
             $event = (new LockerEvent())->setLocker($this->lockerA)->setType($type)->setPayload([]);
             $this->em->persist($event);
             $this->em->flush();
-            $ids[$type] = $event->getId();
+            $ids[$type->value] = $event->getId();
         }
 
         self::assertSame(

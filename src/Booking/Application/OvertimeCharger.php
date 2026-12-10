@@ -2,6 +2,7 @@
 
 namespace App\Booking\Application;
 
+use App\Payment\Domain\Enum\PaymentFlow;
 use App\Booking\Domain\Entity\Reservation;
 use App\Payment\Application\PaymentCustomerResolver;
 use App\Payment\Domain\Enum\PaymentStatus;
@@ -54,7 +55,7 @@ final class OvertimeCharger
                 customerId: $this->paymentCustomers->resolve($customer),
                 metadata: [
                     'reservation_id' => (string) $reservation->getId(),
-                    'flow' => 'overtime',
+                    'flow' => PaymentFlow::OVERTIME->value,
                     'customer_id' => (string) $customer->getId(),
                 ],
                 idempotencyKey: $idempotencyKey,

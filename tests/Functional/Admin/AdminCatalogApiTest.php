@@ -129,6 +129,21 @@ final class AdminCatalogApiTest extends AbstractAdminApiTestCase
         );
     }
 
+    /**
+     * #97: the lockers counted for each bay are loaded for the whole page at once.
+     */
+    public function testABayPageCostsAConstantNumberOfQueries(): void
+    {
+        $few = $this->countQueries('/api/admin/locker-bays');
+        for ($i = 0; $i < 5; ++$i) {
+            $this->createLocker(LockerStatus::AVAILABLE);
+        }
+        $many = $this->countQueries('/api/admin/locker-bays');
+
+        self::assertCount(7, self::ids($this->as($this->admin, 'GET', '/api/admin/locker-bays')));
+        self::assertSame($few, $many, 'The number of SQL queries must not grow with the page size.');
+    }
+
     public function testOnlyAdminsCreateAndEditBays(): void
     {
         $payload = ['companyId' => $this->companyA->getId(), 'name' => 'North', 'latitude' => 48.85, 'longitude' => 2.35];
@@ -316,5 +331,16 @@ final class AdminCatalogApiTest extends AbstractAdminApiTestCase
         $this->em->clear();
         self::assertSame(0, $this->em->find(LockerBay::class, $this->lockerA->getLockerBay()->getId())->getOvertimeSurchargePercent());
         self::assertSame(LockerStatus::AVAILABLE, $this->em->find(Locker::class, $this->lockerA->getId())->getStatus());
+    }
+
+    private function countQueries(string $url): int
+    {
+        $this->em->clear();
+        $connection = $this->em->getConnection();
+        $before = (int) $connection->fetchAssociative("SHOW SESSION STATUS LIKE 'Questions'")['Value'];
+        self::assertSame(Response::HTTP_OK, $this->as($this->admin, 'GET', $url)->getStatusCode());
+
+        // The second SHOW STATUS counts itself.
+        return (int) $connection->fetchAssociative("SHOW SESSION STATUS LIKE 'Questions'")['Value'] - $before - 1;
     }
 }

@@ -2,15 +2,10 @@
 
 namespace App\Catalog\Domain\Entity;
 
-use App\Booking\Domain\Entity\Reservation;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\Catalog\Infrastructure\Doctrine\Repository\LockerRepository;
-use App\Device\Domain\Entity\LockerAction;
 use App\Device\Domain\Entity\LockerDevice;
-use App\Device\Domain\Entity\LockerEvent;
 use App\Device\Domain\Enum\DoorState;
-use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: LockerRepository::class)]
@@ -25,18 +20,18 @@ class Locker
     private ?int $id = null;
 
     #[ORM\Column]
-    private ?int $number = null;
+    private int $number;
 
-    #[ORM\ManyToOne(inversedBy: 'lockers')]
+    #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false)]
-    private ?Specification $specification = null;
+    private Specification $specification;
 
     #[ORM\Column]
-    private ?int $priceCents = null;
+    private int $priceCents;
 
     #[ORM\ManyToOne(inversedBy: 'lockers')]
     #[ORM\JoinColumn(nullable: false)]
-    private ?LockerBay $lockerBay = null;
+    private LockerBay $lockerBay;
 
     #[ORM\Column(length: 50, enumType: LockerStatus::class)]
     private LockerStatus $status = LockerStatus::AVAILABLE;
@@ -45,10 +40,10 @@ class Locker
     private ?\DateTimeImmutable $lastSeenAt = null;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $createdAt = null;
+    private \DateTimeImmutable $createdAt;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $updatedAt = null;
+    private \DateTimeImmutable $updatedAt;
 
     // Board driving the door, and index of the door on the board (#70). Both
     // null when the locker is not wired yet: it cannot be opened.
@@ -66,31 +61,10 @@ class Locker
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $doorStateChangedAt = null;
 
-    /**
-     * @var Collection<int, Reservation>
-     */
-    #[ORM\OneToMany(targetEntity: Reservation::class, mappedBy: 'locker')]
-    private Collection $reservations;
-
-    /**
-     * @var Collection<int, LockerAction>
-     */
-    #[ORM\OneToMany(targetEntity: LockerAction::class, mappedBy: 'locker')]
-    private Collection $actions;
-
-    /**
-     * @var Collection<int, LockerEvent>
-     */
-    #[ORM\OneToMany(targetEntity: LockerEvent::class, mappedBy: 'locker')]
-    private Collection $events;
-
     public function __construct()
     {
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTimeImmutable();
-        $this->reservations = new ArrayCollection();
-        $this->actions = new ArrayCollection();
-        $this->events = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -100,7 +74,7 @@ class Locker
 
     public function getNumber(): ?int
     {
-        return $this->number;
+        return $this->number ?? null;
     }
 
     public function setNumber(int $number): static
@@ -115,10 +89,10 @@ class Locker
 
     public function getSpecification(): ?Specification
     {
-        return $this->specification;
+        return $this->specification ?? null;
     }
 
-    public function setSpecification(?Specification $specification): static
+    public function setSpecification(Specification $specification): static
     {
         $this->specification = $specification;
 
@@ -127,7 +101,7 @@ class Locker
 
     public function getPriceCents(): ?int
     {
-        return $this->priceCents;
+        return $this->priceCents ?? null;
     }
 
     public function setPriceCents(int $priceCents): static
@@ -142,10 +116,10 @@ class Locker
 
     public function getLockerBay(): ?LockerBay
     {
-        return $this->lockerBay;
+        return $this->lockerBay ?? null;
     }
 
-    public function setLockerBay(?LockerBay $lockerBay): static
+    public function setLockerBay(LockerBay $lockerBay): static
     {
         $this->lockerBay = $lockerBay;
 
@@ -176,63 +150,20 @@ class Locker
         return $this;
     }
 
-    public function getCreatedAt(): ?\DateTimeImmutable
+    public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
     }
 
-    public function getUpdatedAt(): ?\DateTimeImmutable
+    public function getUpdatedAt(): \DateTimeImmutable
     {
         return $this->updatedAt;
-    }
-
-    /**
-     * @return Collection<int, Reservation>
-     */
-    public function getReservations(): Collection
-    {
-        return $this->reservations;
-    }
-
-    public function addReservation(Reservation $reservation): static
-    {
-        if (!$this->reservations->contains($reservation)) {
-            $this->reservations->add($reservation);
-            $reservation->setLocker($this);
-        }
-
-        return $this;
-    }
-
-    public function removeReservation(Reservation $reservation): static
-    {
-        $this->reservations->removeElement($reservation);
-
-        return $this;
-    }
-
-    /**
-     * @return Collection<int, LockerAction>
-     */
-    public function getActions(): Collection
-    {
-        return $this->actions;
-    }
-
-    /**
-     * @return Collection<int, LockerEvent>
-     */
-    public function getEvents(): Collection
-    {
-        return $this->events;
     }
 
     #[ORM\PrePersist]
     public function onPrePersist(): void
     {
-        $now = new \DateTimeImmutable();
-        $this->createdAt ??= $now;
-        $this->updatedAt = $now;
+        $this->updatedAt = new \DateTimeImmutable();
     }
 
     #[ORM\PreUpdate]

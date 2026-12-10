@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Device\Infrastructure\WebSocket\Server;
 
+use App\Device\Domain\Enum\LockerEventType;
 use App\Device\Infrastructure\WebSocket\Server\DeviceActivityRecorder;
 
 final class InMemoryDeviceActivityRecorder implements DeviceActivityRecorder
@@ -28,14 +29,14 @@ final class InMemoryDeviceActivityRecorder implements DeviceActivityRecorder
         $this->seen[] = [$deviceId, $seenAt];
     }
 
-    public function lockerEvent(int $lockerId, string $type, array $payload, \DateTimeImmutable $occurredAt): void
+    public function lockerEvent(int $lockerId, LockerEventType $type, array $payload, \DateTimeImmutable $occurredAt): void
     {
-        $this->events[] = ['lockerId' => $lockerId, 'type' => $type, 'payload' => $payload];
+        $this->events[] = ['lockerId' => $lockerId, 'type' => $type->value, 'payload' => $payload];
     }
 
-    public function doorEvent(string $deviceId, int $channel, string $type, array $payload, \DateTimeImmutable $occurredAt): void
+    public function doorEvent(string $deviceId, int $channel, LockerEventType $type, array $payload, \DateTimeImmutable $occurredAt): void
     {
-        $this->doorEvents[] = ['deviceId' => $deviceId, 'channel' => $channel, 'type' => $type, 'payload' => $payload];
+        $this->doorEvents[] = ['deviceId' => $deviceId, 'channel' => $channel, 'type' => $type->value, 'payload' => $payload];
     }
 
     public function doorState(string $deviceId, int $channel, bool $open, \DateTimeImmutable $at): void

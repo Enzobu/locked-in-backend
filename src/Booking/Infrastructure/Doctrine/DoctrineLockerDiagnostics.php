@@ -2,6 +2,7 @@
 
 namespace App\Booking\Infrastructure\Doctrine;
 
+use App\Device\Domain\Enum\LockerActionType;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Repository\LockerDiagnostics;
 use App\Booking\Domain\Repository\LockerDiagnosticsInterface;
@@ -39,7 +40,7 @@ final class DoctrineLockerDiagnostics implements LockerDiagnosticsInterface
             ->andWhere('a.status != :refused')
             ->setParameter('reservation', $reservation)
             ->setParameter('locker', $locker)
-            ->setParameter('open', LockerAction::TYPE_OPEN)
+            ->setParameter('open', LockerActionType::OPEN)
             ->setParameter('refused', LockerActionStatus::REFUSED->value)
             ->orderBy('a.requestedAt', 'DESC')
             ->addOrderBy('a.id', 'DESC')
@@ -68,14 +69,14 @@ final class DoctrineLockerDiagnostics implements LockerDiagnosticsInterface
             deviceLastSeenAt: $device?->getLastSeenAt(),
             lastOpeningAttempt: $last !== null ? [
                 'status' => $last->getStatus()->value,
-                'requestedAt' => $last->getRequestedAt()?->format(\DateTimeInterface::ATOM),
+                'requestedAt' => $last->getRequestedAt()->format(\DateTimeInterface::ATOM),
                 'error' => $last->getErrorMessage(),
             ] : null,
             failedOpeningAttempts: count(array_filter($attempts, static fn (LockerAction $a) => $a->getStatus() === LockerActionStatus::FAILED)),
             successfulOpenings: count(array_filter($attempts, static fn (LockerAction $a) => $a->getStatus() === LockerActionStatus::SUCCESS)),
             recentEvents: array_map(static fn (LockerEvent $e) => [
-                'type' => (string) $e->getType(),
-                'occurredAt' => $e->getOccurredAt()?->format(\DateTimeInterface::ATOM),
+                'type' => (string) $e->getType()?->value,
+                'occurredAt' => $e->getOccurredAt()->format(\DateTimeInterface::ATOM),
             ], $events),
         );
     }

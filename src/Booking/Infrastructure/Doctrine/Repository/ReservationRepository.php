@@ -141,7 +141,7 @@ class ReservationRepository extends ServiceEntityRepository implements Reservati
             $qb->andWhere('r.locker IN (:lockerIds)')->setParameter('lockerIds', $lockerIds);
         }
 
-        return array_map('intval', $qb->getQuery()->getSingleColumnResult());
+        return array_values(array_map('intval', $qb->getQuery()->getSingleColumnResult()));
     }
 
     /**
@@ -330,57 +330,6 @@ class ReservationRepository extends ServiceEntityRepository implements Reservati
             ->setParameter('outstanding', array_map(static fn (PaymentStatus $s): string => $s->value, Reservation::OUTSTANDING_OVERTIME_STATUSES))
             ->getQuery()
             ->getSingleScalarResult() > 0;
-    }
-
-    /**
-     * @return Reservation[]
-     */
-    public function findUpcomingForLocker(Locker $locker, \DateTimeImmutable $now, int $limit = 10): array
-    {
-        return $this->createQueryBuilder('r')
-            ->leftJoin('r.customer', 'c')->addSelect('c')
-            ->andWhere('r.locker = :locker')
-            ->andWhere('r.startsAt > :now')
-            ->setParameter('locker', $locker)
-            ->setParameter('now', $now)
-            ->orderBy('r.startsAt', 'ASC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
-    }
-
-    /**
-     * @return Reservation[]
-     */
-    public function findCurrentForLocker(Locker $locker, \DateTimeImmutable $now): array
-    {
-        return $this->createQueryBuilder('r')
-            ->leftJoin('r.customer', 'c')->addSelect('c')
-            ->andWhere('r.locker = :locker')
-            ->andWhere('r.startsAt <= :now')
-            ->andWhere('r.endsAt >= :now')
-            ->setParameter('locker', $locker)
-            ->setParameter('now', $now)
-            ->orderBy('r.startsAt', 'ASC')
-            ->getQuery()
-            ->getResult();
-    }
-
-    /**
-     * @return Reservation[]
-     */
-    public function findHistoryForLocker(Locker $locker, \DateTimeImmutable $now, int $limit = 20): array
-    {
-        return $this->createQueryBuilder('r')
-            ->leftJoin('r.customer', 'c')->addSelect('c')
-            ->andWhere('r.locker = :locker')
-            ->andWhere('r.endsAt < :now')
-            ->setParameter('locker', $locker)
-            ->setParameter('now', $now)
-            ->orderBy('r.endsAt', 'DESC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
     }
 
     /**

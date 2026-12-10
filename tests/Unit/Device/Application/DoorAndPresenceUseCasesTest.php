@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Device\Application;
 
+use App\Device\Domain\Enum\LockerEventType;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\Device\Application\DetectOfflineDevices\DetectOfflineDevices;
 use App\Device\Application\RecordDoorEvent\RecordDoorEvent;
@@ -35,16 +36,16 @@ final class DoorAndPresenceUseCasesTest extends TestCase
         $record = new RecordDoorEvent($this->repository, $this->repository, $this->events);
         $at = new \DateTimeImmutable('2026-12-10 10:00:00');
 
-        $event = $record(new RecordDoorEventCommand('device-a', 2, 'door_opened', ['commanded' => false], $at));
+        $event = $record(new RecordDoorEventCommand('device-a', 2, LockerEventType::DOOR_OPENED, ['commanded' => false], $at));
 
         self::assertSame($locker, $event?->getLocker());
-        self::assertSame('door_opened', $event->getType());
+        self::assertSame(LockerEventType::DOOR_OPENED, $event->getType());
         self::assertSame(['commanded' => false, 'deviceId' => 'device-a', 'channel' => 2], $event->getPayload());
         self::assertSame($at, $event->getOccurredAt());
 
         // No locker on that door, or an unknown device: dropped.
-        self::assertNull($record(new RecordDoorEventCommand('device-a', 3, 'door_opened', [], $at)));
-        self::assertNull($record(new RecordDoorEventCommand('device-z', 1, 'door_opened', [], $at)));
+        self::assertNull($record(new RecordDoorEventCommand('device-a', 3, LockerEventType::DOOR_OPENED, [], $at)));
+        self::assertNull($record(new RecordDoorEventCommand('device-z', 1, LockerEventType::DOOR_OPENED, [], $at)));
         self::assertCount(1, $this->events->saved);
     }
 

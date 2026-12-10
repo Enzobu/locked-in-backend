@@ -2,6 +2,7 @@
 
 namespace App\Device\Infrastructure\Doctrine\Admin;
 
+use App\Device\Domain\Enum\LockerEventType;
 use App\Catalog\Domain\Entity\Company;
 use App\Device\Domain\Entity\LockerAction;
 use App\Device\Domain\Entity\LockerEvent;
@@ -57,7 +58,7 @@ final class AdminLockerActivityQuery
             $qb->andWhere('e.type = :type')->setParameter('type', $type);
         }
         if ($alertsOnly) {
-            $qb->andWhere('e.type LIKE :alerts')->setParameter('alerts', 'alert\\_%');
+            $qb->andWhere('e.type IN (:alerts)')->setParameter('alerts', array_map(static fn (LockerEventType $alert): string => $alert->value, LockerEventType::alerts()));
         }
         $qb
             ->orderBy('e.occurredAt', 'DESC')

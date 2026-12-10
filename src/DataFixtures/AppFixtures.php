@@ -4,6 +4,7 @@ namespace App\DataFixtures;
 
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
+use App\Booking\Domain\Service\ReservationPricingService;
 use App\Catalog\Domain\Entity\Company;
 use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Entity\LockerBay;
@@ -15,6 +16,8 @@ use App\Device\Domain\Entity\LockerDevice;
 use App\Device\Domain\Enum\DoorState;
 use App\Device\Domain\Entity\LockerEvent;
 use App\Device\Domain\Enum\LockerActionStatus;
+use App\Device\Domain\Enum\LockerActionType;
+use App\Device\Domain\Enum\LockerEventType;
 use App\Identity\Domain\Entity\Address;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Entity\LegalAcceptance;
@@ -24,6 +27,8 @@ use App\Payment\Domain\Enum\PaymentStatus;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ObjectManager;
+use Faker\Factory;
+use Faker\Generator;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -56,6 +61,7 @@ class AppFixtures extends Fixture
      */
     public function __construct(
         private readonly UserPasswordHasherInterface $passwordHasher,
+        private readonly ReservationPricingService $pricing,
         #[Autowire('%app.legal_documents%')]
         private readonly array $legalDocuments = [],
     ) {
@@ -63,12 +69,7 @@ class AppFixtures extends Fixture
 
     public function load(ObjectManager $manager): void
     {
-        $fakerFactoryClass = 'Faker\\Factory';
-        if (!class_exists($fakerFactoryClass)) {
-            throw new \RuntimeException('fakerphp/faker is required. Run: composer require --dev fakerphp/faker');
-        }
-
-        $faker = $fakerFactoryClass::create('fr_FR');
+        $faker = Factory::create('fr_FR');
         $faker->seed(20260303);
 
         $profile = $this->resolveFixturesProfile();
@@ -131,7 +132,7 @@ class AppFixtures extends Fixture
     /**
      * @return array{0: int[], 1: int[]}
      */
-    private function createCompaniesUsersCustomers(ObjectManager $manager, object $faker, int $companyCount, int $customerCount): array
+    private function createCompaniesUsersCustomers(ObjectManager $manager, Generator $faker, int $companyCount, int $customerCount): array
     {
         $companies = [];
         $customers = [];
@@ -229,7 +230,7 @@ class AppFixtures extends Fixture
      */
     private function createParksAndReservations(
         ObjectManager $manager,
-        object $faker,
+        Generator $faker,
         array $companyIds,
         array $customerIds,
         array $specificationIds,
@@ -308,7 +309,7 @@ class AppFixtures extends Fixture
                         ->setLockerBay($lockerBayRef)
                         ->setStatus($status)
                         ->setLastSeenAt($this->lastSeenForStatus($status, $now, $faker))
-                        ->wireTo($device, $channel);
+                        ->wireTo($device ?? throw new \LogicException('The first locker of each board creates it.'), $channel);
                     // Last door state reported by the board (#89): closed, unless in use.
                     $locker->recordDoorState(
                         $status === LockerStatus::OCCUPIED && $faker->boolean(20) ? DoorState::OPEN : DoorState::CLOSED,
@@ -330,8 +331,7 @@ class AppFixtures extends Fixture
                             ->setLocker($locker)
                             ->setStartsAt($startsAt)
                             ->setEndsAt($endsAt)
-                            ->setCurrency('eur')
-                            ->setPlannedAmountCents($this->computePlannedAmountCents((int) $locker->getPriceCents(), $startsAt, $endsAt));
+                            ->setPlannedAmountCents($this->pricing->computePlannedAmountCents($locker, $startsAt, $endsAt));
                         // Booked with the consent to the off-session overtime charge (#92).
                         $reservation->recordOffSessionConsent($startsAt->modify('-1 day'), (string) ($this->legalDocuments[LegalDocument::TERMS_OF_SALE->value]['version'] ?? 'fixtures'));
 
@@ -349,7 +349,7 @@ class AppFixtures extends Fixture
                             $event = (new LockerEvent())
                                 ->setLocker($locker)
                                 ->setReservation($reservation)
-                                ->setType($reservationStatus === ReservationStatus::ACTIVE ? 'door_opened' : 'reservation_synced')
+                                ->setType($reservationStatus === ReservationStatus::ACTIVE ? LockerEventType::DOOR_OPENED : LockerEventType::DOOR_CLOSED)
                                 ->setOccurredAt($startsAt)
                                 ->setPayload(['status' => $reservationStatus->value]);
                             $entityManager->persist($event);
@@ -365,7 +365,7 @@ class AppFixtures extends Fixture
                             $action = (new LockerAction())
                                 ->setLocker($locker)
                                 ->setReservation($reservation)
-                                ->setType($faker->randomElement(['open', 'close', 'unlock_override']))
+                                ->setType(LockerActionType::OPEN)
                                 ->setStatus($actionStatus)
                                 ->setRequestedByCustomer($customer)
                                 ->setProcessedAt($startsAt->modify('+1 minute'));
@@ -387,7 +387,7 @@ class AppFixtures extends Fixture
         $entityManager->flush();
     }
 
-    private function randomLockerStatus(object $faker): LockerStatus
+    private function randomLockerStatus(Generator $faker): LockerStatus
     {
         $roll = $faker->numberBetween(1, 100);
 
@@ -400,7 +400,7 @@ class AppFixtures extends Fixture
         };
     }
 
-    private function lastSeenForStatus(LockerStatus $status, \DateTimeImmutable $now, object $faker): \DateTimeImmutable
+    private function lastSeenForStatus(LockerStatus $status, \DateTimeImmutable $now, Generator $faker): \DateTimeImmutable
     {
         return match ($status) {
             LockerStatus::OFFLINE => $now->modify('-'.$faker->numberBetween(4, 48).' hours'),
@@ -412,7 +412,7 @@ class AppFixtures extends Fixture
     /**
      * @return array{0: \DateTimeImmutable, 1: \DateTimeImmutable, 2: ReservationStatus}
      */
-    private function randomReservationWindow(\DateTimeImmutable $now, object $faker): array
+    private function randomReservationWindow(\DateTimeImmutable $now, Generator $faker): array
     {
         $bucketRoll = $faker->numberBetween(1, 100);
 
@@ -441,13 +441,6 @@ class AppFixtures extends Fixture
         $endsAt = $now->modify('+'.$faker->numberBetween(10, 240).' minutes');
 
         return [$startsAt, $endsAt, ReservationStatus::ACTIVE];
-    }
-
-    private function computePlannedAmountCents(int $priceCentsPerHour, \DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt): int
-    {
-        $durationMinutes = max(1, (int) ceil(($endsAt->getTimestamp() - $startsAt->getTimestamp()) / 60));
-
-        return (int) ceil(($durationMinutes * max(0, $priceCentsPerHour)) / 60);
     }
 
     private function mapPaymentStatusFromReservationStatus(ReservationStatus $reservationStatus): PaymentStatus
@@ -490,7 +483,7 @@ class AppFixtures extends Fixture
         return $reservation;
     }
 
-    private function hydrateOvertimeFixtureData(Reservation $reservation, Locker $locker, ReservationStatus $reservationStatus, object $faker): void
+    private function hydrateOvertimeFixtureData(Reservation $reservation, Locker $locker, ReservationStatus $reservationStatus, Generator $faker): void
     {
         if ($reservationStatus !== ReservationStatus::COMPLETED) {
             return;
@@ -510,20 +503,12 @@ class AppFixtures extends Fixture
         $overtimeMinutes = $faker->numberBetween(6, 120);
         $actualEndsAt = $endsAt->modify(sprintf('+%d minutes', $overtimeMinutes));
 
-        $billableMinutes = max(0, $overtimeMinutes - 5);
-        if ($billableMinutes === 0) {
-            $reservation->complete($actualEndsAt, $overtimeMinutes, 0);
-
+        $overtime = $this->pricing->computeOvertime($locker, $endsAt, $actualEndsAt);
+        $reservation->complete($actualEndsAt, $overtime['overtimeMinutes'], $overtime['overtimeAmountCents']);
+        if ($overtime['billableMinutes'] === 0) {
             return;
         }
 
-        $steps = (int) ceil($billableMinutes / 15);
-        $stepPriceCents = (int) ceil(max(0, (int) $locker->getPriceCents()) / 4);
-        $baseOvertimeAmountCents = $steps * $stepPriceCents;
-        $surchargePercent = max(0, (int) ($locker->getLockerBay()?->getOvertimeSurchargePercent() ?? 0));
-        $overtimeAmountCents = (int) ceil($baseOvertimeAmountCents * (100 + $surchargePercent) / 100);
-
-        $reservation->complete($actualEndsAt, $overtimeMinutes, $overtimeAmountCents);
         $reservation->recordOvertimePayment(
             sprintf('pi_over_fixture_%d', $faker->numberBetween(100000, 999999)),
             $faker->boolean(85) ? PaymentStatus::SUCCEEDED : PaymentStatus::FAILED,

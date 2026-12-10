@@ -2,6 +2,7 @@
 
 namespace App\Device\Domain\Entity;
 
+use App\Device\Domain\Enum\LockerActionType;
 use App\Booking\Domain\Entity\Reservation;
 use App\Catalog\Domain\Entity\Locker;
 use App\Device\Domain\Enum\LockerActionStatus;
@@ -13,19 +14,17 @@ use Symfony\Component\Serializer\Annotation\Ignore;
 #[ORM\Entity]
 class LockerAction
 {
-    public const TYPE_OPEN = 'open';
-
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
     private ?int $id = null;
 
-    #[ORM\ManyToOne(inversedBy: 'actions')]
+    #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false)]
-    private ?Locker $locker = null;
+    private Locker $locker;
 
-    #[ORM\Column(length: 50)]
-    private ?string $type = null;
+    #[ORM\Column(length: 50, enumType: LockerActionType::class)]
+    private LockerActionType $type;
 
     #[ORM\Column(length: 50, enumType: LockerActionStatus::class)]
     private LockerActionStatus $status = LockerActionStatus::PENDING;
@@ -45,7 +44,7 @@ class LockerAction
     private ?Customer $requestedByCustomer = null;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $requestedAt = null;
+    private \DateTimeImmutable $requestedAt;
 
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $processedAt = null;
@@ -69,22 +68,22 @@ class LockerAction
 
     public function getLocker(): ?Locker
     {
-        return $this->locker;
+        return $this->locker ?? null;
     }
 
-    public function setLocker(?Locker $locker): static
+    public function setLocker(Locker $locker): static
     {
         $this->locker = $locker;
 
         return $this;
     }
 
-    public function getType(): ?string
+    public function getType(): ?LockerActionType
     {
-        return $this->type;
+        return $this->type ?? null;
     }
 
-    public function setType(string $type): static
+    public function setType(LockerActionType $type): static
     {
         $this->type = $type;
 
@@ -139,7 +138,7 @@ class LockerAction
         return $this;
     }
 
-    public function getRequestedAt(): ?\DateTimeImmutable
+    public function getRequestedAt(): \DateTimeImmutable
     {
         return $this->requestedAt;
     }

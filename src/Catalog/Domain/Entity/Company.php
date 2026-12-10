@@ -4,7 +4,6 @@ namespace App\Catalog\Domain\Entity;
 
 use App\Catalog\Infrastructure\Doctrine\Repository\CompanyRepository;
 use App\Identity\Domain\Entity\Address;
-use App\Identity\Domain\Entity\User;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
@@ -21,48 +20,43 @@ class Company
     private ?int $id = null;
 
     #[ORM\Column(length: 255)]
-    private ?string $name = null;
+    private string $name;
 
     #[ORM\Column(length: 255)]
-    private ?string $siret = null;
+    private string $siret;
 
     #[ORM\Column(length: 255)]
-    private ?string $siren = null;
+    private string $siren;
 
     #[ORM\Column(length: 255)]
-    private ?string $ape = null;
+    private string $ape;
 
-    #[ORM\ManyToOne(inversedBy: 'companies', cascade: ['persist'])]
+    #[ORM\ManyToOne(cascade: ['persist'])]
     #[ORM\JoinColumn(nullable: false)]
-    private ?Address $address = null;
+    private Address $address;
 
     #[ORM\Column(length: 255)]
-    private ?string $juridicForm = null;
+    private string $juridicForm;
 
     #[ORM\Column(length: 50)]
-    private ?string $phone = null;
+    private string $phone;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $createdAt = null;
+    private \DateTimeImmutable $createdAt;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $updatedAt = null;
+    private \DateTimeImmutable $updatedAt;
 
     /**
-     * @var Collection<int, User>
-     */
-    #[ORM\OneToMany(targetEntity: User::class, mappedBy: 'company', orphanRemoval: true)]
-    private Collection $users;
-
-    /**
+     * Only counted (admin API): EXTRA_LAZY counts in SQL without loading the bays.
+     *
      * @var Collection<int, LockerBay>
      */
-    #[ORM\OneToMany(targetEntity: LockerBay::class, mappedBy: 'company')]
+    #[ORM\OneToMany(targetEntity: LockerBay::class, mappedBy: 'company', fetch: 'EXTRA_LAZY')]
     private Collection $lockerBays;
 
     public function __construct()
     {
-        $this->users = new ArrayCollection();
         $this->lockerBays = new ArrayCollection();
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTimeImmutable();
@@ -75,7 +69,7 @@ class Company
 
     public function getName(): ?string
     {
-        return $this->name;
+        return $this->name ?? null;
     }
 
     public function setName(string $name): static
@@ -87,7 +81,7 @@ class Company
 
     public function getSiret(): ?string
     {
-        return $this->siret;
+        return $this->siret ?? null;
     }
 
     public function setSiret(string $siret): static
@@ -99,7 +93,7 @@ class Company
 
     public function getSiren(): ?string
     {
-        return $this->siren;
+        return $this->siren ?? null;
     }
 
     public function setSiren(string $siren): static
@@ -111,7 +105,7 @@ class Company
 
     public function getApe(): ?string
     {
-        return $this->ape;
+        return $this->ape ?? null;
     }
 
     public function setApe(string $ape): static
@@ -123,10 +117,10 @@ class Company
 
     public function getAddress(): ?Address
     {
-        return $this->address;
+        return $this->address ?? null;
     }
 
-    public function setAddress(?Address $address): static
+    public function setAddress(Address $address): static
     {
         $this->address = $address;
 
@@ -135,7 +129,7 @@ class Company
 
     public function getJuridicForm(): ?string
     {
-        return $this->juridicForm;
+        return $this->juridicForm ?? null;
     }
 
     public function setJuridicForm(string $juridicForm): static
@@ -147,37 +141,12 @@ class Company
 
     public function getPhone(): ?string
     {
-        return $this->phone;
+        return $this->phone ?? null;
     }
 
     public function setPhone(string $phone): static
     {
         $this->phone = $phone;
-
-        return $this;
-    }
-
-    /**
-     * @return Collection<int, User>
-     */
-    public function getUsers(): Collection
-    {
-        return $this->users;
-    }
-
-    public function addUser(User $user): static
-    {
-        if (!$this->users->contains($user)) {
-            $this->users->add($user);
-            $user->setCompany($this);
-        }
-
-        return $this;
-    }
-
-    public function removeUser(User $user): static
-    {
-        $this->users->removeElement($user);
 
         return $this;
     }
@@ -190,29 +159,12 @@ class Company
         return $this->lockerBays;
     }
 
-    public function addLockerBay(LockerBay $lockerBay): static
-    {
-        if (!$this->lockerBays->contains($lockerBay)) {
-            $this->lockerBays->add($lockerBay);
-            $lockerBay->setCompany($this);
-        }
-
-        return $this;
-    }
-
-    public function removeLockerBay(LockerBay $lockerBay): static
-    {
-        $this->lockerBays->removeElement($lockerBay);
-
-        return $this;
-    }
-
-    public function getCreatedAt(): ?\DateTimeImmutable
+    public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
     }
 
-    public function getUpdatedAt(): ?\DateTimeImmutable
+    public function getUpdatedAt(): \DateTimeImmutable
     {
         return $this->updatedAt;
     }
@@ -220,9 +172,7 @@ class Company
     #[ORM\PrePersist]
     public function onPrePersist(): void
     {
-        $now = new \DateTimeImmutable();
-        $this->createdAt ??= $now;
-        $this->updatedAt = $now;
+        $this->updatedAt = new \DateTimeImmutable();
     }
 
     #[ORM\PreUpdate]

@@ -8,8 +8,6 @@ use App\Device\Domain\Entity\LockerDevice;
 use App\Catalog\Domain\Exception\DuplicateCatalogEntry;
 use App\Catalog\Domain\Repository\LockerBayRepositoryInterface;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
-use App\Identity\Domain\Entity\User;
-use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -23,50 +21,6 @@ class LockerBayRepository extends ServiceEntityRepository implements LockerBayRe
     {
         parent::__construct($registry, LockerBay::class);
     }
-
-    /**
-     * @return LockerBay[]
-     */
-    public function findVisibleForBackoffice(User $user, ?string $search = null): array
-    {
-        $qb = $this->createQueryBuilder('b')
-            ->leftJoin('b.company', 'c')->addSelect('c')
-            ->leftJoin('b.lockers', 'l')->addSelect('l')
-            ->orderBy('b.name', 'ASC');
-
-        if (!in_array('ROLE_ADMIN', $user->getRoles(), true)) {
-            $qb
-                ->andWhere('b.company = :company')
-                ->setParameter('company', $user->getCompany());
-        }
-
-        if ($search !== null && trim($search) !== '') {
-            $qb
-                ->andWhere('LOWER(b.name) LIKE :q OR LOWER(c.name) LIKE :q')
-                ->setParameter('q', '%'.mb_strtolower(trim($search)).'%');
-        }
-
-        return $qb->getQuery()->getResult();
-    }
-
-    public function findOneVisibleForBackoffice(int $id, User $user): ?LockerBay
-    {
-        $qb = $this->createQueryBuilder('b')
-            ->leftJoin('b.company', 'c')->addSelect('c')
-            ->leftJoin('b.lockers', 'l')->addSelect('l')
-            ->leftJoin('l.specification', 's')->addSelect('s')
-            ->andWhere('b.id = :id')
-            ->setParameter('id', $id);
-
-        if (!in_array('ROLE_ADMIN', $user->getRoles(), true)) {
-            $qb
-                ->andWhere('b.company = :company')
-                ->setParameter('company', $user->getCompany());
-        }
-
-        return $qb->getQuery()->getOneOrNullResult();
-    }
-
 
     /**
      * The bays with these ids and their company, keyed by id (#94: the search
@@ -155,6 +109,28 @@ class LockerBayRepository extends ServiceEntityRepository implements LockerBayRe
         self::restrictToCompany($qb, $scope);
 
         return $qb->getQuery()->getOneOrNullResult();
+    }
+
+    /**
+     * Loads the lockers of these bays in one query (#97): the admin resource
+     * counts them for every bay of a page, which would otherwise load each
+     * bay's lockers on its own.
+     *
+     * @param list<LockerBay> $lockerBays
+     */
+    public function loadLockers(array $lockerBays): void
+    {
+        if ($lockerBays === []) {
+            return;
+        }
+
+        // A fetch join fills the uninitialized collections of the bays already loaded.
+        $this->createQueryBuilder('b')
+            ->leftJoin('b.lockers', 'l')->addSelect('l')
+            ->andWhere('b IN (:bays)')
+            ->setParameter('bays', $lockerBays)
+            ->getQuery()
+            ->getResult();
     }
 
     /**

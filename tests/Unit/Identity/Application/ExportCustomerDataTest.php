@@ -2,6 +2,7 @@
 
 namespace App\Tests\Unit\Identity\Application;
 
+use App\Device\Domain\Enum\LockerActionType;
 use App\Device\Domain\Entity\LockerAction;
 use App\Identity\Application\ExportCustomerData\ExportCustomerData;
 use App\Identity\Domain\Entity\LegalAcceptance;
@@ -26,9 +27,9 @@ final class ExportCustomerDataTest extends TestCase
 
         $mine = $reservations->add($this->reservation($me, $locker, '2026-12-01 10:00', '2026-12-01 12:00'));
         $reservations->add($this->reservation($other, $locker, '2026-12-02 10:00', '2026-12-02 12:00'));
-        $myAction = (new LockerAction())->setLocker($locker)->setType(LockerAction::TYPE_OPEN)->setRequestedByCustomer($me);
+        $myAction = (new LockerAction())->setLocker($locker)->setType(LockerActionType::OPEN)->setRequestedByCustomer($me);
         $actions->save($myAction);
-        $actions->save((new LockerAction())->setLocker($locker)->setType(LockerAction::TYPE_OPEN)->setRequestedByCustomer($other));
+        $actions->save((new LockerAction())->setLocker($locker)->setType(LockerActionType::OPEN)->setRequestedByCustomer($other));
 
         $legal = new InMemoryLegalAcceptanceRepository();
         $myAcceptance = new LegalAcceptance($me, LegalDocument::TERMS_OF_SALE, '2026-12-11', new \DateTimeImmutable());

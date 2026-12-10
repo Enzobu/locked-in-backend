@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Device\Application;
 
+use App\Device\Domain\Enum\LockerEventType;
 use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Repository\LockerRepositoryInterface;
 use App\Device\Application\RecordLockerEvent\RecordLockerEvent;
@@ -21,13 +22,13 @@ final class RecordLockerEventTest extends TestCase
         $occurredAt = new \DateTimeImmutable('2026-12-10 10:00:00');
 
         $event = (new RecordLockerEvent($this->lockers([5 => $locker]), $events))(
-            new RecordLockerEventCommand(5, RecordLockerEventCommand::COMMAND_RESULT, ['status' => 'opened'], $occurredAt),
+            new RecordLockerEventCommand(5, LockerEventType::COMMAND_RESULT, ['status' => 'opened'], $occurredAt),
         );
 
         self::assertNotNull($event);
         self::assertSame([$event], $events->saved);
         self::assertSame($locker, $event->getLocker());
-        self::assertSame('command_result', $event->getType());
+        self::assertSame(LockerEventType::COMMAND_RESULT, $event->getType());
         self::assertSame(['status' => 'opened'], $event->getPayload());
         self::assertSame($occurredAt, $event->getOccurredAt());
     }
@@ -37,7 +38,7 @@ final class RecordLockerEventTest extends TestCase
         $events = $this->events();
 
         $event = (new RecordLockerEvent($this->lockers([]), $events))(
-            new RecordLockerEventCommand(5, RecordLockerEventCommand::COMMAND_SENT, [], new \DateTimeImmutable()),
+            new RecordLockerEventCommand(5, LockerEventType::COMMAND_SENT, [], new \DateTimeImmutable()),
         );
 
         self::assertNull($event);

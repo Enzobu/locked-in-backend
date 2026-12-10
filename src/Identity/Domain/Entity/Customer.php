@@ -2,7 +2,6 @@
 
 namespace App\Identity\Domain\Entity;
 
-use App\Booking\Domain\Entity\Reservation;
 use App\Identity\Infrastructure\Doctrine\Repository\CustomerRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -27,7 +26,7 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
     private ?int $id = null;
 
     #[ORM\Column(length: 255)]
-    private ?string $email = null;
+    private string $email;
 
     /**
      * New address asked for by the customer and not confirmed yet (#65, #78).
@@ -50,13 +49,13 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
     private array $roles = [];
 
     #[ORM\Column(length: 255)]
-    private ?string $password = null;
+    private string $password;
 
     #[ORM\Column(length: 255)]
-    private ?string $firstname = null;
+    private string $firstname;
 
     #[ORM\Column(length: 255)]
-    private ?string $lastname = null;
+    private string $lastname;
 
     /**
      * Optional (#60): the service does not need it and a declared date proves
@@ -91,17 +90,11 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToMany(targetEntity: Address::class, mappedBy: 'customer', cascade: ['persist', 'remove'], orphanRemoval: true)]
     private Collection $addresses;
 
-    /**
-     * @var Collection<int, Reservation>
-     */
-    #[ORM\OneToMany(targetEntity: Reservation::class, mappedBy: 'customer')]
-    private Collection $reservations;
+    #[ORM\Column]
+    private \DateTimeImmutable $createdAt;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $createdAt = null;
-
-    #[ORM\Column]
-    private ?\DateTimeImmutable $updatedAt = null;
+    private \DateTimeImmutable $updatedAt;
 
     #[ORM\Column(options: ['default' => false])]
     private bool $isDeleted = false;
@@ -120,7 +113,6 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function __construct()
     {
-        $this->reservations = new ArrayCollection();
         $this->addresses = new ArrayCollection();
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTimeImmutable();
@@ -133,7 +125,7 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function getEmail(): ?string
     {
-        return $this->email;
+        return $this->email ?? null;
     }
 
     public function setEmail(string $email): static
@@ -185,7 +177,7 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
             throw new \LogicException('No email change to confirm.');
         }
 
-        $previous = (string) $this->email;
+        $previous = $this->email ?? '';
         $this->email = $this->pendingEmail;
         $this->pendingEmail = null;
         $this->markEmailVerified($at);
@@ -247,7 +239,12 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function getUserIdentifier(): string
     {
-        return (string) $this->email;
+        $email = $this->email ?? '';
+        if ($email === '') {
+            throw new \LogicException('An account without an email has no user identifier.');
+        }
+
+        return $email;
     }
 
     public function getRoles(): array
@@ -270,7 +267,7 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function getPassword(): ?string
     {
-        return $this->password;
+        return $this->password ?? null;
     }
 
     public function setPassword(string $password): static
@@ -286,7 +283,7 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function getFirstname(): ?string
     {
-        return $this->firstname;
+        return $this->firstname ?? null;
     }
 
     public function setFirstname(string $firstname): static
@@ -298,7 +295,7 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function getLastname(): ?string
     {
-        return $this->lastname;
+        return $this->lastname ?? null;
     }
 
     public function setLastname(string $lastname): static
@@ -412,32 +409,7 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
-    /**
-     * @return Collection<int, Reservation>
-     */
-    public function getReservations(): Collection
-    {
-        return $this->reservations;
-    }
-
-    public function addReservation(Reservation $reservation): static
-    {
-        if (!$this->reservations->contains($reservation)) {
-            $this->reservations->add($reservation);
-            $reservation->setCustomer($this);
-        }
-
-        return $this;
-    }
-
-    public function removeReservation(Reservation $reservation): static
-    {
-        $this->reservations->removeElement($reservation);
-
-        return $this;
-    }
-
-    public function getCreatedAt(): ?\DateTimeImmutable
+    public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
     }
@@ -449,7 +421,7 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
-    public function getUpdatedAt(): ?\DateTimeImmutable
+    public function getUpdatedAt(): \DateTimeImmutable
     {
         return $this->updatedAt;
     }
@@ -562,9 +534,7 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\PrePersist]
     public function onPrePersist(): void
     {
-        $now = new \DateTimeImmutable();
-        $this->createdAt ??= $now;
-        $this->updatedAt = $now;
+        $this->updatedAt = new \DateTimeImmutable();
     }
 
     #[ORM\PreUpdate]

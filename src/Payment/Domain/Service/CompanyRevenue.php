@@ -2,6 +2,8 @@
 
 namespace App\Payment\Domain\Service;
 
+use App\Shared\Domain\Money\Currency;
+
 /**
  * Sales of a company over a period (#98): its invoices and credit notes
  * (refunds), from which the platform's commission and the company's share
@@ -26,7 +28,7 @@ final readonly class CompanyRevenue
     ) {
     }
 
-    public static function none(int $companyId, string $currency = 'eur'): self
+    public static function none(int $companyId, string $currency = Currency::DEFAULT->value): self
     {
         return new self($companyId, $currency, 0, 0, 0, 0, 0, 0, 0, 0);
     }

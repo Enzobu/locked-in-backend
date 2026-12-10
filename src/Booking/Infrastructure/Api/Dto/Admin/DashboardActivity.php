@@ -26,7 +26,7 @@ final class DashboardActivity
 
         return new self(
             $action->getId(),
-            $action->getType(),
+            $action->getType()?->value,
             $action->getStatus()->value,
             $locker !== null ? AdminLockerReference::fromEntity($locker) : null,
             $action->getRequestedAt(),
@@ -39,7 +39,7 @@ final class DashboardActivity
 
         return new self(
             $event->getId(),
-            $event->getType(),
+            $event->getType()?->value,
             null,
             $locker !== null ? AdminLockerReference::fromEntity($locker) : null,
             $event->getOccurredAt(),

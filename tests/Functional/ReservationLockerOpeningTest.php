@@ -2,6 +2,7 @@
 
 namespace App\Tests\Functional;
 
+use App\Device\Domain\Enum\LockerActionType;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Catalog\Domain\Entity\Locker;
@@ -51,7 +52,7 @@ final class ReservationLockerOpeningTest extends AbstractApiTestCase
 
         $action = $this->singleAction();
         self::assertSame(LockerActionStatus::SUCCESS, $action->getStatus());
-        self::assertSame(LockerAction::TYPE_OPEN, $action->getType());
+        self::assertSame(LockerActionType::OPEN, $action->getType());
         self::assertSame($customer->getId(), $action->getRequestedByCustomer()?->getId());
         self::assertSame($reservation->getId(), $action->getReservation()?->getId());
         self::assertSame($locker->getId(), $action->getLocker()?->getId());

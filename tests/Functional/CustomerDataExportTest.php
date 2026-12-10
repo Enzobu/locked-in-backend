@@ -2,6 +2,7 @@
 
 namespace App\Tests\Functional;
 
+use App\Device\Domain\Enum\LockerActionType;
 use App\Booking\Domain\Entity\Reservation;
 use App\Catalog\Domain\Entity\Locker;
 use App\Device\Domain\Entity\LockerAction;
@@ -42,9 +43,9 @@ final class CustomerDataExportTest extends AbstractApiTestCase
         $locker = $this->createLocker();
         $mine = $this->reservationFor($me, $locker);
         $this->reservationFor($other, $locker);
-        $action = (new LockerAction())->setLocker($locker)->setType(LockerAction::TYPE_OPEN)->setRequestedByCustomer($me)->setReservation($mine);
+        $action = (new LockerAction())->setLocker($locker)->setType(LockerActionType::OPEN)->setRequestedByCustomer($me)->setReservation($mine);
         $this->em->persist($action);
-        $this->em->persist((new LockerAction())->setLocker($locker)->setType(LockerAction::TYPE_OPEN)->setRequestedByCustomer($other));
+        $this->em->persist((new LockerAction())->setLocker($locker)->setType(LockerActionType::OPEN)->setRequestedByCustomer($other));
         $this->em->flush();
 
         $response = $this->client->request('GET', '/api/customers/me/export', [

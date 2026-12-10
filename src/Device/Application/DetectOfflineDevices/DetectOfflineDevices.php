@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Device\Application\DetectOfflineDevices;
 
+use App\Device\Domain\Enum\LockerEventType;
 use App\Catalog\Domain\Enum\LockerStatus;
-use App\Device\Application\RecordLockerEvent\RecordLockerEventCommand;
 use App\Device\Domain\Entity\LockerEvent;
 use App\Device\Domain\Repository\DeviceLockerRepositoryInterface;
 use App\Device\Domain\Repository\LockerDeviceRepositoryInterface;
@@ -39,7 +39,7 @@ final class DetectOfflineDevices
                 $locker->setStatus(LockerStatus::OFFLINE);
                 $this->events->save((new LockerEvent())
                     ->setLocker($locker)
-                    ->setType(RecordLockerEventCommand::DEVICE_OFFLINE)
+                    ->setType(LockerEventType::DEVICE_OFFLINE)
                     ->setPayload([
                         'deviceId' => $device->getIdentifier(),
                         'lastSeenAt' => $device->getLastSeenAt()?->format(\DateTimeInterface::ATOM),

@@ -17,11 +17,6 @@ final class PayoutRepository implements PayoutRepositoryInterface
     ) {
     }
 
-    public function findByCompanyAndPeriod(Company $company, \DateTimeImmutable $periodStart): ?Payout
-    {
-        return $this->em->getRepository(Payout::class)->findOneBy(['company' => $company, 'periodStart' => $periodStart]);
-    }
-
     public function findLatest(Company $company): ?Payout
     {
         return $this->em->getRepository(Payout::class)->findOneBy(['company' => $company], ['periodStart' => 'DESC']);

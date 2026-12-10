@@ -3,8 +3,6 @@
 namespace App\Identity\Domain\Repository;
 
 use App\Identity\Domain\Entity\AccountToken;
-use App\Identity\Domain\Entity\Customer;
-use App\Identity\Domain\Entity\User;
 use App\Identity\Domain\Enum\AccountTokenPurpose;
 
 /**

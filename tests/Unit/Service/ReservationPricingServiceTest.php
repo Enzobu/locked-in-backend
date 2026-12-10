@@ -64,4 +64,38 @@ final class ReservationPricingServiceTest extends TestCase
 
         self::assertSame(450, $result['overtimeAmountCents']); // 300 * 1.5
     }
+
+    /**
+     * #97: a started minute is due, the amount is rounded up to the cent.
+     */
+    public function testAStartedMinuteIsDueAndTheAmountIsRoundedUp(): void
+    {
+        $service = new ReservationPricingService();
+        $locker = $this->locker(1000); // 10€/hour: 16.67 cents a minute
+
+        // 2 h and 1 second: 121 minutes, 2016.67 cents rounded up.
+        self::assertSame(2017, $service->computePlannedAmountCents($locker, $this->at('2026-07-01T10:00:00Z'), $this->at('2026-07-01T12:00:01Z')));
+        // 1 minute: 16.67 cents rounded up.
+        self::assertSame(17, $service->computePlannedAmountCents($locker, $this->at('2026-07-01T10:00:00Z'), $this->at('2026-07-01T10:01:00Z')));
+        // An empty window still costs one minute.
+        self::assertSame(17, $service->computePlannedAmountCents($locker, $this->at('2026-07-01T10:00:00Z'), $this->at('2026-07-01T10:00:00Z')));
+    }
+
+    /**
+     * #97: a started overtime step is due; the step price and the surcharge
+     * are each rounded up to the cent.
+     */
+    public function testAStartedOvertimeStepIsDueAndRoundedUp(): void
+    {
+        $service = new ReservationPricingService();
+        $locker = $this->locker(1001, 10); // step price: ceil(1001 / 4) = 251
+
+        // 5 min 1 s over: 6 started minutes, 1 billable, 1 step. 251 * 1.1 = 276.1, rounded up.
+        $result = $service->computeOvertime($locker, $this->at('2026-07-01T12:00:00Z'), $this->at('2026-07-01T12:05:01Z'));
+
+        self::assertSame(6, $result['overtimeMinutes']);
+        self::assertSame(1, $result['billableMinutes']);
+        self::assertSame(277, $result['overtimeAmountCents']);
+        self::assertSame(277, $service->overtimeStepAmountCents($locker));
+    }
 }

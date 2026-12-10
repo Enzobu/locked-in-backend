@@ -2,6 +2,8 @@
 
 namespace App\Tests\Functional;
 
+use App\Device\Domain\Enum\LockerActionType;
+use App\Device\Domain\Enum\LockerEventType;
 use App\Device\Domain\Entity\LockerAction;
 use App\Device\Domain\Entity\LockerEvent;
 use App\Tests\Double\Device\InMemoryLockerGateway;
@@ -48,8 +50,8 @@ final class LockerOpeningTest extends AbstractApiTestCase
     {
         $customer = $this->createCustomer();
         $locker = $this->createLocker();
-        $action = (new LockerAction())->setLocker($locker)->setType('open');
-        $event = (new LockerEvent())->setLocker($locker)->setType('door_opened');
+        $action = (new LockerAction())->setLocker($locker)->setType(LockerActionType::OPEN);
+        $event = (new LockerEvent())->setLocker($locker)->setType(LockerEventType::DOOR_OPENED);
         $this->em->persist($action);
         $this->em->persist($event);
         $this->em->flush();
@@ -92,8 +94,8 @@ final class LockerOpeningTest extends AbstractApiTestCase
     {
         $customer = $this->createCustomer();
         $locker = $this->createLocker();
-        $this->em->persist((new LockerAction())->setLocker($locker)->setType('open')->setRequestedByCustomer($customer));
-        $this->em->persist((new LockerEvent())->setLocker($locker)->setType('door_opened'));
+        $this->em->persist((new LockerAction())->setLocker($locker)->setType(LockerActionType::OPEN)->setRequestedByCustomer($customer));
+        $this->em->persist((new LockerEvent())->setLocker($locker)->setType(LockerEventType::DOOR_OPENED));
         $this->em->flush();
 
         $response = $this->openRequest('GET', '/api/lockers/'.$locker->getId(), $this->tokenFor($customer));

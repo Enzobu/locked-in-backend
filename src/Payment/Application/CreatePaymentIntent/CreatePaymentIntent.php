@@ -2,6 +2,7 @@
 
 namespace App\Payment\Application\CreatePaymentIntent;
 
+use App\Payment\Domain\Enum\PaymentFlow;
 use App\Booking\Application\CreateReservation\CreateReservation;
 use App\Booking\Application\CreateReservation\CreateReservationCommand;
 use App\Booking\Domain\Entity\Reservation;
@@ -45,8 +46,6 @@ use Psr\Log\LoggerInterface;
  */
 final class CreatePaymentIntent
 {
-    private const CURRENCY = 'eur';
-
     public function __construct(
         private readonly LockerLookupInterface $lockers,
         private readonly ReservationRepositoryInterface $reservations,
@@ -119,11 +118,11 @@ final class CreatePaymentIntent
         try {
             $intent = $this->paymentGateway->createPayment(new PaymentRequest(
                 amountCents: $reservation->getPlannedAmountCents(),
-                currency: self::CURRENCY,
+                currency: $reservation->getCurrency(),
                 customerId: $this->paymentCustomers->resolve($command->customer),
                 metadata: [
                     'reservation_id' => (string) $reservation->getId(),
-                    'flow' => 'initial',
+                    'flow' => PaymentFlow::INITIAL->value,
                     'customer_id' => (string) $command->customer->getId(),
                     'locker_id' => (string) $reservation->getLocker()?->getId(),
                 ],

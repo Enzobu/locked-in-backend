@@ -2,6 +2,7 @@
 
 namespace App\Booking\Application\SettleOvertime;
 
+use App\Payment\Domain\Enum\PaymentFlow;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Exception\NoOutstandingOvertime;
 use App\Booking\Domain\Exception\OvertimePaymentUnavailable;
@@ -92,7 +93,7 @@ final class SettleOvertime
                 customerId: $this->paymentCustomers->resolve($command->customer),
                 metadata: [
                     'reservation_id' => (string) $reservation->getId(),
-                    'flow' => 'overtime',
+                    'flow' => PaymentFlow::OVERTIME->value,
                     'customer_id' => (string) $command->customer->getId(),
                 ],
                 idempotencyKey: $idempotencyKey,

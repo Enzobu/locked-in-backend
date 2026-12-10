@@ -2,6 +2,7 @@
 
 namespace App\Booking\Domain\Entity;
 
+use App\Shared\Domain\Money\Currency;
 use App\Booking\Domain\Enum\ReservationReminder;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Exception\InvalidReservationTransition;
@@ -39,18 +40,18 @@ class Reservation
     private ?int $id = null;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $startsAt = null;
+    private \DateTimeImmutable $startsAt;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $endsAt = null;
+    private \DateTimeImmutable $endsAt;
 
-    #[ORM\ManyToOne(inversedBy: 'reservations')]
+    #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false)]
-    private ?Customer $customer = null;
+    private Customer $customer;
 
-    #[ORM\ManyToOne(inversedBy: 'reservations')]
+    #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: false)]
-    private ?Locker $locker = null;
+    private Locker $locker;
 
     #[ORM\Column(length: 50, enumType: ReservationStatus::class)]
     private ReservationStatus $status = ReservationStatus::PENDING;
@@ -59,7 +60,7 @@ class Reservation
     private int $plannedAmountCents = 0;
 
     #[ORM\Column(length: 3)]
-    private string $currency = 'eur';
+    private string $currency = Currency::DEFAULT->value;
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $paymentIntentId = null;
@@ -131,10 +132,10 @@ class Reservation
     private ?string $disputeId = null;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $createdAt = null;
+    private \DateTimeImmutable $createdAt;
 
     #[ORM\Column]
-    private ?\DateTimeImmutable $updatedAt = null;
+    private \DateTimeImmutable $updatedAt;
 
     /**
      * Statuses a reservation can be cancelled from.
@@ -169,7 +170,7 @@ class Reservation
 
     public function getStartsAt(): ?\DateTimeImmutable
     {
-        return $this->startsAt;
+        return $this->startsAt ?? null;
     }
 
     public function setStartsAt(\DateTimeImmutable $startsAt): static
@@ -182,7 +183,7 @@ class Reservation
 
     public function getEndsAt(): ?\DateTimeImmutable
     {
-        return $this->endsAt;
+        return $this->endsAt ?? null;
     }
 
     public function setEndsAt(\DateTimeImmutable $endsAt): static
@@ -203,10 +204,10 @@ class Reservation
 
     public function getCustomer(): ?Customer
     {
-        return $this->customer;
+        return $this->customer ?? null;
     }
 
-    public function setCustomer(?Customer $customer): static
+    public function setCustomer(Customer $customer): static
     {
         $this->customer = $customer;
 
@@ -215,10 +216,10 @@ class Reservation
 
     public function getLocker(): ?Locker
     {
-        return $this->locker;
+        return $this->locker ?? null;
     }
 
-    public function setLocker(?Locker $locker): static
+    public function setLocker(Locker $locker): static
     {
         $this->locker = $locker;
 
@@ -230,7 +231,7 @@ class Reservation
         return $this->status;
     }
 
-    public function getCreatedAt(): ?\DateTimeImmutable
+    public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
     }
@@ -377,7 +378,7 @@ class Reservation
         return $this->disputeId;
     }
 
-    public function getUpdatedAt(): ?\DateTimeImmutable
+    public function getUpdatedAt(): \DateTimeImmutable
     {
         return $this->updatedAt;
     }
@@ -404,7 +405,7 @@ class Reservation
 
     public function isOwnedBy(Customer $customer): bool
     {
-        if ($this->customer === null) {
+        if (!isset($this->customer)) {
             return false;
         }
 
@@ -651,7 +652,7 @@ class Reservation
         if (!in_array($this->status, ReservationStatus::paidAndOpen(), true)) {
             throw InvalidReservationTransition::cannot('extended', $this->status);
         }
-        if ($this->endsAt !== null && $endsAt <= $this->endsAt) {
+        if (isset($this->endsAt) && $endsAt <= $this->endsAt) {
             throw new \InvalidArgumentException('An extension ends after the current end.');
         }
 
@@ -724,9 +725,7 @@ class Reservation
     #[ORM\PrePersist]
     public function onPrePersist(): void
     {
-        $now = new \DateTimeImmutable();
-        $this->createdAt ??= $now;
-        $this->updatedAt = $now;
+        $this->updatedAt = new \DateTimeImmutable();
     }
 
     #[ORM\PreUpdate]
