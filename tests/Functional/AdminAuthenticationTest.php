@@ -171,24 +171,15 @@ final class AdminAuthenticationTest extends AbstractApiTestCase
         self::assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
     }
 
-    public function testTokenWithoutAccountTypeIsRejectedOnTheAdminApi(): void
+    public function testTokenWithoutAccountTypeIsRejectedOnBothApis(): void
     {
-        // Tokens issued before the claim existed were all customer tokens.
         $this->createBackOfficeUser('shared@test.com', 'password', ['ROLE_ADMIN']);
         $this->createCustomer('shared@test.com', 'password');
+        $token = $this->tokenWithoutAccountTypeFor('shared@test.com');
 
-        $response = $this->authedRequest('GET', '/api/admin/me', $this->legacyTokenFor('shared@test.com'));
-
-        self::assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
-    }
-
-    public function testLegacyCustomerTokenWithoutAccountTypeIsStillAccepted(): void
-    {
-        $this->createCustomer('customer@test.com', 'password');
-
-        $response = $this->authedRequest('GET', '/api/customers/me', $this->legacyTokenFor('customer@test.com'));
-
-        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        foreach (['/api/admin/me', '/api/customers/me'] as $url) {
+            self::assertSame(Response::HTTP_UNAUTHORIZED, $this->authedRequest('GET', $url, $token)->getStatusCode(), $url);
+        }
     }
 
     public function testDisabledBackOfficeUserTokenIsRejected(): void
@@ -251,7 +242,7 @@ final class AdminAuthenticationTest extends AbstractApiTestCase
         self::assertArrayNotHasKey('access-control-allow-origin', $denied);
     }
 
-    private function legacyTokenFor(string $email): string
+    private function tokenWithoutAccountTypeFor(string $email): string
     {
         return static::getContainer()->get(JWTEncoderInterface::class)->encode([
             'username' => $email,

@@ -57,11 +57,8 @@ final class JwtAccountTypeListener
         }
 
         $expected = self::accountTypeOf($passport->getUser());
-        // Customer tokens issued before this claim existed carry none. Admin
-        // tokens never existed without it, so a missing claim can only be a
-        // legacy customer token. Remove this tolerance once the last legacy
-        // token has expired (token_ttl after deployment).
-        $actual = $payload[self::CLAIM] ?? self::CUSTOMER;
+        // A token without the claim is rejected on both APIs.
+        $actual = $payload[self::CLAIM] ?? null;
 
         if ($expected === null || $actual !== $expected) {
             throw new InvalidTokenException('Invalid JWT Token');
