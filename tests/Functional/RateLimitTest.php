@@ -37,4 +37,42 @@ final class RateLimitTest extends AbstractApiTestCase
         self::assertSame(Response::HTTP_UNAUTHORIZED, $statuses[1]);
         self::assertSame(Response::HTTP_TOO_MANY_REQUESTS, $statuses[6]);
     }
+
+    public function testAdminLoginIsRateLimited(): void
+    {
+        $this->createBackOfficeUser('throttle@test.com', 'password');
+
+        $statuses = [];
+        for ($i = 1; $i <= 6; ++$i) {
+            $statuses[$i] = $this->client->request('POST', '/api/admin/login', [
+                'json' => ['email' => 'throttle@test.com', 'password' => 'wrong-password'],
+            ])->getStatusCode();
+        }
+
+        self::assertSame(Response::HTTP_UNAUTHORIZED, $statuses[1]);
+        self::assertSame(Response::HTTP_TOO_MANY_REQUESTS, $statuses[6]);
+
+        // Throttled even with the right password.
+        $response = $this->client->request('POST', '/api/admin/login', [
+            'json' => ['email' => 'throttle@test.com', 'password' => 'password'],
+        ]);
+        self::assertSame(Response::HTTP_TOO_MANY_REQUESTS, $response->getStatusCode());
+    }
+
+    public function testAdminAndCustomerLoginsAreThrottledSeparately(): void
+    {
+        $this->createCustomer('shared@test.com', 'password');
+        $this->createBackOfficeUser('shared@test.com', 'password');
+
+        for ($i = 1; $i <= 5; ++$i) {
+            $this->client->request('POST', '/api/login', [
+                'json' => ['email' => 'shared@test.com', 'password' => 'wrong-password'],
+            ]);
+        }
+
+        $response = $this->client->request('POST', '/api/admin/login', [
+            'json' => ['email' => 'shared@test.com', 'password' => 'password'],
+        ]);
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    }
 }

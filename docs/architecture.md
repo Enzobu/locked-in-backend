@@ -8,7 +8,7 @@ Le backend est un **monolithe modulaire** avec un découpage hexagonal léger. L
 
 | Module | Responsabilité | Contenu actuel |
 |---|---|---|
-| `Identity` | Comptes, authentification, JWT | `User`, `Customer`, `Address`, cas d'usage `RegisterCustomer` et `UpdateCustomerProfile`, ressource API `Customer` (DTO), user checker, handler d'échec de login, limiteur d'inscription, contrôleur de changement de mot de passe |
+| `Identity` | Comptes, authentification, JWT | `User`, `Customer`, `Address`, cas d'usage `RegisterCustomer` et `UpdateCustomerProfile`, ressources API `Customer` et `BackOfficeUser` (DTO), user checker, garde du type de compte JWT, handler d'échec de login, limiteur d'inscription, contrôleur de changement de mot de passe |
 | `Catalog` | Offre de casiers | `Company`, `LockerBay`, `Locker`, `Specification`, `LockerStatus`, filtre de collection des casiers |
 | `Booking` | Réservations | `Reservation`, `ReservationStatus`, tarification, disponibilité, cycle de vie, synchronisation du statut des casiers, processors API, commande d'expiration |
 | `Payment` | Paiement Stripe | `StripeClient`, contrôleur paiements / clôture / webhook |
@@ -122,6 +122,22 @@ Mis en place par #106. À reprendre pour les autres ports (paiement, email, push
 - **Persistance** : `Domain/Repository/LockerActionRepositoryInterface`, implémentée sans `ServiceEntityRepository` (`Infrastructure/Doctrine/Repository/LockerActionRepository`), pour ne pas ajouter de `repositoryClass` à l'entité.
 - **Tests** : `tests/Double/Device/InMemoryLockerGateway` remplace la passerelle WebSocket dans l'environnement de test (`config/services.yaml`, `when@test`) ; chaque test choisit l'issue renvoyée. La pile de test n'a ni Redis ni serveur WebSocket.
 
+## Authentification
+
+Deux populations de comptes, deux API, une seule clé de signature JWT (#107) :
+
+| Comptes | Provider | Login | API | Firewalls | Rôle exigé |
+|---|---|---|---|---|---|
+| Clients (`Customer`) | `app_customer_provider` | `POST /api/login` | `/api/*` | `api_login`, `api` | `ROLE_CUSTOMER` |
+| Back office (`User`) | `app_user_provider` | `POST /api/admin/login` | `/api/admin/*` | `api_admin_login`, `api_admin` | `ROLE_OPERATOR` |
+| Back office Twig, provisoire (#109) | `app_user_provider` | formulaire `/admin/login`, session | `/admin/*` | `main` | `ROLE_USER` |
+
+- Les firewalls admin sont déclarés avant `api_login` et `api`, sinon `^/api` capterait `/api/admin`.
+- **Type de compte dans le jeton.** `JwtAccountTypeListener` ajoute au JWT un claim signé `account_type` (`customer` ou `back_office`) et, à chaque requête authentifiée par JWT, vérifie qu'il correspond à la classe du compte chargé par le provider du firewall. Sans ce contrôle, un jeton client dont l'email existe aussi comme `User` serait accepté sur l'API admin, et inversement. Un jeton sans claim est traité comme un jeton client (jetons émis avant #107) : il est refusé sur l'API admin.
+- **Hiérarchie de rôles** : `ROLE_ADMIN` > `ROLE_OPERATOR` > `ROLE_USER`. Tout `User` est au moins `ROLE_OPERATOR` (opérateur d'une société, garanti par `User::getRoles()`) ; `ROLE_ADMIN` donne l'accès à toute la plateforme. Les clients n'ont que `ROLE_CUSTOMER`. `GET /api/admin/me` renvoie les rôles effectifs (hiérarchie appliquée) et la société.
+- Comptes désactivés refusés au login et à chaque requête (`ActiveUserChecker`) ; login admin limité à 5 échecs par minute (`login_throttling`), indépendamment du login client.
+- **CORS** : `/api/admin/*` n'accepte que l'origine du front du back office, définie par la variable `BACKOFFICE_CORS_ALLOW_ORIGIN` (regex). Le reste de l'API garde la configuration par défaut.
+
 ## Vérification avec deptrac
 
 - Configuration : [`deptrac.yaml`](../deptrac.yaml). Une couche deptrac par couple module/couche (`Booking_Domain`, `Booking_Application`…), plus `BackOffice`, `DataFixtures` et `Http` (types `HttpFoundation` et exceptions `HttpKernel`).
@@ -172,7 +188,7 @@ Autres écarts non détectables par deptrac :
 | `config/packages/api_platform.yaml` | `mapping.paths` : `Infrastructure/Api/Resource` des modules migrés, `Domain/Entity` des autres tant que leurs entités portent `#[ApiResource]` |
 | `config/routes.yaml` | Un import d'attributs par dossier `Infrastructure/Controller` (`Identity`, `Payment`), plus `src/BackOffice/Controller` |
 | `config/services.yaml` | Autoconfiguration de `src/`, alias du port `LockerGatewayInterface` (faux en mémoire en `when@test`), tags des extensions Doctrine |
-| `config/packages/security.yaml` | Providers sur `App\Identity\Domain\Entity\User` et `Customer` |
+| `config/packages/security.yaml` | Providers sur `App\Identity\Domain\Entity\User` et `Customer`, firewalls client et admin, hiérarchie de rôles (voir [Authentification](#authentification)) |
 
 ## Ajouter du code
 

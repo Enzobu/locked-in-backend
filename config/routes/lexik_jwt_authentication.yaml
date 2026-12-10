@@ -1,2 +1,8 @@
+# Login check paths, handled by the json_login authenticators of the security
+# firewalls (no controller is ever called).
 api_login:
     path: /api/login
+
+api_admin_login:
+    path: /api/admin/login
+    methods: [POST]

@@ -11,10 +11,12 @@ use App\Catalog\Domain\Entity\Specification;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\Identity\Domain\Entity\Address;
 use App\Identity\Domain\Entity\Customer;
+use App\Identity\Domain\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
  * Base class for HTTP functional tests: boots the API Platform test client,
@@ -89,6 +91,41 @@ abstract class AbstractApiTestCase extends ApiTestCase
         return $customer;
     }
 
+    /**
+     * @param list<string> $roles
+     */
+    protected function createBackOfficeUser(string $email = 'operator@test.com', string $password = 'password', array $roles = [], bool $deleted = false): User
+    {
+        ++$this->sequence;
+        $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
+
+        $address = (new Address())->setNumber('1')->setStreet('Main St')->setCity('Paris')->setCountry('FR');
+        $company = (new Company())
+            ->setName('Company '.$this->sequence)
+            ->setSiret(str_pad((string) $this->sequence, 14, '0', STR_PAD_LEFT))
+            ->setSiren(str_pad((string) $this->sequence, 9, '0', STR_PAD_LEFT))
+            ->setApe('6201Z')
+            ->setJuridicForm('SAS')
+            ->setPhone('0102030405')
+            ->setAddress($address);
+
+        $user = (new User())
+            ->setEmail($email)
+            ->setFirstname('Test')
+            ->setLastname('Operator')
+            ->setRoles($roles)
+            ->setCompany($company)
+            ->setIsDeleted($deleted);
+        $user->setPassword($hasher->hashPassword($user, $password));
+
+        $this->em->persist($address);
+        $this->em->persist($company);
+        $this->em->persist($user);
+        $this->em->flush();
+
+        return $user;
+    }
+
     protected function createLocker(
         LockerStatus $status = LockerStatus::AVAILABLE,
         int $minDuration = 60,
@@ -141,9 +178,9 @@ abstract class AbstractApiTestCase extends ApiTestCase
         return $locker;
     }
 
-    protected function tokenFor(Customer $customer): string
+    protected function tokenFor(UserInterface $account): string
     {
-        return static::getContainer()->get(JWTTokenManagerInterface::class)->create($customer);
+        return static::getContainer()->get(JWTTokenManagerInterface::class)->create($account);
     }
 
     /**
