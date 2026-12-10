@@ -15,7 +15,7 @@ use Psr\Log\LoggerInterface;
  * timer ticks.
  *
  * Device → server messages (JSON text frames, see Enzobu/locked-in-iot#4):
- *   identify        {"type":"identify","deviceId":"…"}       first message, required
+ *   identify        {"type":"identify","deviceId":"…","secret":"…"}  first message, required
  *   command_result  {"type":"command_result","status":"opened","correlationId":"…"}
  *   error           {"type":"error","error":"invalid_locker","correlationId":"…"}
  *   pong            {"type":"pong"}                          answer to our ping
@@ -28,6 +28,10 @@ final class LockerHub
     public const CLOSE_GOING_AWAY = 1001;
     public const CLOSE_POLICY_VIOLATION = 1008;
     public const CLOSE_REPLACED = 4000;
+    // The secret of the device was rotated or revoked (#71).
+    public const CLOSE_CREDENTIALS_CHANGED = 4001;
+    // Version of the protocol, sent in "welcome".
+    public const PROTOCOL_VERSION = 1;
 
     /** @var array<int, DeviceSession> by connection id */
     private array $sessions = [];
@@ -157,6 +161,23 @@ final class LockerHub
     }
 
     /**
+     * Closes the connection of a device whose secret changed (#71): it must
+     * identify again with its new secret.
+     */
+    public function disconnect(string $deviceId, string $reason): void
+    {
+        $session = $this->devices[$deviceId] ?? null;
+        if ($session === null) {
+            return;
+        }
+
+        $this->logger->warning('Disconnecting a locker device.', $this->context($session->connection, $deviceId) + ['reason' => $reason]);
+        unset($this->devices[$deviceId], $this->sessions[$session->connection->id()]);
+        $session->connection->send(['type' => 'error', 'error' => $reason]);
+        $session->connection->close(self::CLOSE_CREDENTIALS_CHANGED, $reason);
+    }
+
+    /**
      * Periodic housekeeping: identify and heartbeat timeouts, pings, and
      * forgetting unanswered commands.
      */
@@ -247,8 +268,9 @@ final class LockerHub
         }
 
         // The board reconnects after a network loss, often before the server
-        // notices the old TCP connection is dead: the newest connection wins.
-        // Once devices are authenticated (#71), a duplicate may be refused instead.
+        // notices the old TCP connection is dead: the newest authenticated
+        // connection wins. Refusing it instead would leave the real board out
+        // for up to idleTimeout, and favour whoever connected first (#71).
         $previous = $this->devices[$deviceId] ?? null;
         if ($previous !== null) {
             $this->logger->warning('Locker device connected twice, closing the previous connection.', $this->context($connection, $deviceId));
@@ -258,7 +280,8 @@ final class LockerHub
 
         $session->deviceId = $deviceId;
         $this->devices[$deviceId] = $session;
-        $connection->send(['type' => 'welcome', 'deviceId' => $deviceId]);
+        // serverTime lets a board without NTP check the command expiry (#71).
+        $connection->send(['type' => 'welcome', 'deviceId' => $deviceId, 'protocol' => self::PROTOCOL_VERSION, 'serverTime' => $now->getTimestamp()]);
         $this->logger->info('Locker device identified.', $this->context($connection, $deviceId));
         $this->recordSeen($session, $now);
     }

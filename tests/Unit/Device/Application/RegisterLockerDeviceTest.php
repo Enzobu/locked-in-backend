@@ -12,6 +12,7 @@ use App\Device\Domain\Exception\DeviceIdentifierTaken;
 use App\Device\Domain\Exception\UnknownDeviceReference;
 use App\Tests\Double\Device\InMemoryLockerDeviceRepository;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
 
 final class RegisterLockerDeviceTest extends TestCase
 {
@@ -37,16 +38,26 @@ final class RegisterLockerDeviceTest extends TestCase
             }
         };
         $this->devices = new InMemoryLockerDeviceRepository();
-        $this->register = new RegisterLockerDevice($bays, $this->devices);
+        $this->register = new RegisterLockerDevice($bays, $this->devices, new MockClock('2026-12-10 10:00:00'));
     }
 
-    public function testRegistersADeviceInABay(): void
+    public function testRegistersADeviceInABayAndIssuesItsSecret(): void
     {
-        $device = ($this->register)(new RegisterLockerDeviceCommand('board-1', 7));
+        $credentials = ($this->register)(new RegisterLockerDeviceCommand('board-1', 7));
+        $device = $credentials->device;
 
         self::assertSame('board-1', $device->getIdentifier());
         self::assertSame($this->bay, $device->getLockerBay());
         self::assertSame([$device], $this->devices->devices);
+
+        // 32 random bytes, base64url: only shown now, stored hashed (#71).
+        self::assertMatchesRegularExpression('/^[A-Za-z0-9_-]{43}$/', $credentials->secret);
+        self::assertTrue($device->hasCredentials());
+        self::assertTrue($device->verifySecret($credentials->secret));
+        self::assertEquals(new \DateTimeImmutable('2026-12-10 10:00:00'), $device->getCredentialsIssuedAt());
+
+        $other = ($this->register)(new RegisterLockerDeviceCommand('board-2', 7));
+        self::assertNotSame($credentials->secret, $other->secret);
     }
 
     public function testRefusesATakenIdentifier(): void

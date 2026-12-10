@@ -208,12 +208,15 @@ abstract class AbstractApiTestCase extends ApiTestCase
 
     /**
      * Wires the locker to a door of a device of its bay (#70), creating the
-     * device when needed.
+     * device when needed, with the secret "<identifier>-fixture-secret" (#71).
      */
     protected function wireLocker(Locker $locker, string $deviceIdentifier = 'device-1', int $channel = 1): LockerDevice
     {
-        $device = $this->em->getRepository(LockerDevice::class)->findOneBy(['identifier' => $deviceIdentifier])
-            ?? new LockerDevice($deviceIdentifier, $locker->getLockerBay());
+        $device = $this->em->getRepository(LockerDevice::class)->findOneBy(['identifier' => $deviceIdentifier]);
+        if ($device === null) {
+            $device = new LockerDevice($deviceIdentifier, $locker->getLockerBay());
+            $device->issueCredentials($deviceIdentifier.'-fixture-secret', new \DateTimeImmutable());
+        }
         $locker->wireTo($device, $channel);
         $this->em->persist($device);
         $this->em->flush();

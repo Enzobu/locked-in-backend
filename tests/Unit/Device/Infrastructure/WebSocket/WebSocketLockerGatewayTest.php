@@ -4,7 +4,9 @@ namespace App\Tests\Unit\Device\Infrastructure\WebSocket;
 
 use App\Catalog\Domain\Entity\Locker;
 use App\Device\Domain\Enum\LockerCommandOutcome;
+use App\Device\Domain\Service\DeviceSecret;
 use App\Device\Infrastructure\WebSocket\CommandEnvelope;
+use App\Device\Infrastructure\WebSocket\CommandSigner;
 use App\Device\Infrastructure\WebSocket\PendingCommandRegistry;
 use App\Device\Infrastructure\WebSocket\WebSocketLockerGateway;
 use App\Tests\Double\Device\WiredLockers;
@@ -87,8 +89,15 @@ final class WebSocketLockerGatewayTest extends TestCase
         self::assertSame(LockerCommandOutcome::OPENED, $result->outcome);
         self::assertInstanceOf(CommandEnvelope::class, $pushed);
         self::assertSame('device-a', $pushed->deviceId);
-        // The door index on the board, never the database id of the locker (#70).
-        self::assertSame(['type' => 'command', 'action' => 'open', 'channel' => 2], $pushed->message);
+        // The door index on the board, never the database id of the locker (#70),
+        // with the expiry and a signature the board checks (#71).
+        $expiresAt = (new \DateTimeImmutable('2026-12-10 10:00:05 UTC'))->getTimestamp();
+        $signed = ['correlationId' => $pushed->correlationId, 'action' => 'open', 'channel' => 2, 'expiresAt' => $expiresAt];
+        self::assertSame(
+            ['type' => 'command'] + $signed + ['signature' => CommandSigner::sign(DeviceSecret::signingKey(WiredLockers::secret('device-a')), 'device-a', $signed)],
+            $pushed->message,
+        );
+        self::assertSame($pushed->message, $pushed->deviceMessage());
         self::assertNull($pushed->lockerId);
         // Expires when the API stops waiting: 2026-12-10 10:00:00 UTC + 5 s.
         self::assertSame((float) (new \DateTimeImmutable('2026-12-10 10:00:05 UTC'))->getTimestamp(), $pushed->expiresAt);
@@ -105,6 +114,30 @@ final class WebSocketLockerGatewayTest extends TestCase
         self::assertSame(LockerCommandOutcome::FAILED, $result->outcome);
         self::assertSame('locker_not_wired', $result->error);
         self::assertNull($result->deviceId);
+    }
+
+    public function testALockerOfADeviceWithoutCredentialsIsNotOpened(): void
+    {
+        $redis = $this->createMock(Redis::class);
+        $redis->expects(self::never())->method('rPush');
+        $locker = WiredLockers::on('device-a');
+        $locker->getDevice()?->revokeCredentials(new \DateTimeImmutable());
+
+        $result = (new WebSocketLockerGateway($this->registry($redis)))->open($locker);
+
+        self::assertSame(LockerCommandOutcome::FAILED, $result->outcome);
+        self::assertSame('device_without_credentials', $result->error);
+    }
+
+    public function testDisconnectAsksTheServerThroughTheControlList(): void
+    {
+        $redis = $this->createMock(Redis::class);
+        $redis->expects(self::once())
+            ->method('rPush')
+            ->with(PendingCommandRegistry::CONTROL_KEY, '{"action":"disconnect","deviceId":"device-a","reason":"credentials_revoked"}')
+            ->willReturn(1);
+
+        (new WebSocketLockerGateway($this->registry($redis)))->disconnect('device-a', 'credentials_revoked');
     }
 
     private function registry(Redis $redis): PendingCommandRegistry

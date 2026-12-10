@@ -23,6 +23,11 @@ use React\Stream\ThroughStream;
  * Any path is accepted for the upgrade (the firmware path is configurable).
  * A plain GET /health answers with the number of connected devices, for the
  * container health check and monitoring.
+ *
+ * TLS is terminated by the reverse proxy (#71). With $requireTls, an upgrade
+ * that did not come through it over TLS (X-Forwarded-Proto other than
+ * "https") is refused: a misconfigured proxy cannot silently downgrade the
+ * boards to plain ws://. The server port itself must stay private.
  */
 final class WebSocketServer
 {
@@ -30,6 +35,7 @@ final class WebSocketServer
 
     public function __construct(
         private readonly LockerHub $hub,
+        private readonly bool $requireTls = false,
     ) {
     }
 
@@ -57,6 +63,10 @@ final class WebSocketServer
             }
 
             return Response::plaintext("WebSocket endpoint for locker devices.\n")->withStatus(Response::STATUS_UPGRADE_REQUIRED);
+        }
+
+        if ($this->requireTls && !self::cameOverTls($request)) {
+            return Response::plaintext("TLS required: connect with wss://.\n")->withStatus(Response::STATUS_FORBIDDEN);
         }
 
         $handshake = $negotiator->handshake($request);
@@ -87,5 +97,14 @@ final class WebSocketServer
         unset($headers['X-Powered-By']);
 
         return new Response(Response::STATUS_SWITCHING_PROTOCOLS, $headers, $stream);
+    }
+
+    /**
+     * The scheme the reverse proxy received the request with (first proxy
+     * when there are several).
+     */
+    public static function cameOverTls(ServerRequestInterface $request): bool
+    {
+        return strtolower(trim(explode(',', $request->getHeaderLine('X-Forwarded-Proto'))[0])) === 'https';
     }
 }

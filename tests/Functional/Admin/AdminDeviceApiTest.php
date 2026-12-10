@@ -4,6 +4,7 @@ namespace App\Tests\Functional\Admin;
 
 use App\Catalog\Domain\Entity\Locker;
 use App\Device\Domain\Entity\LockerDevice;
+use App\Tests\Double\Device\InMemoryLockerGateway;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -21,8 +22,11 @@ final class AdminDeviceApiTest extends AbstractAdminApiTestCase
         self::assertSame([$deviceA->getId()], self::ids($list));
 
         $detail = $this->as($this->operatorA, 'GET', '/api/admin/locker-devices/'.$deviceA->getId())->toArray();
-        self::assertSame(['@context', '@id', '@type', 'id', 'identifier', 'lockerBay', 'lastSeenAt', 'createdAt'], array_keys($detail));
+        self::assertSame(['@context', '@id', '@type', 'id', 'identifier', 'lockerBay', 'lastSeenAt', 'hasCredentials', 'credentialsIssuedAt', 'revokedAt', 'secret', 'createdAt'], array_keys($detail));
         self::assertSame('board-a', $detail['identifier']);
+        self::assertTrue($detail['hasCredentials']);
+        // Never readable after it was issued (#71).
+        self::assertNull($detail['secret']);
         self::assertSame($this->lockerA->getLockerBay()->getId(), $detail['lockerBay']['id']);
 
         self::assertSame(Response::HTTP_NOT_FOUND, $this->as($this->operatorA, 'GET', '/api/admin/locker-devices/'.$deviceB->getId())->getStatusCode());
@@ -47,6 +51,14 @@ final class AdminDeviceApiTest extends AbstractAdminApiTestCase
         self::assertSame(Response::HTTP_CREATED, $created->getStatusCode());
         self::assertSame('board-new', $created->toArray()['identifier']);
         self::assertNull($created->toArray()['lastSeenAt']);
+        // The secret is returned once, stored hashed (#71).
+        $secret = $created->toArray()['secret'];
+        self::assertMatchesRegularExpression('/^[A-Za-z0-9_-]{43}$/', $secret);
+        self::assertTrue($created->toArray()['hasCredentials']);
+        $this->em->clear();
+        $device = $this->em->getRepository(LockerDevice::class)->findOneBy(['identifier' => 'board-new']);
+        self::assertTrue($device->verifySecret($secret));
+        self::assertNull($this->as($this->admin, 'GET', '/api/admin/locker-devices/'.$device->getId())->toArray()['secret']);
 
         self::assertSame(Response::HTTP_CONFLICT, $this->as($this->admin, 'POST', '/api/admin/locker-devices', $payload)->getStatusCode());
         self::assertSame(
@@ -118,6 +130,36 @@ final class AdminDeviceApiTest extends AbstractAdminApiTestCase
 
         // Re-wiring a locker to its own door is not a conflict.
         self::assertSame(Response::HTTP_OK, $this->as($this->admin, 'PUT', '/api/admin/lockers/'.$neighbour->getId().'/door', ['deviceId' => $device->getId(), 'channel' => 1])->getStatusCode());
+    }
+
+    public function testOnlyAdminsRotateAndRevokeTheSecretOfADevice(): void
+    {
+        $device = $this->wireLocker($this->lockerA, 'board-a');
+        $rotate = '/api/admin/locker-devices/'.$device->getId().'/rotate-secret';
+        $revoke = '/api/admin/locker-devices/'.$device->getId().'/revoke';
+        $gateway = static::getContainer()->get(InMemoryLockerGateway::class);
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->as($this->operatorA, 'POST', $rotate)->getStatusCode());
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->as($this->operatorA, 'POST', $revoke)->getStatusCode());
+        self::assertSame(Response::HTTP_NOT_FOUND, $this->as($this->admin, 'POST', '/api/admin/locker-devices/999999/revoke')->getStatusCode());
+
+        $revoked = $this->as($this->admin, 'POST', $revoke);
+        self::assertSame(Response::HTTP_OK, $revoked->getStatusCode());
+        self::assertFalse($revoked->toArray()['hasCredentials']);
+        self::assertNotNull($revoked->toArray()['revokedAt']);
+        self::assertNull($revoked->toArray()['secret']);
+
+        $rotated = $this->as($this->admin, 'POST', $rotate);
+        self::assertSame(Response::HTTP_OK, $rotated->getStatusCode());
+        self::assertTrue($rotated->toArray()['hasCredentials']);
+        self::assertNull($rotated->toArray()['revokedAt']);
+        $secret = $rotated->toArray()['secret'];
+
+        $this->em->clear();
+        $device = $this->em->find(LockerDevice::class, $device->getId());
+        self::assertTrue($device->verifySecret($secret));
+        self::assertFalse($device->verifySecret('board-a-fixture-secret'));
+        self::assertSame([['board-a', 'credentials_revoked'], ['board-a', 'secret_rotated']], $gateway->disconnected);
     }
 
     private function device(string $identifier, Locker $inBayOf): LockerDevice

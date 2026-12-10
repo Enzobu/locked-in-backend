@@ -1,23 +1,30 @@
 <?php
 
 /**
- * Fake locker board for the WebSocket server, speaking the firmware protocol
- * (Enzobu/locked-in-iot, src/web/websocket_client.cpp):
+ * Fake locker board for the WebSocket server, speaking the protocol of
+ * docs/locker-websocket.md as the firmware must (Enzobu/locked-in-iot):
  *
- *   - sends {"type":"identify","deviceId":…} once connected;
+ *   - sends {"type":"identify","deviceId":…,"secret":…} once connected;
  *   - answers {"type":"ping"} with {"type":"pong"};
- *   - answers an "open" command with a command_result carrying the configured
- *     status (opened, already_open, failed) and the command's correlationId.
+ *   - checks each "open" command like the firmware must (#71): signature with
+ *     the key derived from its secret, expiry against the server time given
+ *     in "welcome", correlation id never seen before. A bad command gets
+ *     {"type":"error","error":"invalid_signature"|"command_expired"|"command_replayed"};
+ *   - answers a valid command with a command_result carrying the configured
+ *     status (opened, already_open, failed), its channel and correlationId.
  *
  * Every frame received is printed on stdout as one JSON line, so a test can
  * check what the device got. Used by LockerWebSocketServerTest, and handy by
- * hand against a local server:
+ * hand against a local server (the fixtures give every board the secret
+ * "<identifier>-fixture-secret"):
  *
- *   php tests/Double/Device/fake-locker-device.php ws://127.0.0.1:22637/ dev-device [status]
+ *   php tests/Double/Device/fake-locker-device.php ws://127.0.0.1:22637/ dev-device [status] [secret]
  */
 
 declare(strict_types=1);
 
+use App\Device\Domain\Service\DeviceSecret;
+use App\Device\Infrastructure\WebSocket\CommandSigner;
 use Ratchet\Client\Connector;
 use Ratchet\Client\WebSocket;
 use Ratchet\RFC6455\Messaging\MessageInterface;
@@ -28,14 +35,42 @@ require dirname(__DIR__, 3).'/vendor/autoload.php';
 $url = $argv[1] ?? 'ws://127.0.0.1:8080/';
 $deviceId = $argv[2] ?? 'dev-device';
 $status = $argv[3] ?? 'opened';
+$secret = $argv[4] ?? $deviceId.'-fixture-secret';
 
 $print = static function (array $line): void {
     fwrite(\STDOUT, json_encode($line, JSON_UNESCAPED_SLASHES).\PHP_EOL);
 };
 
+// Clock offset learnt from "welcome", as a board without NTP would do.
+$clockOffset = 0;
+$seen = [];
+
+/**
+ * @param array<string, mixed> $command
+ */
+$refusal = static function (array $command) use ($deviceId, $secret, &$clockOffset, &$seen): ?string {
+    $fields = ['correlationId' => $command['correlationId'] ?? null, 'action' => $command['action'] ?? null, 'channel' => $command['channel'] ?? null, 'expiresAt' => $command['expiresAt'] ?? null];
+    if (!is_string($fields['correlationId']) || !is_string($fields['action']) || !is_int($fields['channel']) || !is_int($fields['expiresAt'])) {
+        return 'invalid_message';
+    }
+    $expected = CommandSigner::sign(DeviceSecret::signingKey($secret), $deviceId, $fields);
+    if (!is_string($command['signature'] ?? null) || !hash_equals($expected, $command['signature'])) {
+        return 'invalid_signature';
+    }
+    if (time() + $clockOffset > $fields['expiresAt']) {
+        return 'command_expired';
+    }
+    if (isset($seen[$fields['correlationId']])) {
+        return 'command_replayed';
+    }
+    $seen[$fields['correlationId']] = true;
+
+    return null;
+};
+
 (new Connector(Loop::get()))($url)->then(
-    static function (WebSocket $socket) use ($deviceId, $status, $print): void {
-        $socket->on('message', static function (MessageInterface $frame) use ($socket, $status, $print): void {
+    static function (WebSocket $socket) use ($deviceId, $secret, $status, $print, $refusal, &$clockOffset): void {
+        $socket->on('message', static function (MessageInterface $frame) use ($socket, $status, $print, $refusal, &$clockOffset): void {
             $message = json_decode($frame->getPayload(), true);
             $print(['received' => $message]);
 
@@ -43,19 +78,24 @@ $print = static function (array $line): void {
                 return;
             }
 
-            if (($message['type'] ?? null) === 'ping') {
+            $type = $message['type'] ?? null;
+            if ($type === 'welcome' && is_int($message['serverTime'] ?? null)) {
+                $clockOffset = $message['serverTime'] - time();
+
+                return;
+            }
+
+            if ($type === 'ping') {
                 $socket->send(json_encode(['type' => 'pong']));
 
                 return;
             }
 
-            if (($message['action'] ?? null) === 'open') {
-                $socket->send(json_encode([
-                    'type' => 'command_result',
-                    'channel' => $message['channel'] ?? null,
-                    'status' => $status,
-                    'correlationId' => $message['correlationId'] ?? '',
-                ]));
+            if ($type === 'command' && ($message['action'] ?? null) === 'open') {
+                $error = $refusal($message);
+                $socket->send(json_encode($error !== null
+                    ? ['type' => 'error', 'error' => $error, 'correlationId' => $message['correlationId'] ?? '']
+                    : ['type' => 'command_result', 'channel' => $message['channel'], 'status' => $status, 'correlationId' => $message['correlationId']]));
             }
         });
 
@@ -64,7 +104,7 @@ $print = static function (array $line): void {
             Loop::stop();
         });
 
-        $socket->send(json_encode(['type' => 'identify', 'deviceId' => $deviceId, 'ip' => '127.0.0.1']));
+        $socket->send(json_encode(['type' => 'identify', 'deviceId' => $deviceId, 'secret' => $secret, 'ip' => '127.0.0.1']));
     },
     static function (\Throwable $error) use ($print): void {
         $print(['error' => $error->getMessage()]);

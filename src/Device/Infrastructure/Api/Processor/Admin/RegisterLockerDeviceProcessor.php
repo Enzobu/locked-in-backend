@@ -28,8 +28,8 @@ final class RegisterLockerDeviceProcessor implements ProcessorInterface
      */
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): AdminLockerDeviceResource
     {
-        $device = DeviceHttpErrors::call(fn () => ($this->registerDevice)($data->toCommand()));
+        $credentials = DeviceHttpErrors::call(fn () => ($this->registerDevice)($data->toCommand()));
 
-        return AdminLockerDeviceResource::fromEntity($device);
+        return AdminLockerDeviceResource::withSecret($credentials);
     }
 }

@@ -27,6 +27,8 @@ class AppFixtures extends Fixture
     // Doors driven by one locker board in the fixtures (#70).
     private const DOORS_PER_DEVICE = 8;
     public const DEV_DEVICE_IDENTIFIER = 'dev-device';
+    // Secret of every fixture board: "<identifier>-fixture-secret" (#71).
+    public const DEVICE_SECRET_SUFFIX = '-fixture-secret';
 
     private const CITIES = [
         ['name' => 'Paris', 'lat' => 48.8566130, 'lng' => 2.3522220],
@@ -260,6 +262,7 @@ class AppFixtures extends Fixture
                         /** @var LockerBay $deviceBay */
                         $deviceBay = $entityManager->getReference(LockerBay::class, $lockerBayId);
                         $device = new LockerDevice($identifier, $deviceBay);
+                        $device->issueCredentials($identifier.self::DEVICE_SECRET_SUFFIX, $now);
                         $entityManager->persist($device);
                     }
 

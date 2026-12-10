@@ -21,6 +21,9 @@ final class InMemoryLockerGateway implements LockerGatewayInterface
     /** @var list<Locker> */
     public array $openedLockers = [];
 
+    /** @var list<array{string, string}> device identifier and reason */
+    public array $disconnected = [];
+
     private LockerCommandOutcome $outcome = LockerCommandOutcome::OPENED;
     private ?string $error = null;
     private ?\Throwable $exception = null;
@@ -50,5 +53,10 @@ final class InMemoryLockerGateway implements LockerGatewayInterface
         }
 
         return new LockerCommandResult($this->outcome, $locker->getDevice()?->getIdentifier() ?? self::DEVICE_ID, $this->error);
+    }
+
+    public function disconnect(string $deviceIdentifier, string $reason): void
+    {
+        $this->disconnected[] = [$deviceIdentifier, $reason];
     }
 }

@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Device\Infrastructure\WebSocket\Server;
 
 use App\Device\Infrastructure\WebSocket\CommandEnvelope;
-use App\Device\Infrastructure\WebSocket\Server\DeclaredDeviceAuthenticator;
 use App\Device\Infrastructure\WebSocket\Server\LockerHub;
+use App\Tests\Double\Device\WiredLockers;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
@@ -16,15 +17,18 @@ final class LockerHubTest extends TestCase
     private MockClock $clock;
     private InMemoryResponseSink $responses;
     private InMemoryDeviceActivityRecorder $activity;
+    private InMemoryDeviceAuthenticator $authenticator;
     private LockerHub $hub;
 
     protected function setUp(): void
     {
+        $this->authenticator = new InMemoryDeviceAuthenticator();
+        $this->authenticator->devices->add(WiredLockers::device('device-a'), WiredLockers::device('device-b'));
         $this->clock = new MockClock('2026-12-10 10:00:00');
         $this->responses = new InMemoryResponseSink();
         $this->activity = new InMemoryDeviceActivityRecorder();
         $this->hub = new LockerHub(
-            new DeclaredDeviceAuthenticator(),
+            $this->authenticator,
             $this->responses,
             $this->activity,
             $this->clock,
@@ -42,21 +46,68 @@ final class LockerHubTest extends TestCase
         $connection = $this->connect(1, 'device-a');
 
         self::assertSame(['device-a'], $this->hub->connectedDevices());
-        self::assertSame(['type' => 'welcome', 'deviceId' => 'device-a'], $connection->lastSent());
+        self::assertSame(
+            ['type' => 'welcome', 'deviceId' => 'device-a', 'protocol' => 1, 'serverTime' => $this->clock->now()->getTimestamp()],
+            $connection->lastSent(),
+        );
         self::assertSame('device-a', $this->activity->seen[0][0]);
         self::assertNull($connection->closedWith);
     }
 
-    public function testAMalformedDeviceIdIsRejected(): void
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function rejectedIdentifications(): iterable
+    {
+        yield 'no secret' => [['deviceId' => 'device-a']];
+        yield 'wrong secret' => [['deviceId' => 'device-a', 'secret' => WiredLockers::secret('device-b')]];
+        yield 'secret not a string' => [['deviceId' => 'device-a', 'secret' => 42]];
+        yield 'unknown device' => [['deviceId' => 'device-z', 'secret' => WiredLockers::secret('device-z')]];
+        yield 'malformed device id' => [['deviceId' => 'bad id with spaces', 'secret' => WiredLockers::secret('device-a')]];
+    }
+
+    /**
+     * @param array<string, mixed> $identify
+     */
+    #[DataProvider('rejectedIdentifications')]
+    public function testAnIdentificationWithoutTheRightSecretIsRejected(array $identify): void
     {
         $connection = new FakeDeviceConnection(1);
         $this->hub->onOpen($connection);
 
-        $this->hub->onMessage($connection, '{"type":"identify","deviceId":"bad id with spaces"}');
+        $this->hub->onMessage($connection, json_encode(['type' => 'identify'] + $identify, JSON_THROW_ON_ERROR));
 
         self::assertSame([], $this->hub->connectedDevices());
         self::assertSame(['type' => 'error', 'error' => 'identify_rejected'], $connection->lastSent());
         self::assertSame(LockerHub::CLOSE_POLICY_VIOLATION, $connection->closedWith[0]);
+        self::assertSame([], $this->activity->seen);
+    }
+
+    public function testARevokedDeviceCannotIdentify(): void
+    {
+        $this->authenticator->devices->findOneByIdentifier('device-a')?->revokeCredentials($this->clock->now());
+        $connection = new FakeDeviceConnection(1);
+        $this->hub->onOpen($connection);
+
+        $this->hub->onMessage($connection, json_encode(['type' => 'identify', 'deviceId' => 'device-a', 'secret' => WiredLockers::secret('device-a')], JSON_THROW_ON_ERROR));
+
+        self::assertSame([], $this->hub->connectedDevices());
+        self::assertSame(LockerHub::CLOSE_POLICY_VIOLATION, $connection->closedWith[0]);
+    }
+
+    public function testADeviceWhoseSecretChangedIsDisconnected(): void
+    {
+        $deviceA = $this->connect(1, 'device-a');
+        $deviceB = $this->connect(2, 'device-b');
+
+        $this->hub->disconnect('device-a', 'credentials_revoked');
+        $this->hub->disconnect('device-z', 'credentials_revoked');
+
+        self::assertSame(['device-b'], $this->hub->connectedDevices());
+        self::assertSame(['type' => 'error', 'error' => 'credentials_revoked'], $deviceA->lastSent());
+        self::assertSame([LockerHub::CLOSE_CREDENTIALS_CHANGED, 'credentials_revoked'], $deviceA->closedWith);
+        self::assertNull($deviceB->closedWith);
+        self::assertSame(1, $this->hub->connectionCount());
     }
 
     public function testMessagesBeforeIdentifyAreRefused(): void
@@ -269,7 +320,7 @@ final class LockerHubTest extends TestCase
     {
         $connection = new FakeDeviceConnection($id);
         $this->hub->onOpen($connection);
-        $this->hub->onMessage($connection, json_encode(['type' => 'identify', 'deviceId' => $deviceId], JSON_THROW_ON_ERROR));
+        $this->hub->onMessage($connection, json_encode(['type' => 'identify', 'deviceId' => $deviceId, 'secret' => WiredLockers::secret($deviceId)], JSON_THROW_ON_ERROR));
 
         return $connection;
     }

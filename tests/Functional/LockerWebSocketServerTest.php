@@ -7,11 +7,13 @@ namespace App\Tests\Functional;
 use App\Catalog\Domain\Entity\Locker;
 use App\Device\Application\OpenLocker\OpenLocker;
 use App\Device\Application\OpenLocker\OpenLockerCommand;
+use App\Device\Application\RevokeDeviceCredentials\RevokeDeviceCredentials;
 use App\Device\Domain\Entity\LockerAction;
 use App\Device\Domain\Entity\LockerEvent;
 use App\Device\Domain\Enum\LockerActionStatus;
 use App\Device\Domain\Enum\LockerCommandOutcome;
 use App\Device\Infrastructure\Doctrine\Repository\LockerActionRepository;
+use App\Device\Infrastructure\Doctrine\Repository\LockerDeviceRepository;
 use App\Device\Infrastructure\WebSocket\PendingCommandRegistry;
 use App\Device\Infrastructure\WebSocket\WebSocketLockerGateway;
 use Redis;
@@ -74,13 +76,19 @@ final class LockerWebSocketServerTest extends AbstractApiTestCase
 
         // What the board received: the welcome, then the command.
         $received = $this->deviceMessages();
-        self::assertSame(['type' => 'welcome', 'deviceId' => 'it-board-1'], $received[0]);
+        self::assertSame(['type', 'deviceId', 'protocol', 'serverTime'], array_keys($received[0]));
+        self::assertSame(['welcome', 'it-board-1', 1], [$received[0]['type'], $received[0]['deviceId'], $received[0]['protocol']]);
+        self::assertEqualsWithDelta(time(), $received[0]['serverTime'], 5);
         self::assertSame('command', $received[1]['type']);
         self::assertSame('open', $received[1]['action']);
         self::assertSame(1, $received[1]['channel']);
         self::assertArrayNotHasKey('locker', $received[1], 'the database id never reaches the device');
         self::assertMatchesRegularExpression('/^[0-9a-f-]{36}$/', $received[1]['correlationId']);
-        self::assertArrayNotHasKey('expiresAt', $received[1], 'routing data must not reach the device');
+        // Signed and expiring (#71): the fake board checked both before opening.
+        self::assertEqualsWithDelta(time() + 5, $received[1]['expiresAt'], 2);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $received[1]['signature']);
+        self::assertArrayNotHasKey('deviceId', $received[1], 'routing data must not reach the device');
+        self::assertArrayNotHasKey('lockerId', $received[1], 'routing data must not reach the device');
 
         $this->em->clear();
         $action = $this->em->getRepository(LockerAction::class)->findOneBy([]);
@@ -95,9 +103,10 @@ final class LockerWebSocketServerTest extends AbstractApiTestCase
 
     public function testTheDeviceAnswerIsTranslatedIntoAnOutcome(): void
     {
+        $locker = $this->lockerOn('it-board-2');
         $this->device = $this->startDevice('it-board-2', 'already_open');
 
-        $result = $this->openLocker()(new OpenLockerCommand($this->lockerOn('it-board-2')));
+        $result = $this->openLocker()(new OpenLockerCommand($locker));
 
         self::assertSame(LockerCommandOutcome::ALREADY_OPEN, $result->outcome);
     }
@@ -118,8 +127,8 @@ final class LockerWebSocketServerTest extends AbstractApiTestCase
 
     public function testAnExpiredCommandIsNeverDelivered(): void
     {
-        $this->device = $this->startDevice('it-board-3', 'opened');
         $locker = $this->lockerOn('it-board-3');
+        $this->device = $this->startDevice('it-board-3', 'opened');
 
         // As if the server had been down while the API was waiting.
         $this->server?->stop(3);
@@ -132,7 +141,57 @@ final class LockerWebSocketServerTest extends AbstractApiTestCase
         $this->waitFor(fn (): bool => $this->eventTypes($locker) !== [], 'the expired command to be dropped');
 
         self::assertSame(['command_expired'], $this->eventTypes($locker));
-        self::assertSame([['type' => 'welcome', 'deviceId' => 'it-board-3']], $this->deviceMessages());
+        self::assertSame(['welcome'], array_column($this->deviceMessages(), 'type'));
+    }
+
+    public function testABoardWithoutTheRightSecretIsRejected(): void
+    {
+        $locker = $this->lockerOn('it-board-4');
+        $this->device = $this->startDevice('it-board-4', 'opened', 'not-the-right-secret', waitForIdentify: false);
+
+        $this->waitFor(fn (): bool => !$this->device->isRunning(), 'the board to be rejected');
+        self::assertSame(
+            [['received' => ['type' => 'error', 'error' => 'identify_rejected']], ['closed' => 1008, 'reason' => 'identify rejected']],
+            $this->deviceLines(),
+        );
+
+        $result = $this->openLocker()(new OpenLockerCommand($locker));
+        self::assertSame('device_offline', $result->error);
+    }
+
+    public function testRevokingTheSecretDisconnectsTheBoard(): void
+    {
+        $locker = $this->lockerOn('it-board-5');
+        $this->device = $this->startDevice('it-board-5', 'opened');
+
+        $revoke = new RevokeDeviceCredentials(
+            new LockerDeviceRepository($this->em),
+            new WebSocketLockerGateway(new PendingCommandRegistry($this->redis, new NativeClock())),
+            new NativeClock(),
+        );
+        $revoke($locker->getDevice());
+
+        $this->waitFor(fn (): bool => !$this->device->isRunning(), 'the board to be disconnected');
+        self::assertSame(['closed' => 4001, 'reason' => 'credentials_revoked'], array_slice($this->deviceLines(), -1)[0]);
+
+        $result = $this->openLocker()(new OpenLockerCommand($locker));
+        self::assertSame(LockerCommandOutcome::FAILED, $result->outcome);
+        self::assertSame('device_without_credentials', $result->error);
+    }
+
+    public function testTheBoardRefusesACommandThatIsNotSigned(): void
+    {
+        $locker = $this->lockerOn('it-board-6');
+        $this->device = $this->startDevice('it-board-6', 'opened');
+
+        // As an attacker with access to Redis, but not to the device secret, would do.
+        $answer = (new PendingCommandRegistry($this->redis, new NativeClock()))
+            ->dispatchAndWait('it-board-6', static fn (string $correlationId, int $expiresAt): array => [
+                'type' => 'command', 'correlationId' => $correlationId, 'action' => 'open', 'channel' => 1, 'expiresAt' => $expiresAt, 'signature' => str_repeat('0', 64),
+            ], 3000, $locker->getId());
+
+        self::assertSame('invalid_signature', $answer['error'] ?? null);
+        self::assertSame(LockerCommandOutcome::FAILED, WebSocketLockerGateway::translate('it-board-6', $answer)->outcome);
     }
 
     private function openLocker(): OpenLocker
@@ -162,14 +221,16 @@ final class LockerWebSocketServerTest extends AbstractApiTestCase
         return $server;
     }
 
-    private function startDevice(string $deviceId, string $status): Process
+    private function startDevice(string $deviceId, string $status, ?string $secret = null, bool $waitForIdentify = true): Process
     {
         $device = new Process(
-            ['php', 'tests/Double/Device/fake-locker-device.php', 'ws://127.0.0.1:'.$this->port.'/', $deviceId, $status],
+            ['php', 'tests/Double/Device/fake-locker-device.php', 'ws://127.0.0.1:'.$this->port.'/', $deviceId, $status, $secret ?? $deviceId.'-fixture-secret'],
             \dirname(__DIR__, 2),
         );
         $device->start();
-        $this->waitFor(fn (): bool => ($this->health()['devices'] ?? 0) > 0, 'the fake device to identify');
+        if ($waitForIdentify) {
+            $this->waitFor(fn (): bool => ($this->health()['devices'] ?? 0) > 0, 'the fake device to identify');
+        }
 
         return $device;
     }
@@ -194,12 +255,22 @@ final class LockerWebSocketServerTest extends AbstractApiTestCase
      */
     private function deviceMessages(): array
     {
+        return array_values(array_filter(array_map(
+            static fn (array $line): mixed => $line['received'] ?? null,
+            $this->deviceLines(),
+        )));
+    }
+
+    /**
+     * Everything the fake device printed: received frames, close, errors.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function deviceLines(): array
+    {
         $lines = array_filter(explode("\n", (string) $this->device?->getOutput()));
 
-        return array_values(array_filter(array_map(
-            static fn (string $line): mixed => json_decode($line, true)['received'] ?? null,
-            $lines,
-        )));
+        return array_values(array_map(static fn (string $line): array => (array) json_decode($line, true), $lines));
     }
 
     /**

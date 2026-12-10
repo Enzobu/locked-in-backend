@@ -18,6 +18,7 @@ final class WebSocketLockerGateway implements LockerGatewayInterface
 {
     // Error codes produced on this side of the link.
     public const ERROR_NOT_WIRED = 'locker_not_wired';
+    public const ERROR_NO_CREDENTIALS = 'device_without_credentials';
     public const ERROR_TIMEOUT = 'timeout';
     public const ERROR_DEVICE_OFFLINE = 'device_offline';
     public const ERROR_UNEXPECTED_ANSWER = 'unexpected_answer';
@@ -41,18 +42,29 @@ final class WebSocketLockerGateway implements LockerGatewayInterface
         }
 
         $deviceId = $device->getIdentifier();
+        $signingKey = $device->getSigningKey();
+        if ($signingKey === null) {
+            // Revoked or never issued: the board cannot connect, and nothing can be signed for it (#71).
+            return new LockerCommandResult(LockerCommandOutcome::FAILED, $deviceId, self::ERROR_NO_CREDENTIALS);
+        }
+
         $response = $this->pendingCommandRegistry->dispatchAndWait(
             $deviceId,
-            [
-                'type' => 'command',
-                'action' => 'open',
-                'channel' => $channel,
-            ],
+            static function (string $correlationId, int $expiresAt) use ($deviceId, $signingKey, $channel): array {
+                $command = ['correlationId' => $correlationId, 'action' => 'open', 'channel' => $channel, 'expiresAt' => $expiresAt];
+
+                return ['type' => 'command'] + $command + ['signature' => CommandSigner::sign($signingKey, $deviceId, $command)];
+            },
             self::OPEN_TIMEOUT_MS,
             $locker->getId(),
         );
 
         return self::translate($deviceId, $response);
+    }
+
+    public function disconnect(string $deviceIdentifier, string $reason): void
+    {
+        $this->pendingCommandRegistry->requestDisconnect($deviceIdentifier, $reason);
     }
 
     /**

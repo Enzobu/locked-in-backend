@@ -34,6 +34,8 @@ final class AdminOpenApiTest extends AbstractApiTestCase
             '/api/admin/locker-bays/{id}/settings',
             '/api/admin/locker-devices',
             '/api/admin/locker-devices/{id}',
+            '/api/admin/locker-devices/{id}/revoke',
+            '/api/admin/locker-devices/{id}/rotate-secret',
             '/api/admin/locker-events',
             '/api/admin/locker-events/{id}',
             '/api/admin/lockers',
