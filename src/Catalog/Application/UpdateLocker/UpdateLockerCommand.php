@@ -2,8 +2,6 @@
 
 namespace App\Catalog\Application\UpdateLocker;
 
-use App\Catalog\Domain\Enum\LockerStatus;
-
 /**
  * Partial update: a null field is left unchanged.
  */
@@ -13,8 +11,8 @@ final readonly class UpdateLockerCommand
         public ?int $number = null,
         public ?int $specificationId = null,
         public ?int $priceCents = null,
-        public ?string $hardwareId = null,
-        public ?LockerStatus $status = null,
+        // true: out of order; false: back in service (#72). Other statuses are derived.
+        public ?bool $outOfOrder = null,
     ) {
     }
 }

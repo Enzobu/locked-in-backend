@@ -14,6 +14,7 @@ use ApiPlatform\OpenApi\Model\Parameter;
 use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\Catalog\Infrastructure\Api\Dto\Admin\AdminLockerBayReference;
+use App\Catalog\Infrastructure\Api\Dto\Admin\AdminLockerDoorOutput;
 use App\Catalog\Infrastructure\Api\Dto\Admin\AdminSpecificationReference;
 use App\Catalog\Infrastructure\Api\Dto\Admin\CreateLockerInput;
 use App\Catalog\Infrastructure\Api\Dto\Admin\LockerPriceInput;
@@ -41,7 +42,7 @@ use App\Catalog\Infrastructure\Api\Provider\Admin\AdminLockerProvider;
                 parameters: [
                     new Parameter(name: 'lockerBayId', in: 'query', description: 'Only the lockers of this bay.', required: false, schema: ['type' => 'integer']),
                     new Parameter(name: 'status', in: 'query', description: 'Only the lockers with this status.', required: false, schema: ['type' => 'string', 'enum' => ['available', 'reserved', 'occupied', 'out_of_order', 'offline']]),
-                    new Parameter(name: 'q', in: 'query', description: 'Search on number or hardware id.', required: false, schema: ['type' => 'string']),
+                    new Parameter(name: 'q', in: 'query', description: 'Search on number or device identifier.', required: false, schema: ['type' => 'string']),
                 ],
                 extensionProperties: ['x-apiplatform-tag' => 'admin'],
             ),
@@ -89,8 +90,8 @@ final class AdminLockerResource
         #[ApiProperty(identifier: true)]
         public readonly ?int $id = null,
         public readonly ?int $number = null,
-        public readonly ?string $hardwareId = null,
-        public readonly ?string $deviceId = null,
+        // Door of the locker (#70): board and channel, null when not wired.
+        public readonly ?AdminLockerDoorOutput $door = null,
         public readonly ?AdminSpecificationReference $specification = null,
         public readonly ?int $priceCents = null,
         public readonly LockerStatus $status = LockerStatus::AVAILABLE,
@@ -109,8 +110,7 @@ final class AdminLockerResource
         return new self(
             id: $locker->getId(),
             number: $locker->getNumber(),
-            hardwareId: $locker->getHardwareId(),
-            deviceId: $locker->getDeviceId(),
+            door: AdminLockerDoorOutput::fromEntity($locker),
             specification: $specification !== null ? AdminSpecificationReference::fromEntity($specification) : null,
             priceCents: $locker->getPriceCents(),
             status: $locker->getStatus(),

@@ -4,75 +4,58 @@ declare(strict_types=1);
 
 namespace App\Device\Infrastructure\WebSocket\Server;
 
+use App\Device\Application\DetectOfflineDevices\DetectOfflineDevices;
 use App\Device\Application\RecordDeviceSeen\RecordDeviceSeen;
+use App\Device\Application\RecordDoorEvent\RecordDoorEvent;
+use App\Device\Application\RecordDoorEvent\RecordDoorEventCommand;
 use App\Device\Application\RecordDeviceSeen\RecordDeviceSeenCommand;
 use App\Device\Application\RecordLockerEvent\RecordLockerEvent;
 use App\Device\Application\RecordLockerEvent\RecordLockerEventCommand;
-use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\Persistence\ManagerRegistry;
-use Monolog\Attribute\WithMonologChannel;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Contracts\Service\ResetInterface;
 
 /**
- * Runs the Device use cases from the long-running server. After each call the
- * services are reset, as messenger:consume does between two messages: the
- * unit of work is emptied and, in debug mode, the collected queries and logs
- * are dropped, so the memory does not grow. A database error (lost
- * connection, closed entity manager) is logged and recovered from instead of
- * stopping the server.
+ * Runs the Device use cases from the long-running server, through the
+ * DatabaseGuard: a database error is logged, never stops the server.
  */
-#[WithMonologChannel('locker_ws')]
 final class DoctrineDeviceActivityRecorder implements DeviceActivityRecorder
 {
     public function __construct(
         private readonly RecordDeviceSeen $recordDeviceSeen,
         private readonly RecordLockerEvent $recordLockerEvent,
-        private readonly ManagerRegistry $doctrine,
-        private readonly LoggerInterface $logger,
-        #[Autowire(service: 'services_resetter')]
-        private readonly ResetInterface $servicesResetter,
+        private readonly RecordDoorEvent $recordDoorEvent,
+        private readonly DetectOfflineDevices $detectOfflineDevices,
+        private readonly DatabaseGuard $database,
+        // Seconds without any message after which a board is offline; 0 disables the detection.
+        #[Autowire('%env(int:LOCKER_DEVICE_OFFLINE_AFTER)%')]
+        private readonly int $offlineAfterSeconds = 180,
     ) {
     }
 
     public function deviceSeen(string $deviceId, \DateTimeImmutable $seenAt): void
     {
-        $this->guard('lastSeenAt', fn () => ($this->recordDeviceSeen)(new RecordDeviceSeenCommand($deviceId, $seenAt)));
+        $this->database->run('record the lastSeenAt', fn () => ($this->recordDeviceSeen)(new RecordDeviceSeenCommand($deviceId, $seenAt)));
     }
 
     public function lockerEvent(int $lockerId, string $type, array $payload, \DateTimeImmutable $occurredAt): void
     {
-        $this->guard(
-            'locker event',
+        $this->database->run(
+            'record the locker event',
             fn () => ($this->recordLockerEvent)(new RecordLockerEventCommand($lockerId, $type, $payload, $occurredAt)),
         );
     }
 
-    private function guard(string $what, callable $operation): void
+    public function doorEvent(string $deviceId, int $channel, string $type, array $payload, \DateTimeImmutable $occurredAt): void
     {
-        try {
-            $operation();
-        } catch (\Throwable $e) {
-            $this->logger->error(\sprintf('Could not record the %s.', $what), ['error' => $e->getMessage()]);
-            $this->recover();
-        } finally {
-            $this->servicesResetter->reset();
-        }
+        $this->database->run(
+            'record the door event',
+            fn () => ($this->recordDoorEvent)(new RecordDoorEventCommand($deviceId, $channel, $type, $payload, $occurredAt)),
+        );
     }
 
-    /**
-     * Drops a dead connection (it reconnects lazily on the next query) and
-     * replaces an entity manager closed by the error.
-     */
-    private function recover(): void
+    public function detectOfflineDevices(\DateTimeImmutable $now): void
     {
-        $manager = $this->doctrine->getManager();
-        if ($manager instanceof EntityManagerInterface) {
-            $manager->getConnection()->close();
-            if (!$manager->isOpen()) {
-                $this->doctrine->resetManager();
-            }
+        if ($this->offlineAfterSeconds > 0) {
+            $this->database->run('detect the offline devices', fn () => ($this->detectOfflineDevices)($now, $this->offlineAfterSeconds));
         }
     }
 }

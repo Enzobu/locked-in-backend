@@ -28,6 +28,8 @@ final class LockerWebSocketDaemon
         private readonly LoggerInterface $logger,
         #[Autowire('%env(LOCKER_WS_REDIS_DSN)%')]
         private readonly string $redisDsn,
+        #[Autowire('%env(bool:LOCKER_WS_REQUIRE_TLS)%')]
+        private readonly bool $requireTls = false,
     ) {
     }
 
@@ -53,7 +55,7 @@ final class LockerWebSocketDaemon
             $this->logger,
         );
 
-        $socket = (new WebSocketServer($hub))->listen($listenAddress, $loop);
+        $socket = (new WebSocketServer($hub, $this->requireTls))->listen($listenAddress, $loop);
         $consumer = new RedisOutboxConsumer($outboxClient, $hub, $this->logger);
         $consumer->start($loop);
         $timer = $loop->addPeriodicTimer(self::TICK_INTERVAL, $hub->tick(...));

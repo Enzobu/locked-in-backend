@@ -39,7 +39,14 @@ final class AdminLockerActivityProvider implements ProviderInterface
                 ? $this->paginatedCollection->provide(
                     $operation,
                     $context,
-                    fn (int $offset, ?int $limit) => $this->query->paginateEvents($company, $lockerId, $offset, $limit),
+                    fn (int $offset, ?int $limit) => $this->query->paginateEvents(
+                        $company,
+                        $lockerId,
+                        $offset,
+                        $limit,
+                        PaginatedCollection::stringFilter($context, 'type'),
+                        PaginatedCollection::boolFilter($context, 'alerts'),
+                    ),
                     static fn (LockerEvent $event) => AdminLockerEventResource::fromEntity($event),
                 )
                 : $this->paginatedCollection->provide(

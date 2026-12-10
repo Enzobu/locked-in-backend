@@ -6,6 +6,7 @@ use App\Booking\Domain\Entity\Reservation;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\Catalog\Infrastructure\Doctrine\Repository\LockerRepository;
 use App\Device\Domain\Entity\LockerAction;
+use App\Device\Domain\Entity\LockerDevice;
 use App\Device\Domain\Entity\LockerEvent;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -13,7 +14,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: LockerRepository::class)]
 #[ORM\UniqueConstraint(name: 'uniq_locker_bay_number', columns: ['locker_bay_id', 'number'])]
-#[ORM\UniqueConstraint(name: 'uniq_locker_hardware_id', columns: ['hardware_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_locker_device_channel', columns: ['device_id', 'channel'])]
 #[ORM\HasLifecycleCallbacks]
 class Locker
 {
@@ -24,9 +25,6 @@ class Locker
 
     #[ORM\Column]
     private ?int $number = null;
-
-    #[ORM\Column(length: 64, nullable: true)]
-    private ?string $hardwareId = null;
 
     #[ORM\ManyToOne(inversedBy: 'lockers')]
     #[ORM\JoinColumn(nullable: false)]
@@ -51,8 +49,14 @@ class Locker
     #[ORM\Column]
     private ?\DateTimeImmutable $updatedAt = null;
 
-    #[ORM\Column(length: 100, nullable: true)]
-    private ?string $deviceId = null;
+    // Board driving the door, and index of the door on the board (#70). Both
+    // null when the locker is not wired yet: it cannot be opened.
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true)]
+    private ?LockerDevice $device = null;
+
+    #[ORM\Column(type: 'smallint', nullable: true, options: ['unsigned' => true])]
+    private ?int $channel = null;
 
     /**
      * @var Collection<int, Reservation>
@@ -146,18 +150,6 @@ class Locker
         return $this;
     }
 
-    public function getHardwareId(): ?string
-    {
-        return $this->hardwareId;
-    }
-
-    public function setHardwareId(?string $hardwareId): static
-    {
-        $this->hardwareId = $hardwareId;
-
-        return $this;
-    }
-
     public function getLastSeenAt(): ?\DateTimeImmutable
     {
         return $this->lastSeenAt;
@@ -235,14 +227,44 @@ class Locker
         $this->updatedAt = new \DateTimeImmutable();
     }
 
-    public function getDeviceId(): ?string
+    public function getDevice(): ?LockerDevice
     {
-        return $this->deviceId;
+        return $this->device;
     }
 
-    public function setDeviceId(?string $deviceId): self
+    /**
+     * Door index on the board, starting at 1.
+     */
+    public function getChannel(): ?int
     {
-        $this->deviceId = $deviceId;
+        return $this->channel;
+    }
+
+    public function isWired(): bool
+    {
+        return $this->device !== null && $this->channel !== null;
+    }
+
+    /**
+     * Wires the locker to a door of a board. Consistency (same bay, free
+     * channel) is checked by Device's WireLockerDoor use case.
+     */
+    public function wireTo(LockerDevice $device, int $channel): static
+    {
+        if ($channel < 1) {
+            throw new \InvalidArgumentException('A door channel starts at 1.');
+        }
+
+        $this->device = $device;
+        $this->channel = $channel;
+
+        return $this;
+    }
+
+    public function unwire(): static
+    {
+        $this->device = null;
+        $this->channel = null;
 
         return $this;
     }

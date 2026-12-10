@@ -3,12 +3,11 @@
 namespace App\Catalog\Infrastructure\Api\Dto\Admin;
 
 use App\Catalog\Application\UpdateLocker\UpdateLockerCommand;
-use App\Catalog\Domain\Enum\LockerStatus;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Body of PATCH /api/admin/lockers/{id}. An absent or null field is left
- * unchanged; an empty hardwareId detaches the locker from its hardware.
+ * unchanged. The door of the locker is wired by PUT /api/admin/lockers/{id}/door.
  */
 final class UpdateLockerInput
 {
@@ -21,10 +20,8 @@ final class UpdateLockerInput
     #[Assert\PositiveOrZero]
     public ?int $priceCents = null;
 
-    #[Assert\Length(max: 64)]
-    public ?string $hardwareId = null;
-
-    public ?LockerStatus $status = null;
+    // true: out of order; false: back in service (#72). Other statuses are derived.
+    public ?bool $outOfOrder = null;
 
     public function toCommand(): UpdateLockerCommand
     {
@@ -32,8 +29,7 @@ final class UpdateLockerInput
             number: $this->number,
             specificationId: $this->specificationId,
             priceCents: $this->priceCents,
-            hardwareId: $this->hardwareId !== null ? trim($this->hardwareId) : null,
-            status: $this->status,
+            outOfOrder: $this->outOfOrder,
         );
     }
 }

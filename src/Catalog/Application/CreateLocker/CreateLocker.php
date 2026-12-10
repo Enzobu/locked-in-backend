@@ -3,6 +3,7 @@
 namespace App\Catalog\Application\CreateLocker;
 
 use App\Catalog\Domain\Entity\Locker;
+use App\Catalog\Domain\Enum\LockerStatus;
 use App\Catalog\Domain\Exception\DuplicateCatalogEntry;
 use App\Catalog\Domain\Exception\UnknownCatalogReference;
 use App\Catalog\Domain\Repository\LockerBayRepositoryInterface;
@@ -36,8 +37,7 @@ final class CreateLocker
             ->setNumber($command->number)
             ->setSpecification($specification)
             ->setPriceCents($command->priceCents)
-            ->setHardwareId($command->hardwareId !== '' ? $command->hardwareId : null)
-            ->setStatus($command->status);
+            ->setStatus($command->outOfOrder ? LockerStatus::OUT_OF_ORDER : LockerStatus::AVAILABLE);
 
         $this->lockers->save($locker);
 

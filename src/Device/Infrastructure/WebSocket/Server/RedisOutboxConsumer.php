@@ -48,10 +48,11 @@ final class RedisOutboxConsumer
             return;
         }
 
-        $this->redis->blpop(PendingCommandRegistry::OUTBOX_KEY, self::POP_TIMEOUT)->then(
+        // Control requests first: a disconnect must not wait behind commands.
+        $this->redis->blpop(PendingCommandRegistry::CONTROL_KEY, PendingCommandRegistry::OUTBOX_KEY, self::POP_TIMEOUT)->then(
             function (mixed $popped) use ($loop): void {
                 if (\is_array($popped) && \is_string($popped[1] ?? null)) {
-                    $this->handle($popped[1]);
+                    $popped[0] === PendingCommandRegistry::CONTROL_KEY ? $this->handleControl($popped[1]) : $this->handle($popped[1]);
                 }
                 $this->popNext($loop);
             },
@@ -83,5 +84,17 @@ final class RedisOutboxConsumer
                 'error' => $e->getMessage(),
             ]);
         }
+    }
+
+    private function handleControl(string $raw): void
+    {
+        $request = json_decode($raw, true);
+        if (!\is_array($request) || ($request['action'] ?? null) !== 'disconnect' || !\is_string($request['deviceId'] ?? null)) {
+            $this->logger->error('Dropped an invalid control request.', ['request' => $raw]);
+
+            return;
+        }
+
+        $this->hub->disconnect($request['deviceId'], \is_string($request['reason'] ?? null) ? $request['reason'] : 'disconnected');
     }
 }

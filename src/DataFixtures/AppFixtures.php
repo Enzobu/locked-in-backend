@@ -10,6 +10,7 @@ use App\Catalog\Domain\Entity\LockerBay;
 use App\Catalog\Domain\Entity\Specification;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\Device\Domain\Entity\LockerAction;
+use App\Device\Domain\Entity\LockerDevice;
 use App\Device\Domain\Entity\LockerEvent;
 use App\Device\Domain\Enum\LockerActionStatus;
 use App\Identity\Domain\Entity\Address;
@@ -23,6 +24,12 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 class AppFixtures extends Fixture
 {
+    // Doors driven by one locker board in the fixtures (#70).
+    private const DOORS_PER_DEVICE = 8;
+    public const DEV_DEVICE_IDENTIFIER = 'dev-device';
+    // Secret of every fixture board: "<identifier>-fixture-secret" (#71).
+    public const DEVICE_SECRET_SUFFIX = '-fixture-secret';
+
     private const CITIES = [
         ['name' => 'Paris', 'lat' => 48.8566130, 'lng' => 2.3522220],
         ['name' => 'Marseille', 'lat' => 43.2964820, 'lng' => 5.3697800],
@@ -242,7 +249,23 @@ class AppFixtures extends Fixture
                 $lockerBayId = (int) $lockerBay->getId();
 
                 $lockerCount = $faker->numberBetween($minLockerCount, $maxLockerCount);
+                $device = null;
                 for ($lockerNumber = 1; $lockerNumber <= $lockerCount; ++$lockerNumber) {
+                    // One board per DOORS_PER_DEVICE lockers; the very first board
+                    // is "dev-device", the default of the fake device (docs/locker-websocket.md).
+                    $channel = ($lockerNumber - 1) % self::DOORS_PER_DEVICE + 1;
+                    if ($channel === 1) {
+                        $boardIndex = intdiv($lockerNumber - 1, self::DOORS_PER_DEVICE) + 1;
+                        $identifier = $index === 0 && $bayIndex === 1 && $boardIndex === 1
+                            ? self::DEV_DEVICE_IDENTIFIER
+                            : sprintf('board-c%02d-b%02d-%d', $index + 1, $bayIndex, $boardIndex);
+                        /** @var LockerBay $deviceBay */
+                        $deviceBay = $entityManager->getReference(LockerBay::class, $lockerBayId);
+                        $device = new LockerDevice($identifier, $deviceBay);
+                        $device->issueCredentials($identifier.self::DEVICE_SECRET_SUFFIX, $now);
+                        $entityManager->persist($device);
+                    }
+
                     $status = $this->randomLockerStatus($faker);
                     $specificationId = $specificationIds[array_rand($specificationIds)];
                     /** @var LockerBay $lockerBayRef */
@@ -252,12 +275,12 @@ class AppFixtures extends Fixture
 
                     $locker = (new Locker())
                         ->setNumber($lockerNumber)
-                        ->setHardwareId(sprintf('LOCK-C%02d-B%02d-L%03d', $index + 1, $bayIndex, $lockerNumber))
                         ->setSpecification($specification)
                         ->setPriceCents($faker->numberBetween(250, 2000))
                         ->setLockerBay($lockerBayRef)
                         ->setStatus($status)
-                        ->setLastSeenAt($this->lastSeenForStatus($status, $now, $faker));
+                        ->setLastSeenAt($this->lastSeenForStatus($status, $now, $faker))
+                        ->wireTo($device, $channel);
 
                     $entityManager->persist($locker);
 

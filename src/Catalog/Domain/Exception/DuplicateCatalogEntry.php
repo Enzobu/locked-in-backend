@@ -4,7 +4,7 @@ namespace App\Catalog\Domain\Exception;
 
 /**
  * Raised when a unique business key is already taken: company SIRET or SIREN,
- * bay name inside a company, locker number inside a bay, locker hardware id.
+ * bay name inside a company, locker number inside a bay.
  * Translated to HTTP 409 by the API layer.
  */
 final class DuplicateCatalogEntry extends \DomainException
@@ -21,6 +21,6 @@ final class DuplicateCatalogEntry extends \DomainException
 
     public static function locker(?\Throwable $previous = null): self
     {
-        return new self('This locker bay already has a locker with this number, or the hardware id is already used.', 0, $previous);
+        return new self('This locker bay already has a locker with this number.', 0, $previous);
     }
 }
