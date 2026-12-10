@@ -14,4 +14,3 @@ deptrac:
       - App\Booking\Infrastructure\Api\Processor\ReservationPostProcessor
     App\Payment\Infrastructure\Controller\ApiStripePaymentController:
       - App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository
-      - App\Catalog\Infrastructure\Doctrine\Repository\LockerRepository

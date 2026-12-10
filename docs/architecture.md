@@ -2,14 +2,14 @@
 
 Le backend est un **monolithe modulaire** avec un découpage hexagonal léger. Le code est rangé par contexte métier (module), puis par couche. La cible et les décisions sont décrites dans l'epic #101 ; ce document décrit la structure en place et les règles à respecter.
 
-> **État de transition.** La structure a été posée par #102, par un déplacement mécanique sans changement de comportement. `Identity` a été migré vers la cible par #103 : c'est le [modèle de référence](#modèle-dapi-référence--identity) pour les modules suivants. `Device` a été migré par #106 (voir [Port vers un système externe](#port-vers-un-système-externe-référence--device)). Les écarts restants sont listés dans [Écarts connus](#écarts-connus) et seront résorbés par les sous-tickets #104 à #109.
+> **État de transition.** La structure a été posée par #102, par un déplacement mécanique sans changement de comportement. `Identity` a été migré vers la cible par #103 : c'est le [modèle de référence](#modèle-dapi-référence--identity) pour les modules suivants. `Device` a été migré par #106 (voir [Port vers un système externe](#port-vers-un-système-externe-référence--device)), `Catalog` par #104 (ressources en [lecture seule](#ressources-en-lecture-seule-référence--catalog)). Les écarts restants sont listés dans [Écarts connus](#écarts-connus) et seront résorbés par les sous-tickets #104 à #109.
 
 ## Modules
 
 | Module | Responsabilité | Contenu actuel |
 |---|---|---|
 | `Identity` | Comptes, authentification, JWT | `User`, `Customer`, `Address`, cas d'usage `RegisterCustomer` et `UpdateCustomerProfile`, ressources API `Customer` et `BackOfficeUser` (DTO), user checker, garde du type de compte JWT, handler d'échec de login, limiteur d'inscription, contrôleur de changement de mot de passe |
-| `Catalog` | Offre de casiers | `Company`, `LockerBay`, `Locker`, `Specification`, `LockerStatus`, filtre de collection des casiers |
+| `Catalog` | Offre de casiers | `Company`, `LockerBay`, `Locker`, `Specification`, `LockerStatus`, interface `LockerRepositoryInterface`, ressources API en lecture seule `LockerBay`, `Locker` et `Specification` (DTO), pont d'IRI `/api/lockers/{id}` |
 | `Booking` | Réservations | `Reservation`, `ReservationStatus`, tarification, disponibilité, cycle de vie, synchronisation du statut des casiers, processors API, commande d'expiration |
 | `Payment` | Paiement Stripe | `StripeClient`, contrôleur paiements / clôture / webhook |
 | `Device` | Pilotage physique des casiers | `LockerAction`, `LockerEvent`, `LockerActionStatus`, port `LockerGatewayInterface` (résultat `LockerCommandOutcome`), cas d'usage `OpenLocker`, ressource API `LockerOpening` (DTO), passerelle WebSocket |
@@ -58,7 +58,7 @@ Une couche sans contenu contient un `.gitkeep`.
 4. `Shared` ne dépend d'aucun module ; tous les modules peuvent utiliser `Shared`.
 5. Aucun type HTTP (`Request`, `Response`, exceptions `HttpKernel\Exception\*`) dans `Domain` ni `Application`. Les cas d'usage lèvent des exceptions métier, traduites en HTTP dans `Infrastructure`.
 6. Les entités gardent leurs attributs Doctrine : on ne sépare pas modèle de domaine et mapping. Conséquence assumée : `#[ORM\Entity(repositoryClass: …)]` fait pointer chaque entité vers son repository, dans `Infrastructure/Doctrine`. Cette dépendance est autorisée explicitement dans `deptrac.yaml` (`skip_violations`), uniquement pour le couple entité → son propre repository.
-7. Aucune entité ne porte `#[ApiResource]` ; l'API expose des DTO dédiés, via des providers et processors qui appellent un cas d'usage. Seule exception : le webhook Stripe, qui reste un contrôleur. Appliqué dans `Identity` (#103) et `Device` (#106), voir le [modèle de référence](#modèle-dapi-référence--identity) ; pas encore dans les autres modules.
+7. Aucune entité ne porte `#[ApiResource]` ; l'API expose des DTO dédiés, via des providers et processors qui appellent un cas d'usage. Seule exception : le webhook Stripe, qui reste un contrôleur. Appliqué dans `Identity` (#103), `Catalog` (#104) et `Device` (#106), voir le [modèle de référence](#modèle-dapi-référence--identity) ; pas encore dans les autres modules.
 8. Les ports (interfaces dans `Domain/Port`) sont réservés aux systèmes externes : paiement, casiers, email, push.
 
 Les règles 1 à 5 sont vérifiées automatiquement par [deptrac](https://github.com/deptrac/deptrac).
@@ -138,6 +138,25 @@ Deux populations de comptes, deux API, une seule clé de signature JWT (#107) :
 - Comptes désactivés refusés au login et à chaque requête (`ActiveUserChecker`) ; login admin limité à 5 échecs par minute (`login_throttling`), indépendamment du login client.
 - **CORS** : `/api/admin/*` n'accepte que l'origine du front du back office, définie par la variable `BACKOFFICE_CORS_ALLOW_ORIGIN` (regex). Le reste de l'API garde la configuration par défaut.
 
+## Ressources en lecture seule (référence : `Catalog`)
+
+Mis en place par #104. Une ressource sans écriture n'a ni DTO d'entrée, ni processor, ni cas d'usage :
+
+- la ressource (`Infrastructure/Api/Resource`) ne déclare que `Get` et `GetCollection`, chacune avec son provider. Aucune route d'écriture n'est générée (405 sur `POST`, `PATCH`, `PUT`, `DELETE`) ;
+- le provider gère l'item et la collection (`$operation instanceof CollectionOperationInterface`). Il lit l'entité dans le repository Doctrine du module et la convertit avec `fromEntity()` ;
+- la pagination reste celle d'API Platform (paramètre `page`, 30 éléments par page) grâce à `PaginatedCollection`, qui applique le service `Pagination` à une requête Doctrine et renvoie un `TraversablePaginator` de DTO. Les filtres sont lus dans `$context['filters']` (ex. `lockerBayId`) et documentés par un `Parameter` OpenAPI sur l'opération ;
+- une relation affichée en résumé (la baie d'un casier, la société d'une baie) est un DTO simple dans `Infrastructure/Api/Dto`. Une relation vers une autre ressource du module peut l'embarquer avec `#[ApiProperty(readableLink: true)]` ;
+- seules les données utiles au client sont exposées : pas de `hardwareId`, pas de SIRET, APE, téléphone ni utilisateurs de la société.
+
+### Entité référencée par une ressource encore exposée en entité
+
+`Reservation` (#105) est encore une entité exposée et référence `Locker` par l'IRI `/api/lockers/{id}`, en lecture comme en écriture. Comme `Locker` n'est plus une ressource, deux classes de `Catalog/Infrastructure/Api/Serializer` maintiennent ce contrat :
+
+- `LockerIriNormalizer` : l'entité `Locker` est sérialisée en IRI ; une IRI est résolue en entité (400 si elle est invalide ou inconnue, ou si la valeur n'est pas une chaîne) ;
+- `LockerIriPropertyMetadataFactory` : la propriété est documentée comme IRI dans OpenAPI, au lieu de l'entité embarquée.
+
+Les deux classes sont à supprimer quand `Reservation` ne sera plus exposée en entité (#105).
+
 ## Vérification avec deptrac
 
 - Configuration : [`deptrac.yaml`](../deptrac.yaml). Une couche deptrac par couple module/couche (`Booking_Domain`, `Booking_Application`…), plus `BackOffice`, `DataFixtures` et `Http` (types `HttpFoundation` et exceptions `HttpKernel`).
@@ -162,19 +181,19 @@ Puis vérifier dans le diff que seules des lignes ont été retirées.
 
 ## Écarts connus
 
-La baseline contenait 14 dépendances interdites au moment de #102. #103 en a retiré 4 (`Customer` → contrôleurs, `ReservationPostProcessor` → `CustomerRepository`). Il en reste 10, regroupées par cause :
+La baseline contenait 14 dépendances interdites au moment de #102. #103 en a retiré 4 (`Customer` → contrôleurs, `ReservationPostProcessor` → `CustomerRepository`), #104 en a retiré 1 (`ApiStripePaymentController` → `LockerRepository`, remplacé par `LockerRepositoryInterface`). Il en reste 9, regroupées par cause :
 
 | Cause | Violations | Résorbé par |
 |---|---|---|
 | L'entité `Reservation` référence ses processors API Platform dans son attribut `#[ApiResource]` | 2 | Passage aux DTO (#104 à #108) |
 | Services `Booking/Application` qui utilisent des repositories Doctrine, `StripeClient` sans interface, ou lèvent des exceptions HTTP | 6 | Sous-tickets Booking et Payment |
-| Contrôleur de paiement qui utilise les repositories d'autres modules | 2 | Sous-tickets Booking et Payment |
+| Contrôleur de paiement qui utilise le repository Doctrine de `Booking` | 1 | Sous-tickets Booking et Payment |
 
 Le lien entité → repository (`repositoryClass`, 8 entités) n'est pas dans la baseline : c'est une exception permanente, déclarée dans `deptrac.yaml` (voir la règle 6).
 
 Autres écarts non détectables par deptrac :
 
-- Les entités de `Catalog` et `Booking` portent encore `#[ApiResource]` ; `api_platform.mapping.paths` pointe donc encore sur leurs dossiers `Domain/Entity`.
+- Les entités de `Booking` portent encore `#[ApiResource]` ; `api_platform.mapping.paths` pointe donc encore sur leur dossier `Domain/Entity`. La relation `Reservation.locker` passe par le pont d'IRI de `Catalog` (voir [plus haut](#entité-référencée-par-une-ressource-encore-exposée-en-entité)).
 - `GET /api/locker/{id}/open` ouvre n'importe quel casier pour tout client connecté, sans contrôle de réservation, avec un `GET` à effet de bord : à remplacer par l'endpoint de #58, qui appellera `OpenLocker` après ses contrôles.
 - `ApiStripePaymentController` regroupe paiement, clôture de réservation et webhook ; il a été déplacé d'un bloc dans `Payment`.
 - `ApiCustomerPasswordController` (`POST /api/customers/me/password`) reste un contrôleur écrit à la main : il n'était pas dans le périmètre de #103.
@@ -187,7 +206,7 @@ Autres écarts non détectables par deptrac :
 | `config/packages/doctrine.yaml` | Un mapping par module (`Identity`, `Catalog`, `Booking`, `Device`) pointant sur `src/<Module>/Domain/Entity` |
 | `config/packages/api_platform.yaml` | `mapping.paths` : `Infrastructure/Api/Resource` des modules migrés, `Domain/Entity` des autres tant que leurs entités portent `#[ApiResource]` |
 | `config/routes.yaml` | Un import d'attributs par dossier `Infrastructure/Controller` (`Identity`, `Payment`), plus `src/BackOffice/Controller` |
-| `config/services.yaml` | Autoconfiguration de `src/`, alias du port `LockerGatewayInterface` (faux en mémoire en `when@test`), tags des extensions Doctrine |
+| `config/services.yaml` | Autoconfiguration de `src/`, alias du port `LockerGatewayInterface` (faux en mémoire en `when@test`), tag de l'extension Doctrine de `Booking` |
 | `config/packages/security.yaml` | Providers sur `App\Identity\Domain\Entity\User` et `Customer`, firewalls client et admin, hiérarchie de rôles (voir [Authentification](#authentification)) |
 
 ## Ajouter du code

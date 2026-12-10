@@ -4,13 +4,15 @@ namespace App\Catalog\Infrastructure\Doctrine\Repository;
 
 use App\Catalog\Domain\Entity\Locker;
 use App\Identity\Domain\Entity\User;
+use App\Catalog\Domain\Repository\LockerRepositoryInterface;
+use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
  * @extends ServiceEntityRepository<Locker>
  */
-class LockerRepository extends ServiceEntityRepository
+class LockerRepository extends ServiceEntityRepository implements LockerRepositoryInterface
 {
     public function __construct(ManagerRegistry $registry)
     {
@@ -33,5 +35,32 @@ class LockerRepository extends ServiceEntityRepository
         }
 
         return $qb->getQuery()->getOneOrNullResult();
+    }
+
+
+    public function findById(int $id): ?Locker
+    {
+        return $this->find($id);
+    }
+
+    /**
+     * Lockers exposed by the API, in id order, optionally restricted to one bay.
+     *
+     * @return Paginator<Locker>
+     */
+    public function paginateForApi(?int $lockerBayId, int $offset, ?int $limit): Paginator
+    {
+        $qb = $this->createQueryBuilder('l')
+            ->innerJoin('l.lockerBay', 'b')->addSelect('b')
+            ->innerJoin('l.specification', 's')->addSelect('s')
+            ->orderBy('l.id', 'ASC')
+            ->setFirstResult($offset)
+            ->setMaxResults($limit);
+
+        if ($lockerBayId !== null) {
+            $qb->andWhere('b.id = :lockerBayId')->setParameter('lockerBayId', $lockerBayId);
+        }
+
+        return new Paginator($qb->getQuery(), fetchJoinCollection: false);
     }
 }
