@@ -2,9 +2,12 @@
 
 namespace App\Tests\Functional;
 
+use App\Booking\Application\RefundReservation\RefundReservation;
+use App\Booking\Application\RefundReservation\RefundReservationCommand;
 use App\Booking\Domain\Entity\Reservation;
 use App\Catalog\Domain\Entity\Locker;
 use App\Identity\Domain\Entity\Customer;
+use App\Identity\Domain\Entity\User;
 use App\Payment\Domain\Entity\Invoice;
 use App\Payment\Domain\Enum\InvoicePurpose;
 use App\Payment\Domain\Enum\InvoiceType;
@@ -132,6 +135,27 @@ final class InvoiceTest extends AbstractApiTestCase
         $email = $this->invoiceEmail('credit_note_issued');
         self::assertSame('Votre avoir '.$rest->getNumber(), $email->getSubject());
         self::assertStringContainsString($invoice->getNumber(), (string) $email->getTextBody());
+        self::assertCount(2, $this->invoiceEmails('credit_note_issued'));
+    }
+
+    public function testSupportRefundsAreCreditedOneByOne(): void
+    {
+        $this->useInMemoryPaymentGateway();
+        $id = $this->pendingReservation('pi_1');
+        $this->paymentSucceeded('pi_1', $id);
+        $operator = $this->createBackOfficeUser('ops@test.com', roles: ['ROLE_ADMIN']);
+        $refund = static::getContainer()->get(RefundReservation::class);
+
+        // #88: partial refunds by the support, accepted at once by Stripe.
+        $refund($this->reservation($id), new RefundReservationCommand($this->em->find(User::class, $operator->getId()), 'Gesture', 500));
+        $this->em->flush();
+        $this->runSync();
+        $refund($this->reservation($id), new RefundReservationCommand($this->em->find(User::class, $operator->getId()), 'The rest'));
+        $this->em->flush();
+        $this->runSync();
+
+        $creditNotes = array_values(array_filter($this->documents(), static fn (Invoice $document) => $document->getType() === InvoiceType::CREDIT_NOTE));
+        self::assertSame([500, 1900], array_map(static fn (Invoice $note) => $note->getAmountIncludingTaxCents(), $creditNotes));
         self::assertCount(2, $this->invoiceEmails('credit_note_issued'));
     }
 

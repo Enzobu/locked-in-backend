@@ -121,6 +121,9 @@ qui manque. Il est idempotent : chaque document a une clé unique
   n'aurait aucun sens.
 - **Remboursement partiel puis total** : un avoir par remboursement, chacun pour
   le montant nouvellement remboursé.
+  Les remboursements du support (#88, `POST /api/admin/reservations/{id}/refund`,
+  ou résolution d'un incident) suivent la même règle : le total remboursé de la
+  réservation augmente, l'avoir couvre la différence.
 
 ### Déclencheurs
 
