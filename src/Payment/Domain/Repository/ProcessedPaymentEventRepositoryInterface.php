@@ -11,4 +11,9 @@ interface ProcessedPaymentEventRepositoryInterface
      * gets false.
      */
     public function markProcessed(string $eventId, string $type, \DateTimeImmutable $processedAt): bool;
+
+    /**
+     * Forgets the events processed before the date. Returns how many were deleted.
+     */
+    public function deleteProcessedBefore(\DateTimeImmutable $before): int;
 }

@@ -28,4 +28,13 @@ final class ProcessedPaymentEventRepository implements ProcessedPaymentEventRepo
 
         return $inserted > 0;
     }
+
+    public function deleteProcessedBefore(\DateTimeImmutable $before): int
+    {
+        return (int) $this->connection->executeStatement(
+            'DELETE FROM processed_payment_event WHERE processed_at < ?',
+            [$before],
+            [Types::DATETIME_IMMUTABLE],
+        );
+    }
 }

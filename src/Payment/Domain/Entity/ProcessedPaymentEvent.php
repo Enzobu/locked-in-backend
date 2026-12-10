@@ -9,10 +9,12 @@ use Doctrine\ORM\Mapping as ORM;
  * provider's event id: a redelivered or replayed event is recognised and
  * acknowledged without being handled twice.
  *
- * Written by ProcessedPaymentEventRepositoryInterface::markProcessed() only.
+ * Written by ProcessedPaymentEventRepositoryInterface::markProcessed() only,
+ * forgotten after the retention period by PurgeProcessedPaymentEvents.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'processed_payment_event')]
+#[ORM\Index(name: 'idx_processed_payment_event_processed_at', columns: ['processed_at'])]
 class ProcessedPaymentEvent
 {
     public function __construct(
