@@ -6,3 +6,9 @@ payment_controllers:
         namespace: App\Payment\Infrastructure\Controller
     type: attribute
 
+
+shared_controllers:
+    resource:
+        path: ../src/Shared/Infrastructure/Controller/
+        namespace: App\Shared\Infrastructure\Controller
+    type: attribute

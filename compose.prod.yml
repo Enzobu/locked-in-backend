@@ -1,0 +1,223 @@
+# Production (and staging) stack (#80). Not for development: see compose.yml.
+#
+# Every setting comes from an environment file kept on the server, outside
+# Git (template: docker/prod/prod.env.dist), passed both for interpolation
+# and to `make prod-*`:
+#
+#   docker compose -p locked-in-prod --env-file docker/prod/prod.env -f compose.prod.yml up -d
+#
+# Staging is the same file with another project name and env file (Stripe
+# test keys). How to deploy: docs/deployment.md.
+name: locked-in-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+# Environment of every container running the application image. Listed one
+# by one so that the database root password never reaches PHP.
+x-app-environment: &app-environment
+  APP_ENV: prod
+  APP_DEBUG: "0"
+  APP_SECRET: ${APP_SECRET:?set APP_SECRET}
+  DEFAULT_URI: ${DEFAULT_URI:-https://${API_DOMAIN}}
+  TRUSTED_PROXIES: ${TRUSTED_PROXIES:-PRIVATE_SUBNETS}
+  DATABASE_URL: mysql://${MARIADB_USER:-app}:${MARIADB_PASSWORD:?set MARIADB_PASSWORD}@database:3306/${MARIADB_DATABASE:-app}?serverVersion=11.8.5-MariaDB&charset=utf8mb4
+  BACKOFFICE_CORS_ALLOW_ORIGIN: ${BACKOFFICE_CORS_ALLOW_ORIGIN:?set BACKOFFICE_CORS_ALLOW_ORIGIN}
+  JWT_SECRET_KEY: /run/secrets/jwt_private_key
+  JWT_PUBLIC_KEY: /run/secrets/jwt_public_key
+  JWT_PASSPHRASE: ${JWT_PASSPHRASE:?set JWT_PASSPHRASE}
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:?set STRIPE_SECRET_KEY}
+  STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:?set STRIPE_WEBHOOK_SECRET}
+  MAILER_DSN: ${MAILER_DSN:-null://null}
+  MAILER_FROM: ${MAILER_FROM:?set MAILER_FROM}
+  CUSTOMER_APP_URL: ${CUSTOMER_APP_URL:-lockedin://app}
+  BACKOFFICE_APP_URL: ${BACKOFFICE_APP_URL:?set BACKOFFICE_APP_URL}
+  MESSENGER_TRANSPORT_DSN: ${MESSENGER_TRANSPORT_DSN:-doctrine://default?auto_setup=0}
+  LOCKER_WS_REDIS_DSN: redis://:${LOCKER_WS_REDIS_PASSWORD:?set LOCKER_WS_REDIS_PASSWORD}@redis:6379
+  LOCKER_WS_LISTEN: 0.0.0.0:8080
+  # Upgrades that did not reach Caddy over TLS are refused (#71).
+  LOCKER_WS_REQUIRE_TLS: ${LOCKER_WS_REQUIRE_TLS:-1}
+  LOCKER_DEVICE_OFFLINE_AFTER: ${LOCKER_DEVICE_OFFLINE_AFTER:-180}
+
+x-app: &app
+  image: ${APP_IMAGE:-locked-in-backend:latest}
+  environment: *app-environment
+  secrets:
+    - jwt_private_key
+    - jwt_public_key
+  networks:
+    - backend
+    - cache
+  logging: *logging
+  restart: unless-stopped
+
+# Long-running PHP processes (not Apache): tini as PID 1 forwards SIGTERM, the
+# image's STOPSIGNAL (SIGWINCH) only suits Apache. Their health is not the
+# image's HTTP check.
+x-php-process: &php-process
+  <<: *app
+  init: true
+  stop_signal: SIGTERM
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+
+services:
+  database:
+    image: mariadb:11.8.5-ubi9
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?set MARIADB_ROOT_PASSWORD}
+      MARIADB_USER: ${MARIADB_USER:-app}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?set MARIADB_PASSWORD}
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-app}
+    volumes:
+      - database_data:/var/lib/mysql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging: *logging
+    restart: unless-stopped
+
+  # Queue between the API and the locker WebSocket server (#69). Commands live
+  # a few seconds: no persistence. Internal network only, password required.
+  redis:
+    image: redis:8.2-alpine
+    command: ["redis-server", "--requirepass", "${LOCKER_WS_REDIS_PASSWORD:?set LOCKER_WS_REDIS_PASSWORD}", "--save", "", "--appendonly", "no"]
+    environment:
+      REDISCLI_AUTH: ${LOCKER_WS_REDIS_PASSWORD}
+    networks:
+      - cache
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+    restart: unless-stopped
+
+  # Dedicated step: applies the pending migrations, then exits. Every other
+  # application container waits for its success, so a failed migration stops
+  # the deployment before new code serves traffic.
+  migrate:
+    <<: *app
+    command: ["php", "bin/console", "doctrine:migrations:migrate", "--no-interaction", "--allow-no-migration"]
+    restart: "no"
+    init: true
+    stop_signal: SIGTERM
+    healthcheck:
+      disable: true
+    depends_on:
+      database:
+        condition: service_healthy
+
+  # API: Apache + mod_php on 8080, reached only through the reverse proxy.
+  app:
+    <<: *app
+    networks:
+      - edge
+      - backend
+      - cache
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # Generic Messenger worker: consumes MESSENGER_CONSUME_TRANSPORTS (space
+  # separated, "async" by default). Restarted every hour or 128 MB to bound
+  # memory leaks; Docker starts it again.
+  worker:
+    <<: *php-process
+    command: php bin/console messenger:consume ${MESSENGER_CONSUME_TRANSPORTS:-async} --time-limit=3600 --memory-limit=128M --no-interaction -vv
+    healthcheck:
+      disable: true
+
+  # Locker WebSocket server (#69). A single instance per Redis database (see
+  # docs/locker-websocket.md). The boards reach it through the reverse proxy.
+  locker-ws:
+    <<: *php-process
+    command: ["php", "bin/console", "app:locker:ws-server", "-vv"]
+    networks:
+      - edge
+      - backend
+      - cache
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+
+  # Reservation lifecycle jobs (#74, #75: expiry, automatic completion,
+  # overtime retries), Symfony Scheduler (ReservationMaintenanceSchedule).
+  # One instance only, or every job would run twice.
+  scheduler:
+    <<: *php-process
+    command: ["php", "bin/console", "messenger:consume", "scheduler_reservations", "--time-limit=3600", "--no-interaction", "-vv"]
+    healthcheck:
+      disable: true
+
+  # Console commands that no Symfony schedule runs yet (docker/prod/crontab),
+  # by supercronic. One instance only.
+  cron:
+    <<: *php-process
+    command: ["supercronic", "-passthrough-logs", "/etc/supercronic/crontab"]
+    # supercronic is its own init: it reaps the commands and stops on SIGTERM.
+    init: false
+    healthcheck:
+      disable: true
+
+  # Reverse proxy: TLS (automatic Let's Encrypt certificates), API and
+  # WebSocket routing. The only service with published ports.
+  caddy:
+    image: caddy:2.11.9
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./docker/prod/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - edge
+    depends_on:
+      app:
+        condition: service_healthy
+    logging: *logging
+    restart: unless-stopped
+
+networks:
+  # Reverse proxy <-> API and WebSocket server.
+  edge:
+  # Application <-> database. Not internal: the API calls Stripe.
+  backend:
+  # Redis, unreachable from outside.
+  cache:
+    internal: true
+
+volumes:
+  database_data:
+  # Certificates and ACME account: keep it, or Let's Encrypt rate limits apply.
+  caddy_data:
+  caddy_config:
+
+# JWT key pair, read from files on the server (paths in the env file).
+secrets:
+  jwt_private_key:
+    file: ${JWT_PRIVATE_KEY_FILE:-./docker/prod/jwt/private.pem}
+  jwt_public_key:
+    file: ${JWT_PUBLIC_KEY_FILE:-./docker/prod/jwt/public.pem}

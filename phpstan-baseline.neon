@@ -1,0 +1,439 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Property App\\Booking\\Domain\\Entity\\Reservation\:\:\$createdAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Booking/Domain/Entity/Reservation.php
+
+		-
+			message: '#^Property App\\Booking\\Domain\\Entity\\Reservation\:\:\$customer type mapping mismatch\: property can contain App\\Identity\\Domain\\Entity\\Customer\|null but database expects App\\Identity\\Domain\\Entity\\Customer\.$#'
+			identifier: doctrine.associationType
+			count: 1
+			path: src/Booking/Domain/Entity/Reservation.php
+
+		-
+			message: '#^Property App\\Booking\\Domain\\Entity\\Reservation\:\:\$endsAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Booking/Domain/Entity/Reservation.php
+
+		-
+			message: '#^Property App\\Booking\\Domain\\Entity\\Reservation\:\:\$locker type mapping mismatch\: property can contain App\\Catalog\\Domain\\Entity\\Locker\|null but database expects App\\Catalog\\Domain\\Entity\\Locker\.$#'
+			identifier: doctrine.associationType
+			count: 1
+			path: src/Booking/Domain/Entity/Reservation.php
+
+		-
+			message: '#^Property App\\Booking\\Domain\\Entity\\Reservation\:\:\$startsAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Booking/Domain/Entity/Reservation.php
+
+		-
+			message: '#^Property App\\Booking\\Domain\\Entity\\Reservation\:\:\$updatedAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Booking/Domain/Entity/Reservation.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Company\:\:\$address type mapping mismatch\: property can contain App\\Identity\\Domain\\Entity\\Address\|null but database expects App\\Identity\\Domain\\Entity\\Address\.$#'
+			identifier: doctrine.associationType
+			count: 1
+			path: src/Catalog/Domain/Entity/Company.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Company\:\:\$ape type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Company.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Company\:\:\$createdAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Company.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Company\:\:\$juridicForm type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Company.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Company\:\:\$name type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Company.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Company\:\:\$phone type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Company.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Company\:\:\$siren type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Company.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Company\:\:\$siret type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Company.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Company\:\:\$updatedAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Company.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Locker\:\:\$createdAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Locker.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Locker\:\:\$lockerBay type mapping mismatch\: property can contain App\\Catalog\\Domain\\Entity\\LockerBay\|null but database expects App\\Catalog\\Domain\\Entity\\LockerBay\.$#'
+			identifier: doctrine.associationType
+			count: 1
+			path: src/Catalog/Domain/Entity/Locker.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Locker\:\:\$number type mapping mismatch\: property can contain int\|null but database expects int\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Locker.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Locker\:\:\$priceCents type mapping mismatch\: property can contain int\|null but database expects int\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Locker.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Locker\:\:\$specification type mapping mismatch\: property can contain App\\Catalog\\Domain\\Entity\\Specification\|null but database expects App\\Catalog\\Domain\\Entity\\Specification\.$#'
+			identifier: doctrine.associationType
+			count: 1
+			path: src/Catalog/Domain/Entity/Locker.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Locker\:\:\$updatedAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Locker.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\LockerBay\:\:\$company type mapping mismatch\: property can contain App\\Catalog\\Domain\\Entity\\Company\|null but database expects App\\Catalog\\Domain\\Entity\\Company\.$#'
+			identifier: doctrine.associationType
+			count: 1
+			path: src/Catalog/Domain/Entity/LockerBay.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\LockerBay\:\:\$createdAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/LockerBay.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\LockerBay\:\:\$latitude type mapping mismatch\: property can contain string\|null but database expects float\|int\|string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/LockerBay.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\LockerBay\:\:\$longitude type mapping mismatch\: property can contain string\|null but database expects float\|int\|string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/LockerBay.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\LockerBay\:\:\$name type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/LockerBay.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\LockerBay\:\:\$updatedAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/LockerBay.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Specification\:\:\$depth type mapping mismatch\: property can contain int\|null but database expects int\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Specification.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Specification\:\:\$height type mapping mismatch\: property can contain int\|null but database expects int\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Specification.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Specification\:\:\$material type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Specification.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Specification\:\:\$name type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Specification.php
+
+		-
+			message: '#^Property App\\Catalog\\Domain\\Entity\\Specification\:\:\$width type mapping mismatch\: property can contain int\|null but database expects int\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Catalog/Domain/Entity/Specification.php
+
+		-
+			message: '#^Property App\\Device\\Domain\\Entity\\LockerAction\:\:\$locker type mapping mismatch\: property can contain App\\Catalog\\Domain\\Entity\\Locker\|null but database expects App\\Catalog\\Domain\\Entity\\Locker\.$#'
+			identifier: doctrine.associationType
+			count: 1
+			path: src/Device/Domain/Entity/LockerAction.php
+
+		-
+			message: '#^Property App\\Device\\Domain\\Entity\\LockerAction\:\:\$requestedAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Device/Domain/Entity/LockerAction.php
+
+		-
+			message: '#^Property App\\Device\\Domain\\Entity\\LockerAction\:\:\$type type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Device/Domain/Entity/LockerAction.php
+
+		-
+			message: '#^Method App\\Device\\Domain\\Entity\\LockerEvent\:\:getPayload\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Device/Domain/Entity/LockerEvent.php
+
+		-
+			message: '#^Method App\\Device\\Domain\\Entity\\LockerEvent\:\:setPayload\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Device/Domain/Entity/LockerEvent.php
+
+		-
+			message: '#^Property App\\Device\\Domain\\Entity\\LockerEvent\:\:\$locker type mapping mismatch\: property can contain App\\Catalog\\Domain\\Entity\\Locker\|null but database expects App\\Catalog\\Domain\\Entity\\Locker\.$#'
+			identifier: doctrine.associationType
+			count: 1
+			path: src/Device/Domain/Entity/LockerEvent.php
+
+		-
+			message: '#^Property App\\Device\\Domain\\Entity\\LockerEvent\:\:\$occurredAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Device/Domain/Entity/LockerEvent.php
+
+		-
+			message: '#^Property App\\Device\\Domain\\Entity\\LockerEvent\:\:\$payload type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Device/Domain/Entity/LockerEvent.php
+
+		-
+			message: '#^Property App\\Device\\Domain\\Entity\\LockerEvent\:\:\$type type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Device/Domain/Entity/LockerEvent.php
+
+		-
+			message: '#^Call to an undefined method Clue\\React\\Redis\\Client\:\:blpop\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/Device/Infrastructure/WebSocket/Server/RedisOutboxConsumer.php
+
+		-
+			message: '#^Call to an undefined method Clue\\React\\Redis\\Client\:\:expire\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/Device/Infrastructure/WebSocket/Server/RedisResponseSink.php
+
+		-
+			message: '#^Call to an undefined method Clue\\React\\Redis\\Client\:\:rpush\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: src/Device/Infrastructure/WebSocket/Server/RedisResponseSink.php
+
+		-
+			message: '#^Access to an uninitialized readonly property App\\Device\\Infrastructure\\WebSocket\\Server\\Rfc6455Connection\:\:\$buffer\.$#'
+			identifier: property.uninitializedReadonly
+			count: 6
+			path: src/Device/Infrastructure/WebSocket/Server/Rfc6455Connection.php
+
+		-
+			message: '#^Method App\\Identity\\Domain\\Entity\\Address\:\:getCompanies\(\) return type with generic interface Doctrine\\Common\\Collections\\Collection does not specify its types\: TKey, T$#'
+			identifier: missingType.generics
+			count: 1
+			path: src/Identity/Domain/Entity/Address.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\Address\:\:\$city type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/Address.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\Address\:\:\$country type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/Address.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\Address\:\:\$street type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/Address.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\Customer\:\:\$createdAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/Customer.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\Customer\:\:\$email type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/Customer.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\Customer\:\:\$firstname type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/Customer.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\Customer\:\:\$lastname type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/Customer.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\Customer\:\:\$password type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/Customer.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\Customer\:\:\$updatedAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/Customer.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\User\:\:\$company type mapping mismatch\: property can contain App\\Catalog\\Domain\\Entity\\Company\|null but database expects App\\Catalog\\Domain\\Entity\\Company\.$#'
+			identifier: doctrine.associationType
+			count: 1
+			path: src/Identity/Domain/Entity/User.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\User\:\:\$createdAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/User.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\User\:\:\$email type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/User.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\User\:\:\$firstname type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/User.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\User\:\:\$lastname type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/User.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\User\:\:\$password type mapping mismatch\: property can contain string\|null but database expects string\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/User.php
+
+		-
+			message: '#^Property App\\Identity\\Domain\\Entity\\User\:\:\$updatedAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
+			identifier: doctrine.columnType
+			count: 1
+			path: src/Identity/Domain/Entity/User.php
+
+		-
+			message: '#^Method App\\Payment\\Infrastructure\\Stripe\\StripeApiError\:\:__construct\(\) has parameter \$paymentIntent with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Payment/Infrastructure/Stripe/StripeApiError.php
+
+		-
+			message: '#^Method App\\Payment\\Infrastructure\\Stripe\\StripeClient\:\:cancelPaymentIntent\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Payment/Infrastructure/Stripe/StripeClient.php
+
+		-
+			message: '#^Method App\\Payment\\Infrastructure\\Stripe\\StripeClient\:\:createCustomer\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Payment/Infrastructure/Stripe/StripeClient.php
+
+		-
+			message: '#^Method App\\Payment\\Infrastructure\\Stripe\\StripeClient\:\:createPaymentIntent\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Payment/Infrastructure/Stripe/StripeClient.php
+
+		-
+			message: '#^Method App\\Payment\\Infrastructure\\Stripe\\StripeClient\:\:createPaymentIntent\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Payment/Infrastructure/Stripe/StripeClient.php
+
+		-
+			message: '#^Method App\\Payment\\Infrastructure\\Stripe\\StripeClient\:\:createRefund\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Payment/Infrastructure/Stripe/StripeClient.php
+
+		-
+			message: '#^Method App\\Payment\\Infrastructure\\Stripe\\StripeClient\:\:deleteCustomer\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Payment/Infrastructure/Stripe/StripeClient.php
+
+		-
+			message: '#^Method App\\Payment\\Infrastructure\\Stripe\\StripeClient\:\:request\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Payment/Infrastructure/Stripe/StripeClient.php
+
+		-
+			message: '#^Method App\\Payment\\Infrastructure\\Stripe\\StripeClient\:\:request\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Payment/Infrastructure/Stripe/StripeClient.php
+
+		-
+			message: '#^Method App\\Payment\\Infrastructure\\Stripe\\StripeClient\:\:retrievePaymentIntent\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Payment/Infrastructure/Stripe/StripeClient.php
+
+		-
+			message: '#^Method App\\Payment\\Infrastructure\\Stripe\\StripeClient\:\:verifyAndDecodeWebhook\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Payment/Infrastructure/Stripe/StripeClient.php

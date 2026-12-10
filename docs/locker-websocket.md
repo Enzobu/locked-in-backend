@@ -159,7 +159,7 @@ En dev, le serveur tourne en mode debug : avec `--no-debug`, Symfony ne vérifie
 
 ## Production (#80)
 
-Ce que l'image et l'hébergement de production devront prévoir :
+Mis en œuvre par `compose.prod.yml` (service `locker-ws`, URL des cartes : `wss://<domaine>/locker-ws`), voir [deployment.md](deployment.md). Exigences :
 
 - **Un processus permanent supervisé** : un conteneur dédié avec la même image que l'API, commande `php bin/console app:locker:ws-server -vv`, `APP_ENV=prod` et `APP_DEBUG=0` (cache réchauffé au build de l'image), politique de redémarrage, et `GET /health` comme sonde. Sans Docker : une unité systemd (`Restart=always`) ou supervisord.
 - **Arrêt propre** : le serveur ferme les connexions (code 1001) sur `SIGTERM`/`SIGINT`, ce qui demande `ext-pcntl` (ajoutée au `Dockerfile`). Si l'image part de `php:*-apache`, remettre `STOPSIGNAL SIGTERM` (l'image Apache envoie `SIGWINCH`), et utiliser un init (`tini`, `init: true`) pour transmettre le signal.

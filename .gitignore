@@ -24,3 +24,12 @@
 ###> deptrac/deptrac ###
 /.deptrac.cache
 ###< deptrac/deptrac ###
+
+###> production deployment (docs/deployment.md) ###
+/docker/prod/*.env
+/docker/prod/jwt/
+###< production deployment ###
+
+###> quality tools (docs/quality.md) ###
+/tools/*/vendor/
+###< quality tools ###
