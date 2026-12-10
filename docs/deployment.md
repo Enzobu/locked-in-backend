@@ -11,8 +11,8 @@ Internet ──► caddy (80/443, TLS Let's Encrypt)
                ├── /locker-ws (upgrade WebSocket) ──► locker-ws  (app:locker:ws-server)
                └── tout le reste ─────────────────► app        (Apache + mod_php, :8080)
 
-réseau backend : app, worker, locker-ws, scheduler, migrate ──► database (MariaDB 11.8)
-réseau cache (interne) : app, worker, locker-ws, scheduler ──► redis (file des commandes casiers)
+réseau backend : app, worker, locker-ws, scheduler, cron, migrate ──► database (MariaDB 11.8)
+réseau cache (interne) : app, worker, locker-ws, scheduler, cron ──► redis (file des commandes casiers)
 ```
 
 Une seule image (`docker/prod/Dockerfile`) sert à tous les processus PHP ; seule
@@ -24,7 +24,8 @@ la commande change :
 | `app` | `apache2-foreground` (par défaut) | API HTTP, port 8080, sonde `GET /health`. |
 | `worker` | `messenger:consume $MESSENGER_CONSUME_TRANSPORTS` | Worker Messenger générique (`async` par défaut). Redémarre toutes les heures ou à 128 Mo. |
 | `locker-ws` | `app:locker:ws-server -vv` | Serveur WebSocket des cartes (#69). **Une seule instance.** Sonde `GET /health` interne. |
-| `scheduler` | `supercronic /etc/supercronic/crontab` | Tâches périodiques (`docker/prod/crontab`). |
+| `scheduler` | `messenger:consume scheduler_reservations` | Tâches du cycle de vie des réservations (Symfony Scheduler, `ReservationMaintenanceSchedule`). **Une seule instance.** |
+| `cron` | `supercronic /etc/supercronic/crontab` | Commandes qu'aucun planning Symfony ne lance encore (`docker/prod/crontab`). **Une seule instance.** |
 | `caddy` | — | Reverse proxy TLS, seul service exposé. |
 | `database`, `redis` | — | MariaDB (volume `database_data`) et Redis (sans persistance, mot de passe, réseau interne). |
 
@@ -94,7 +95,7 @@ contexte de build Docker : ils ne quittent jamais le serveur.
 ```bash
 git fetch && git checkout <commit ou tag>
 make prod-build          # image locked-in-backend:<commit> et :latest
-make prod-up             # migrations (service migrate), puis app, worker, locker-ws, scheduler, caddy
+make prod-up             # migrations (service migrate), puis app, worker, locker-ws, scheduler, cron, caddy
 make prod-ps             # état et santé des services
 make prod-logs           # journaux
 ```
@@ -135,16 +136,23 @@ déployer **le même commit** en production.
 
 ## Tâches périodiques
 
-`docker/prod/crontab` (heures UTC), exécuté par le service `scheduler` :
+| Fréquence | Commande | Lancée par |
+|---|---|---|
+| toutes les 5 min | `app:reservations:expire` (réservations impayées) | `scheduler` (Symfony Scheduler, #126) |
+| toutes les 5 min | `app:reservations:complete-ended` (réservations terminées) | `scheduler` |
+| toutes les heures | `app:reservations:retry-overtime` (dépassements refusés) | `scheduler` |
+| tous les jours à 3 h UTC | `app:customers:purge-deactivated` (RGPD) | `cron` (`docker/prod/crontab`) |
 
-| Fréquence | Commande |
-|---|---|
-| toutes les 5 min | `app:reservations:expire` (réservations impayées) |
-| tous les jours à 3 h | `app:customers:purge-deactivated` (RGPD) |
+Le planning `reservations` est la source de vérité pour les réservations ; il
+est *stateful* (cache applicatif) et rattrape une seule exécution manquée après
+un arrêt. Ce cache vit dans le conteneur : après un redéploiement, il repart de
+zéro, ce qui au pire relance une tâche plus tôt (elles sont idempotentes).
 
-Ajouter une tâche = ajouter une ligne au crontab et reconstruire l'image. Si le
-code passe un jour à Symfony Scheduler, ajouter `scheduler_default` à
-`MESSENGER_CONSUME_TRANSPORTS` et retirer la ligne du crontab.
+Une nouvelle tâche s'ajoute de préférence à un planning Symfony : un nouveau
+planning `#[AsSchedule('x')]` demande un service qui consomme `scheduler_x`
+(sur le modèle de `scheduler`). Le crontab ne sert qu'aux commandes sans
+planning ; une commande déplacée dans un planning doit en être retirée, sinon
+elle tourne deux fois.
 
 ## Worker Messenger
 
@@ -172,8 +180,10 @@ message en cours sur `SIGTERM` avant de s'arrêter.
 - **Docker comme gestionnaire de processus** : politiques `restart:
   unless-stopped` et sondes de santé ; `tini` (`init: true`) transmet `SIGTERM`
   aux processus PHP longs (l'image Apache utilise `SIGWINCH`).
-- **supercronic** plutôt que `symfony/scheduler` : pas de nouvelle dépendance
-  applicative, les commandes existent déjà et documentent leur fréquence.
+- **Symfony Scheduler pour les réservations** (choix de #126, service
+  `scheduler` identique au dev) ; **supercronic** seulement pour la purge RGPD,
+  qui n'a pas de planning : cron pensé pour les conteneurs, sans root, journaux
+  sur la sortie standard.
 - **Migrations en étape dédiée** (service `migrate`) plutôt que dans le point
   d'entrée : une seule exécution par déploiement, même avec plusieurs
   conteneurs PHP, et échec visible avant le démarrage du nouveau code.

@@ -3,7 +3,7 @@
 # Production image (#80). One image for every process of the stack
 # (compose.prod.yml): Apache + mod_php for the API (default command), and
 # the same code for the migrations, the Messenger worker, the locker WebSocket
-# server and the scheduler (other commands). See docs/deployment.md.
+# server, the scheduler and cron (other commands). See docs/deployment.md.
 #
 # Build from the repository root:
 #   docker build -f docker/prod/Dockerfile -t locked-in-backend .
@@ -24,7 +24,7 @@ COPY --from=php-extension-installer /usr/bin/install-php-extensions /usr/local/b
 RUN install-php-extensions intl opcache pcntl pdo_mysql redis-6.3.0 \
     && rm /usr/local/bin/install-php-extensions
 
-# Cron for containers (scheduler service): runs as an unprivileged user and
+# Cron for containers (cron service): runs as an unprivileged user and
 # logs to stdout. Checksums from the release notes of v0.2.51.
 ARG SUPERCRONIC_VERSION=v0.2.51
 RUN set -eux; \

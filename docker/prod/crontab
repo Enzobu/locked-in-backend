@@ -1,8 +1,8 @@
-# Periodic tasks of the scheduler service (supercronic, #80). Times are UTC.
+# Periodic tasks of the cron service (supercronic, #80). Times are UTC.
 # Each line runs in a fresh PHP process; output goes to the container logs.
-
-# Expire unpaid PENDING reservations and free their lockers (#73).
-*/5 * * * * php /var/www/bin/console app:reservations:expire --no-interaction
+# The reservation jobs are not here: Symfony Scheduler runs them (service
+# scheduler, ReservationMaintenanceSchedule). A job moved to a schedule must be
+# removed from this file.
 
 # Anonymize customer accounts deactivated for longer than the retention period (#66).
 0 3 * * * php /var/www/bin/console app:customers:purge-deactivated --no-interaction

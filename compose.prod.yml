@@ -38,7 +38,9 @@ x-app-environment: &app-environment
   MESSENGER_TRANSPORT_DSN: ${MESSENGER_TRANSPORT_DSN:-doctrine://default?auto_setup=0}
   LOCKER_WS_REDIS_DSN: redis://:${LOCKER_WS_REDIS_PASSWORD:?set LOCKER_WS_REDIS_PASSWORD}@redis:6379
   LOCKER_WS_LISTEN: 0.0.0.0:8080
-  LOCKER_WS_DEFAULT_DEVICE_ID: ${LOCKER_WS_DEFAULT_DEVICE_ID:-}
+  # Upgrades that did not reach Caddy over TLS are refused (#71).
+  LOCKER_WS_REQUIRE_TLS: ${LOCKER_WS_REQUIRE_TLS:-1}
+  LOCKER_DEVICE_OFFLINE_AFTER: ${LOCKER_DEVICE_OFFLINE_AFTER:-180}
 
 x-app: &app
   image: ${APP_IMAGE:-locked-in-backend:latest}
@@ -156,8 +158,18 @@ services:
       retries: 3
       start_period: 15s
 
-  # Periodic console commands (docker/prod/crontab), run by supercronic.
+  # Reservation lifecycle jobs (#74, #75: expiry, automatic completion,
+  # overtime retries), Symfony Scheduler (ReservationMaintenanceSchedule).
+  # One instance only, or every job would run twice.
   scheduler:
+    <<: *php-process
+    command: ["php", "bin/console", "messenger:consume", "scheduler_reservations", "--time-limit=3600", "--no-interaction", "-vv"]
+    healthcheck:
+      disable: true
+
+  # Console commands that no Symfony schedule runs yet (docker/prod/crontab),
+  # by supercronic. One instance only.
+  cron:
     <<: *php-process
     command: ["supercronic", "-passthrough-logs", "/etc/supercronic/crontab"]
     # supercronic is its own init: it reaps the commands and stops on SIGTERM.
