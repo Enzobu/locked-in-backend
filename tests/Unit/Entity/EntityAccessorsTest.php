@@ -15,6 +15,8 @@ use App\Device\Domain\Enum\LockerActionStatus;
 use App\Identity\Domain\Entity\Address;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Entity\User;
+use App\Payment\Domain\Enum\PaymentStatus;
+use App\Payment\Domain\Enum\RefundStatus;
 use PHPUnit\Framework\TestCase;
 
 final class EntityAccessorsTest extends TestCase
@@ -267,39 +269,36 @@ final class EntityAccessorsTest extends TestCase
             ->setDuration(90)
             ->setCustomer($customer)
             ->setLocker($locker)
-            ->setStatus(ReservationStatus::CONFIRMED)
             ->setPlannedAmountCents(1500)
-            ->setCurrency(' EUR ')
-            ->setPaymentIntentId('pi_123')
-            ->setPaymentStatus(' SUCCEEDED ')
-            ->setActualEndsAt($actualEndsAt)
-            ->setOvertimeMinutes(-5)
-            ->setOvertimeAmountCents(-10)
-            ->setOvertimePaymentIntentId('pi_overtime')
-            ->setOvertimePaymentStatus(' FAILED ')
-            ->setCancelledAt($actualEndsAt)
-            ->setRefundId('re_123')
-            ->setRefundStatus(' PENDING ');
+            ->setCurrency(' EUR ');
+        $reservation->recordPayment('pi_123', PaymentStatus::REQUIRES_PAYMENT_METHOD);
+        $reservation->confirmPayment();
+        $reservation->complete($actualEndsAt, -5, -10);
+        $reservation->recordOvertimePayment('pi_overtime', PaymentStatus::FAILED);
+        $reservation->recordRefund(RefundStatus::PENDING, 're_123');
 
         self::assertNull($reservation->getId());
         self::assertSame($startsAt, $reservation->getStartsAt());
         self::assertSame($startsAt, $reservation->getDate());
         self::assertSame(90, $reservation->getDuration());
         self::assertSame($customer, $reservation->getCustomer());
+        self::assertTrue($reservation->isOwnedBy($customer));
+        self::assertFalse($reservation->isOwnedBy(new Customer()));
         self::assertSame($locker, $reservation->getLocker());
-        self::assertSame(ReservationStatus::CONFIRMED, $reservation->getStatus());
+        self::assertSame(ReservationStatus::COMPLETED, $reservation->getStatus());
         self::assertSame(1500, $reservation->getPlannedAmountCents());
         self::assertSame('eur', $reservation->getCurrency());
         self::assertSame('pi_123', $reservation->getPaymentIntentId());
-        self::assertSame('succeeded', $reservation->getPaymentStatus());
+        self::assertSame(PaymentStatus::SUCCEEDED, $reservation->getPaymentStatus());
+        self::assertTrue($reservation->isPaid());
         self::assertSame($actualEndsAt, $reservation->getActualEndsAt());
         self::assertSame(0, $reservation->getOvertimeMinutes());
         self::assertSame(0, $reservation->getOvertimeAmountCents());
         self::assertSame('pi_overtime', $reservation->getOvertimePaymentIntentId());
-        self::assertSame('failed', $reservation->getOvertimePaymentStatus());
-        self::assertSame($actualEndsAt, $reservation->getCancelledAt());
+        self::assertSame(PaymentStatus::FAILED, $reservation->getOvertimePaymentStatus());
+        self::assertNull($reservation->getCancelledAt());
         self::assertSame('re_123', $reservation->getRefundId());
-        self::assertSame('pending', $reservation->getRefundStatus());
+        self::assertSame(RefundStatus::PENDING, $reservation->getRefundStatus());
         self::assertInstanceOf(\DateTimeImmutable::class, $reservation->getCreatedAt());
         self::assertInstanceOf(\DateTimeImmutable::class, $reservation->getUpdatedAt());
 

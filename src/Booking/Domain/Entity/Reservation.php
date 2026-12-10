@@ -2,30 +2,23 @@
 
 namespace App\Booking\Domain\Entity;
 
-use ApiPlatform\Metadata\ApiProperty;
-use ApiPlatform\Metadata\ApiResource;
-use ApiPlatform\Metadata\Delete;
-use ApiPlatform\Metadata\Get;
-use ApiPlatform\Metadata\GetCollection;
-use ApiPlatform\Metadata\Patch;
-use ApiPlatform\Metadata\Post;
 use App\Booking\Domain\Enum\ReservationStatus;
-use App\Booking\Infrastructure\Api\Processor\ReservationPatchProcessor;
-use App\Booking\Infrastructure\Api\Processor\ReservationPostProcessor;
+use App\Booking\Domain\Exception\InvalidReservationTransition;
 use App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository;
 use App\Catalog\Domain\Entity\Locker;
 use App\Identity\Domain\Entity\Customer;
+use App\Payment\Domain\Enum\PaymentStatus;
+use App\Payment\Domain\Enum\RefundStatus;
 use Doctrine\ORM\Mapping as ORM;
-use Symfony\Component\Validator\Constraints as Assert;
 
+/**
+ * A booking of a locker for a time window.
+ *
+ * The status only changes through the transition methods (cancel, expire,
+ * confirmPayment…), which enforce the allowed transitions. The API exposes
+ * ReservationResource, never this entity.
+ */
 #[ORM\Entity(repositoryClass: ReservationRepository::class)]
-#[ApiResource(operations: [
-    new Get(security: "object.getCustomer() == user"),
-    new GetCollection(security: "is_granted('ROLE_CUSTOMER')"),
-    new Post(processor: ReservationPostProcessor::class),
-    new Patch(security: "object.getCustomer() == user", processor: ReservationPatchProcessor::class),
-    new Delete(security: "object.getCustomer() == user"),
-])]
 #[ORM\HasLifecycleCallbacks]
 class Reservation
 {
@@ -35,23 +28,17 @@ class Reservation
     private ?int $id = null;
 
     #[ORM\Column]
-    #[Assert\NotNull(message: 'startsAt is required.')]
     private ?\DateTimeImmutable $startsAt = null;
 
     #[ORM\Column]
-    #[Assert\NotNull(message: 'endsAt is required.')]
-    #[Assert\GreaterThan(propertyPath: 'startsAt', message: 'endsAt must be greater than startsAt.')]
     private ?\DateTimeImmutable $endsAt = null;
 
     #[ORM\ManyToOne(inversedBy: 'reservations')]
     #[ORM\JoinColumn(nullable: false)]
-    // Customer is no longer an API resource (#103): it has no IRI and must not be embedded.
-    #[ApiProperty(readable: false, writable: false)]
     private ?Customer $customer = null;
 
     #[ORM\ManyToOne(inversedBy: 'reservations')]
     #[ORM\JoinColumn(nullable: false)]
-    #[Assert\NotNull(message: 'locker is required.')]
     private ?Locker $locker = null;
 
     #[ORM\Column(length: 50, enumType: ReservationStatus::class)]
@@ -66,8 +53,8 @@ class Reservation
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $paymentIntentId = null;
 
-    #[ORM\Column(length: 50)]
-    private string $paymentStatus = 'unpaid';
+    #[ORM\Column(length: 50, enumType: PaymentStatus::class)]
+    private PaymentStatus $paymentStatus = PaymentStatus::UNPAID;
 
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $actualEndsAt = null;
@@ -81,8 +68,8 @@ class Reservation
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $overtimePaymentIntentId = null;
 
-    #[ORM\Column(length: 50)]
-    private string $overtimePaymentStatus = 'none';
+    #[ORM\Column(length: 50, enumType: PaymentStatus::class)]
+    private PaymentStatus $overtimePaymentStatus = PaymentStatus::NONE;
 
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $cancelledAt = null;
@@ -90,14 +77,22 @@ class Reservation
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $refundId = null;
 
-    #[ORM\Column(length: 50, options: ['default' => 'none'])]
-    private string $refundStatus = 'none';
+    #[ORM\Column(length: 50, enumType: RefundStatus::class, options: ['default' => 'none'])]
+    private RefundStatus $refundStatus = RefundStatus::NONE;
 
     #[ORM\Column]
     private ?\DateTimeImmutable $createdAt = null;
 
     #[ORM\Column]
     private ?\DateTimeImmutable $updatedAt = null;
+
+    /**
+     * Statuses a reservation can be cancelled from.
+     */
+    public const CANCELLABLE_STATUSES = [
+        ReservationStatus::PENDING,
+        ReservationStatus::CONFIRMED,
+    ];
 
     public function __construct()
     {
@@ -193,13 +188,6 @@ class Reservation
         return $this->status;
     }
 
-    public function setStatus(ReservationStatus $status): static
-    {
-        $this->status = $status;
-
-        return $this;
-    }
-
     public function getCreatedAt(): ?\DateTimeImmutable
     {
         return $this->createdAt;
@@ -234,23 +222,9 @@ class Reservation
         return $this->paymentIntentId;
     }
 
-    public function setPaymentIntentId(?string $paymentIntentId): static
-    {
-        $this->paymentIntentId = $paymentIntentId;
-
-        return $this;
-    }
-
-    public function getPaymentStatus(): string
+    public function getPaymentStatus(): PaymentStatus
     {
         return $this->paymentStatus;
-    }
-
-    public function setPaymentStatus(string $paymentStatus): static
-    {
-        $this->paymentStatus = strtolower(trim($paymentStatus));
-
-        return $this;
     }
 
     public function getActualEndsAt(): ?\DateTimeImmutable
@@ -258,23 +232,9 @@ class Reservation
         return $this->actualEndsAt;
     }
 
-    public function setActualEndsAt(?\DateTimeImmutable $actualEndsAt): static
-    {
-        $this->actualEndsAt = $actualEndsAt;
-
-        return $this;
-    }
-
     public function getOvertimeMinutes(): int
     {
         return $this->overtimeMinutes;
-    }
-
-    public function setOvertimeMinutes(int $overtimeMinutes): static
-    {
-        $this->overtimeMinutes = max(0, $overtimeMinutes);
-
-        return $this;
     }
 
     public function getOvertimeAmountCents(): int
@@ -282,35 +242,14 @@ class Reservation
         return $this->overtimeAmountCents;
     }
 
-    public function setOvertimeAmountCents(int $overtimeAmountCents): static
-    {
-        $this->overtimeAmountCents = max(0, $overtimeAmountCents);
-
-        return $this;
-    }
-
     public function getOvertimePaymentIntentId(): ?string
     {
         return $this->overtimePaymentIntentId;
     }
 
-    public function setOvertimePaymentIntentId(?string $overtimePaymentIntentId): static
-    {
-        $this->overtimePaymentIntentId = $overtimePaymentIntentId;
-
-        return $this;
-    }
-
-    public function getOvertimePaymentStatus(): string
+    public function getOvertimePaymentStatus(): PaymentStatus
     {
         return $this->overtimePaymentStatus;
-    }
-
-    public function setOvertimePaymentStatus(string $overtimePaymentStatus): static
-    {
-        $this->overtimePaymentStatus = strtolower(trim($overtimePaymentStatus));
-
-        return $this;
     }
 
     public function getCancelledAt(): ?\DateTimeImmutable
@@ -318,40 +257,170 @@ class Reservation
         return $this->cancelledAt;
     }
 
-    public function setCancelledAt(?\DateTimeImmutable $cancelledAt): static
-    {
-        $this->cancelledAt = $cancelledAt;
-
-        return $this;
-    }
-
     public function getRefundId(): ?string
     {
         return $this->refundId;
     }
 
-    public function setRefundId(?string $refundId): static
-    {
-        $this->refundId = $refundId;
-
-        return $this;
-    }
-
-    public function getRefundStatus(): string
+    public function getRefundStatus(): RefundStatus
     {
         return $this->refundStatus;
-    }
-
-    public function setRefundStatus(string $refundStatus): static
-    {
-        $this->refundStatus = strtolower(trim($refundStatus));
-
-        return $this;
     }
 
     public function getUpdatedAt(): ?\DateTimeImmutable
     {
         return $this->updatedAt;
+    }
+
+    public function isOwnedBy(Customer $customer): bool
+    {
+        if ($this->customer === null) {
+            return false;
+        }
+
+        return $this->customer === $customer
+            || ($customer->getId() !== null && $this->customer->getId() === $customer->getId());
+    }
+
+    /**
+     * True when the initial payment went through.
+     */
+    public function isPaid(): bool
+    {
+        return $this->paymentStatus === PaymentStatus::SUCCEEDED && $this->paymentIntentId !== null;
+    }
+
+    // --- Transitions -------------------------------------------------------
+
+    /**
+     * Customer cancellation. Only an unstarted reservation (PENDING or
+     * CONFIRMED) can be cancelled; the refund is recorded by recordRefund().
+     *
+     * @throws InvalidReservationTransition
+     */
+    public function cancel(\DateTimeImmutable $now): void
+    {
+        if (!in_array($this->status, self::CANCELLABLE_STATUSES, true)) {
+            throw InvalidReservationTransition::cannot('cancelled', $this->status);
+        }
+
+        $this->status = ReservationStatus::CANCELLED;
+        $this->cancelledAt = $now;
+    }
+
+    /**
+     * Expires an unpaid PENDING reservation. Returns false (no change) otherwise.
+     */
+    public function expire(): bool
+    {
+        if ($this->status !== ReservationStatus::PENDING) {
+            return false;
+        }
+
+        $this->status = ReservationStatus::EXPIRED;
+
+        return true;
+    }
+
+    /**
+     * The initial payment succeeded. A PENDING reservation becomes CONFIRMED.
+     * A cancelled or expired reservation is never resurrected, and a reservation
+     * already in use or completed keeps its status (late or replayed event).
+     *
+     * Returns false when nothing changed.
+     */
+    public function confirmPayment(): bool
+    {
+        if (in_array($this->status, [ReservationStatus::CANCELLED, ReservationStatus::EXPIRED], true)) {
+            return false;
+        }
+
+        $this->paymentStatus = PaymentStatus::SUCCEEDED;
+        if ($this->status === ReservationStatus::PENDING) {
+            $this->status = ReservationStatus::CONFIRMED;
+        }
+
+        return true;
+    }
+
+    /**
+     * The initial payment failed or was cancelled by the provider: an
+     * unstarted reservation is cancelled.
+     */
+    public function failPayment(PaymentStatus $paymentStatus, \DateTimeImmutable $now): void
+    {
+        $this->paymentStatus = $paymentStatus;
+
+        if (in_array($this->status, self::CANCELLABLE_STATUSES, true)) {
+            $this->status = ReservationStatus::CANCELLED;
+            $this->cancelledAt = $now;
+        }
+    }
+
+    /**
+     * The customer starts using a confirmed reservation.
+     *
+     * @throws InvalidReservationTransition
+     */
+    public function start(): void
+    {
+        if ($this->status !== ReservationStatus::CONFIRMED) {
+            throw InvalidReservationTransition::cannot('started', $this->status);
+        }
+
+        $this->status = ReservationStatus::ACTIVE;
+    }
+
+    /**
+     * Closes a paid reservation and records the overtime to charge, if any.
+     *
+     * @throws InvalidReservationTransition when the reservation is not CONFIRMED or ACTIVE
+     */
+    public function complete(\DateTimeImmutable $actualEndsAt, int $overtimeMinutes, int $overtimeAmountCents): void
+    {
+        if (!in_array($this->status, ReservationStatus::paidAndOpen(), true)) {
+            throw InvalidReservationTransition::cannot('closed', $this->status);
+        }
+
+        $this->status = ReservationStatus::COMPLETED;
+        $this->actualEndsAt = $actualEndsAt;
+        $this->overtimeMinutes = max(0, $overtimeMinutes);
+        $this->overtimeAmountCents = max(0, $overtimeAmountCents);
+        $this->overtimePaymentStatus = $this->overtimeAmountCents > 0 ? PaymentStatus::PENDING : PaymentStatus::NONE;
+    }
+
+    // --- Payment records ---------------------------------------------------
+
+    /**
+     * Records the payment created for the initial amount.
+     */
+    public function recordPayment(?string $paymentIntentId, PaymentStatus $status): void
+    {
+        $this->paymentIntentId = $paymentIntentId;
+        $this->paymentStatus = $status;
+    }
+
+    /**
+     * Records the overtime charge (or its failure, with a null id).
+     */
+    public function recordOvertimePayment(?string $paymentIntentId, PaymentStatus $status): void
+    {
+        $this->overtimePaymentIntentId = $paymentIntentId;
+        $this->overtimePaymentStatus = $status;
+    }
+
+    /**
+     * Status update of the overtime charge reported by the provider.
+     */
+    public function updateOvertimePaymentStatus(PaymentStatus $status): void
+    {
+        $this->overtimePaymentStatus = $status;
+    }
+
+    public function recordRefund(RefundStatus $status, ?string $refundId = null): void
+    {
+        $this->refundStatus = $status;
+        $this->refundId = $refundId;
     }
 
     #[ORM\PrePersist]

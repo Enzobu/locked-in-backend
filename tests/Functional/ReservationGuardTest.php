@@ -98,27 +98,12 @@ final class ReservationGuardTest extends AbstractApiTestCase
         )->getStatusCode();
     }
 
-    public function testReschedulingIntoAnOverlapIsRejected(): void
-    {
-        $customer = $this->createCustomer();
-        $locker = $this->createLocker();
-        $token = $this->tokenFor($customer);
-
-        $this->book($token, $locker->getId(), $this->future(1, 10), $this->future(1, 12));
-        $b = $this->authedRequest('POST', '/api/reservations', $token, [
-            'locker' => '/api/lockers/'.$locker->getId(),
-            'startsAt' => $this->iso($this->future(1, 14)),
-            'endsAt' => $this->iso($this->future(1, 16)),
-        ])->toArray();
-
-        // Move B onto A's window -> must be rejected (PATCH cannot bypass the guard).
-        self::assertSame(
-            Response::HTTP_CONFLICT,
-            $this->reschedule($token, $b['id'], $this->future(1, 11), $this->future(1, 13)),
-        );
-    }
-
-    public function testReschedulingIntoAFreeSlotIsAllowed(): void
+    /**
+     * The window of a reservation cannot be changed by PATCH any more (#59: a
+     * paid reservation could be extended for free). Before #105 a reschedule
+     * was accepted when the new window was free.
+     */
+    public function testReschedulingIsRefused(): void
     {
         $customer = $this->createCustomer();
         $locker = $this->createLocker();
@@ -130,10 +115,13 @@ final class ReservationGuardTest extends AbstractApiTestCase
             'endsAt' => $this->iso($this->future(1, 12)),
         ])->toArray();
 
-        // Moving the reservation to a free window (only itself there) is fine.
         self::assertSame(
-            Response::HTTP_OK,
+            Response::HTTP_BAD_REQUEST,
             $this->reschedule($token, $a['id'], $this->future(1, 14), $this->future(1, 16)),
         );
+
+        $after = $this->authedRequest('GET', '/api/reservations/'.$a['id'], $token)->toArray();
+        self::assertSame($this->iso($this->future(1, 10)), $after['startsAt']);
+        self::assertSame($this->iso($this->future(1, 12)), $after['endsAt']);
     }
 }

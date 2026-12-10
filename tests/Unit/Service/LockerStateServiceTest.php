@@ -3,7 +3,7 @@
 namespace App\Tests\Unit\Service;
 
 use App\Booking\Application\LockerStateService;
-use App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository;
+use App\Booking\Domain\Repository\ReservationRepositoryInterface;
 use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Enum\LockerStatus;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -14,7 +14,7 @@ final class LockerStateServiceTest extends TestCase
 {
     private function service(bool $occupying, bool $active): LockerStateService
     {
-        $repository = $this->createStub(ReservationRepository::class);
+        $repository = $this->createStub(ReservationRepositoryInterface::class);
         $repository->method('hasOccupyingReservation')->willReturn($occupying);
         $repository->method('hasActiveReservation')->willReturn($active);
 

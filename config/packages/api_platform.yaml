@@ -2,13 +2,14 @@ api_platform:
     title: Hello API Platform
     version: 1.0.0
     # Migrated modules expose DTO resources from Infrastructure/Api/Resource.
-    # The other modules' entities still carry #[ApiResource] until #105 to #108.
+    # No entity carries #[ApiResource] any more (#101).
     mapping:
         paths:
             - '%kernel.project_dir%/src/Identity/Infrastructure/Api/Resource'
             - '%kernel.project_dir%/src/Device/Infrastructure/Api/Resource'
             - '%kernel.project_dir%/src/Catalog/Infrastructure/Api/Resource'
-            - '%kernel.project_dir%/src/Booking/Domain/Entity'
+            - '%kernel.project_dir%/src/Booking/Infrastructure/Api/Resource'
+            - '%kernel.project_dir%/src/Payment/Infrastructure/Api/Resource'
     formats:
         jsonld: ['application/ld+json']
         json: ['application/json']

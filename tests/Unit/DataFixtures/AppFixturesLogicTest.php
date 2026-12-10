@@ -8,6 +8,7 @@ use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Entity\LockerBay;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\DataFixtures\AppFixtures;
+use App\Payment\Domain\Enum\PaymentStatus;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -67,12 +68,12 @@ final class AppFixturesLogicTest extends TestCase
         $endsAt = new \DateTimeImmutable('2024-01-01 11:30:00');
 
         self::assertSame(1500, $this->invoke('computePlannedAmountCents', 1000, $startsAt, $endsAt));
-        self::assertSame('requires_payment_method', $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::PENDING));
-        self::assertSame('succeeded', $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::CONFIRMED));
-        self::assertSame('succeeded', $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::ACTIVE));
-        self::assertSame('succeeded', $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::COMPLETED));
-        self::assertSame('canceled', $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::CANCELLED));
-        self::assertSame('payment_failed', $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::EXPIRED));
+        self::assertSame(PaymentStatus::REQUIRES_PAYMENT_METHOD, $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::PENDING));
+        self::assertSame(PaymentStatus::SUCCEEDED, $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::CONFIRMED));
+        self::assertSame(PaymentStatus::SUCCEEDED, $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::ACTIVE));
+        self::assertSame(PaymentStatus::SUCCEEDED, $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::COMPLETED));
+        self::assertSame(PaymentStatus::CANCELED, $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::CANCELLED));
+        self::assertSame(PaymentStatus::FAILED, $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::EXPIRED));
     }
 
     public function testHydrateOvertimeFixtureDataBranches(): void
@@ -81,6 +82,8 @@ final class AppFixturesLogicTest extends TestCase
         $locker = (new Locker())->setPriceCents(1200)->setLockerBay($lockerBay);
         $reservation = (new Reservation())
             ->setEndsAt(new \DateTimeImmutable('2024-01-01 12:00:00'));
+        // hydrateOvertimeFixtureData() closes reservations, which must be paid first.
+        $reservation->confirmPayment();
 
         $this->invoke('hydrateOvertimeFixtureData', $reservation, $locker, ReservationStatus::ACTIVE, new FakeFixturesFaker());
         self::assertNull($reservation->getActualEndsAt());
@@ -89,12 +92,13 @@ final class AppFixturesLogicTest extends TestCase
         self::assertSame($reservation->getEndsAt(), $reservation->getActualEndsAt());
 
         $billable = (new Reservation())->setEndsAt(new \DateTimeImmutable('2024-01-01 12:00:00'));
+        $billable->confirmPayment();
         $this->invoke('hydrateOvertimeFixtureData', $billable, $locker, ReservationStatus::COMPLETED, new FakeFixturesFaker([30, 123456], [], [true, true]));
 
         self::assertSame(30, $billable->getOvertimeMinutes());
         self::assertGreaterThan(0, $billable->getOvertimeAmountCents());
         self::assertSame('pi_over_fixture_123456', $billable->getOvertimePaymentIntentId());
-        self::assertSame('succeeded', $billable->getOvertimePaymentStatus());
+        self::assertSame(PaymentStatus::SUCCEEDED, $billable->getOvertimePaymentStatus());
     }
 
     private function invoke(string $method, mixed ...$args): mixed
