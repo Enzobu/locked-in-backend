@@ -6,6 +6,8 @@ use App\Identity\Application\UpdateCustomerProfile\UpdateCustomerProfileCommand;
 use App\Identity\Domain\Entity\Customer;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
+use Symfony\Component\Serializer\Attribute\Context;
+use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 
 /**
  * Body of PATCH /api/customers. Every field is optional: an absent or null
@@ -41,6 +43,8 @@ final class UpdateCustomerProfileInput
 
     #[Assert\GreaterThanOrEqual('1900-01-01')]
     #[Assert\LessThan('today')]
+    // Calendar date, no time nor time zone (#85): YYYY-MM-DD.
+    #[Context([DateTimeNormalizer::FORMAT_KEY => '!Y-m-d'])]
     public ?\DateTimeImmutable $birthDate = null;
 
     #[Assert\Choice(choices: Customer::LOCALES)]

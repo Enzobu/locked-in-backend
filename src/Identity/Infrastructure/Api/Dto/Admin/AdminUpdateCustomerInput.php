@@ -5,6 +5,8 @@ namespace App\Identity\Infrastructure\Api\Dto\Admin;
 use App\Identity\Application\UpdateCustomerProfile\UpdateCustomerProfileCommand;
 use App\Identity\Infrastructure\Api\Dto\AddressInput;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Serializer\Attribute\Context;
+use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 
 /**
  * Body of PATCH /api/admin/customers/{id}: the profile fields of PATCH
@@ -27,6 +29,8 @@ final class AdminUpdateCustomerInput
     #[Assert\Length(max: 255, normalizer: 'trim')]
     public ?string $email = null;
 
+    // Calendar date, no time nor time zone (#85): YYYY-MM-DD.
+    #[Context([DateTimeNormalizer::FORMAT_KEY => '!Y-m-d'])]
     public ?\DateTimeImmutable $birthDate = null;
 
     #[Assert\Valid]

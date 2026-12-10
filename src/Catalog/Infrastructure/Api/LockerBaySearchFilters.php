@@ -4,6 +4,8 @@ namespace App\Catalog\Infrastructure\Api;
 
 use App\Catalog\Domain\Exception\InvalidAvailabilityWindow;
 use App\Catalog\Infrastructure\Doctrine\Search\GeoCircle;
+use App\Shared\Domain\Time\InvalidDateTime;
+use App\Shared\Domain\Time\Utc;
 use App\Shared\Infrastructure\Api\PaginatedCollection;
 
 /**
@@ -27,12 +29,6 @@ final class LockerBaySearchFilters
 
     public const DEFAULT_RADIUS_KM = 10.0;
     public const MAX_RADIUS_KM = 100.0;
-
-    /**
-     * ISO 8601 date and time with an explicit offset. A "+" left unencoded in
-     * the query string arrives as a space and is put back.
-     */
-    private const DATE_TIME_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:?\d{2})$/';
 
     /**
      * The requested window, null when neither bound is given.
@@ -113,15 +109,16 @@ final class LockerBaySearchFilters
 
     private static function dateTime(string $name, mixed $value): \DateTimeImmutable
     {
+        // A "+" left unencoded in the query string arrives as a space: put back.
         $value = \is_string($value) ? str_replace(' ', '+', trim($value)) : null;
-        if ($value === null || preg_match(self::DATE_TIME_PATTERN, $value) !== 1) {
-            throw InvalidAvailabilityWindow::because(sprintf('%s must be an ISO 8601 date and time with an offset, e.g. 2026-12-24T10:00:00+01:00.', $name));
+        if ($value === null) {
+            throw InvalidAvailabilityWindow::because(sprintf('%s must be an ISO 8601 date and time with an offset, e.g. %s.', $name, Utc::EXAMPLE));
         }
 
         try {
-            return new \DateTimeImmutable($value);
-        } catch (\Exception $e) {
-            throw InvalidAvailabilityWindow::because(sprintf('%s is not a valid date and time.', $name), $e);
+            return Utc::parse($value);
+        } catch (InvalidDateTime $e) {
+            throw InvalidAvailabilityWindow::because(sprintf('%s %s', $name, $e->getMessage()), $e);
         }
     }
 

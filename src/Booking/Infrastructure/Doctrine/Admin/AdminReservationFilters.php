@@ -7,7 +7,8 @@ use App\Shared\Infrastructure\Api\PaginatedCollection;
 
 /**
  * Filters of the admin reservation search (#88), read from the query
- * string. As everywhere in the admin API, an invalid value is ignored.
+ * string. As everywhere in the admin API, an invalid value is ignored,
+ * except a date without an offset or invalid (from, to): 400 (#85).
  */
 final readonly class AdminReservationFilters
 {
@@ -51,8 +52,8 @@ final readonly class AdminReservationFilters
             lockerBayId: PaginatedCollection::intFilter($context, 'lockerBayId'),
             lockerId: PaginatedCollection::intFilter($context, 'lockerId'),
             customerId: PaginatedCollection::intFilter($context, 'customerId'),
-            from: self::date(PaginatedCollection::stringFilter($context, 'from')),
-            to: self::date(PaginatedCollection::stringFilter($context, 'to')),
+            from: PaginatedCollection::dateTimeFilter($context, 'from'),
+            to: PaginatedCollection::dateTimeFilter($context, 'to'),
             period: \in_array($period, self::PERIODS, true) ? $period : null,
             overtimeOutstanding: PaginatedCollection::boolFilter($context, 'overtimeOutstanding'),
             disputed: PaginatedCollection::boolFilter($context, 'disputed'),
@@ -77,18 +78,5 @@ final readonly class AdminReservationFilters
         }
 
         return $statuses;
-    }
-
-    private static function date(?string $value): ?\DateTimeImmutable
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        try {
-            return new \DateTimeImmutable($value);
-        } catch (\Exception) {
-            return null;
-        }
     }
 }

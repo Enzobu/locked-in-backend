@@ -3,6 +3,8 @@
 namespace App\Identity\Infrastructure\Api\Dto;
 
 use App\Identity\Domain\Entity\Customer;
+use Symfony\Component\Serializer\Attribute\Context;
+use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 
 /**
  * Profile part of the data export. Never contains the password hash.
@@ -20,6 +22,8 @@ final class ExportedCustomerOutput
         public readonly ?string $phone,
         public readonly ?string $firstname,
         public readonly ?string $lastname,
+        // Calendar date, no time nor time zone (#85): YYYY-MM-DD.
+        #[Context([DateTimeNormalizer::FORMAT_KEY => '!Y-m-d'])]
         public readonly ?\DateTimeImmutable $birthDate,
         public readonly ?\DateTimeImmutable $createdAt,
         public readonly ?\DateTimeImmutable $updatedAt,

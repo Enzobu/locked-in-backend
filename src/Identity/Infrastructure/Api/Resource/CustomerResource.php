@@ -29,6 +29,8 @@ use App\Identity\Infrastructure\Api\Processor\UpdateCustomerProfileProcessor;
 use App\Identity\Infrastructure\Api\Processor\VerifyCustomerEmailProcessor;
 use App\Identity\Infrastructure\Api\Provider\CurrentCustomerProvider;
 use App\Identity\Infrastructure\Api\Provider\CustomerDataExportProvider;
+use Symfony\Component\Serializer\Attribute\Context;
+use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 
 /**
  * Customer account as exposed by the API: the authenticated customer's profile.
@@ -189,6 +191,8 @@ final class CustomerResource
         public readonly ?string $pendingEmail = null,
         public readonly ?string $firstname = null,
         public readonly ?string $lastname = null,
+        // Calendar date, no time nor time zone (#85): YYYY-MM-DD.
+        #[Context([DateTimeNormalizer::FORMAT_KEY => '!Y-m-d'])]
         public readonly ?\DateTimeImmutable $birthDate = null,
         public readonly ?string $phone = null,
         public readonly ?string $locale = null,
