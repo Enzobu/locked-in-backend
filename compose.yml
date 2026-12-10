@@ -1,17 +1,24 @@
+# Development stack only (production: compose.prod.yml).
+#
 # One stack per checkout: set COMPOSE_PROJECT_NAME (e.g. locked-in-104) to run
 # several worktrees side by side, each with its own containers and database
-# volume. Host ports can be moved with APACHE_PORT / PMA_PORT / LOCKER_WS_PORT
-# (and MAILPIT_UI_PORT when the optional `mail` profile is on).
+# volume. Host ports can be moved with APACHE_PORT / LOCKER_WS_PORT, and
+# PMA_PORT / MAILPIT_UI_PORT for the optional `tools` / `mail` profiles.
+#
+# Credentials: the dev-only values are in .env (read by Compose for the
+# interpolation below), never defaulted here. Every published port listens on
+# 127.0.0.1 only; DEV_BIND_ADDRESS=0.0.0.0 exposes the API and the WebSocket
+# server on the local network (phone, locker board), never phpMyAdmin.
 name: locked-in
 
 services:
   database:
     image: mariadb:11.8.5-ubi9
     environment:
-      - MARIADB_ROOT_PASSWORD=${MARIADB_ROOT_PASSWORD:-root_password}
-      - MARIADB_USER=${MARIADB_USER:-app}
-      - MARIADB_PASSWORD=${MARIADB_PASSWORD:-app_password}
-      - MARIADB_DATABASE=${MARIADB_DATABASE:-app}
+      - MARIADB_ROOT_PASSWORD=${MARIADB_ROOT_PASSWORD:?set MARIADB_ROOT_PASSWORD in .env}
+      - MARIADB_USER=${MARIADB_USER:?set MARIADB_USER in .env}
+      - MARIADB_PASSWORD=${MARIADB_PASSWORD:?set MARIADB_PASSWORD in .env}
+      - MARIADB_DATABASE=${MARIADB_DATABASE:?set MARIADB_DATABASE in .env}
     volumes:
       - database_data:/var/lib/mysql
       - ./docker/database/init:/docker-entrypoint-initdb.d:ro
@@ -21,15 +28,15 @@ services:
       - 3306
     restart: unless-stopped
 
+  # Optional database UI: `docker compose --profile tools up -d phpmyadmin`
+  # (or `make pma`). Local machine only, login form (no automatic login).
   phpmyadmin:
     image: phpmyadmin:5.2.3
+    profiles: ["tools"]
     ports:
-      - ${PMA_PORT:-15435}:80
+      - 127.0.0.1:${PMA_PORT:-15435}:80
     environment:
-      - PMA_ARBITRARY=1
       - PMA_HOST=database
-      - PMA_USER=${MARIADB_USER:-app}
-      - PMA_PASSWORD=${MARIADB_PASSWORD:-app_password}
     depends_on:
       - database
     networks:
@@ -46,9 +53,9 @@ services:
       - ./docker/apache/php.ini:/usr/local/etc/php/conf.d/php.custom.ini
       - ./docker/apache/.htaccess:/var/www/public/.htaccess
     ports:
-      - ${APACHE_PORT:-15436}:80
+      - ${DEV_BIND_ADDRESS:-127.0.0.1}:${APACHE_PORT:-15436}:80
     environment:
-      - LOCKER_WS_REDIS_PASSWORD=${LOCKER_WS_REDIS_PASSWORD:-redis_dev_password}
+      - LOCKER_WS_REDIS_PASSWORD=${LOCKER_WS_REDIS_PASSWORD:?set LOCKER_WS_REDIS_PASSWORD in .env}
     depends_on:
       - database
       - redis
@@ -61,9 +68,9 @@ services:
   # live a few seconds: no persistence. Reachable only on the internal network.
   redis:
     image: redis:8.2-alpine
-    command: ["redis-server", "--requirepass", "${LOCKER_WS_REDIS_PASSWORD:-redis_dev_password}", "--save", "", "--appendonly", "no"]
+    command: ["redis-server", "--requirepass", "${LOCKER_WS_REDIS_PASSWORD:?set LOCKER_WS_REDIS_PASSWORD in .env}", "--save", "", "--appendonly", "no"]
     environment:
-      - REDISCLI_AUTH=${LOCKER_WS_REDIS_PASSWORD:-redis_dev_password}
+      - REDISCLI_AUTH=${LOCKER_WS_REDIS_PASSWORD}
     networks:
       - locker_ws_network
     healthcheck:
@@ -89,9 +96,9 @@ services:
     volumes:
       - .:/var/www/
     ports:
-      - ${LOCKER_WS_PORT:-15437}:8080
+      - ${DEV_BIND_ADDRESS:-127.0.0.1}:${LOCKER_WS_PORT:-15437}:8080
     environment:
-      - LOCKER_WS_REDIS_PASSWORD=${LOCKER_WS_REDIS_PASSWORD:-redis_dev_password}
+      - LOCKER_WS_REDIS_PASSWORD=${LOCKER_WS_REDIS_PASSWORD}
       - LOCKER_WS_LISTEN=0.0.0.0:8080
     depends_on:
       database:
@@ -154,13 +161,18 @@ services:
     image: axllent/mailpit:v1.27.10
     profiles: ["mail"]
     ports:
-      - ${MAILPIT_UI_PORT:-15438}:8025
+      - 127.0.0.1:${MAILPIT_UI_PORT:-15438}:8025
     networks:
       - locked-in_network
     restart: unless-stopped
 
+  # Optional: forwards the Stripe test webhooks to the API. Compose does not
+  # read .env.local: export STRIPE_SECRET_KEY=sk_test_... first, then
+  # `docker compose --profile stripe up -d stripe-cli`. Its logs print the
+  # webhook secret (whsec_...) to put in .env.local.
   stripe-cli:
     image: stripe/stripe-cli:latest
+    profiles: ["stripe"]
     command: listen --forward-to http://apache:80/api/stripe/webhook
     environment:
       - STRIPE_API_KEY=${STRIPE_SECRET_KEY}

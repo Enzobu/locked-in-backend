@@ -19,10 +19,9 @@ jobs:
       - name: Start the stack
         run: docker compose up -d --build database apache redis
 
-      # Test environment: the dev environment needs a .env.local (DATABASE_URL)
-      # that only exists on the developers' machines.
+      # .env holds every dev default (#86): no .env.local is needed.
       - name: Install dependencies
-        run: docker compose exec -T -e APP_ENV=test apache composer install --no-interaction --prefer-dist --no-progress
+        run: docker compose exec -T apache composer install --no-interaction --prefer-dist --no-progress
 
       - name: Wait for the database
         run: |

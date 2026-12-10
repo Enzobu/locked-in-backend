@@ -127,7 +127,7 @@ docker compose logs -f locker-ws           # journaux du serveur (canal monolog 
 curl http://localhost:15437/health         # port publié : LOCKER_WS_PORT (15437 par défaut)
 ```
 
-Le conteneur `locker-ws` lit la même configuration qu'Apache (`.env`, `.env.local`) : `DATABASE_URL` et `TRUSTED_PROXIES` doivent y être définis comme pour Apache.
+Le conteneur `locker-ws` lit la même configuration qu'Apache (`.env`, puis `.env.local` s'il existe) : `DATABASE_URL` et `TRUSTED_PROXIES` ont leur valeur de dev dans `.env`. Le port n'écoute que sur `127.0.0.1` ; pour connecter une vraie carte depuis le réseau local, `export DEV_BIND_ADDRESS=0.0.0.0` avant `docker compose up -d` (voir [security.md](security.md)).
 
 Simuler une carte, depuis le conteneur Apache :
 
