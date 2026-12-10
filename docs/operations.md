@@ -52,6 +52,11 @@ actions du back-office) et toute réponse 5xx. Exemple :
 Niveaux : `INFO` (succès), `NOTICE` (4xx), `WARNING` (5xx ; l'exception est
 déjà journalisée et envoyée à Sentry par le framework).
 
+Ce journal technique ne remplace pas le **journal d'audit en base** des
+actions des opérateurs (#89, `GET /api/admin/audit-log`, voir
+[architecture.md](architecture.md#journal-daudit-89)), qui garde le compte,
+l'IP et le corps des écritures de l'API admin.
+
 **Aucune donnée sensible** : ni corps de requête, ni chaîne de requête, ni
 en-têtes, ni email, ni IP. Le compte est identifié par son id interne et son
 type (`customer` ou `backoffice`). L'IP du client figure dans le journal
