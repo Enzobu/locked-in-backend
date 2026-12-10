@@ -29,12 +29,20 @@ Each checkout can run its own stack (containers and database volume) by
 setting a distinct Compose project name, and moving the host ports if needed:
 
 ```bash
-export COMPOSE_PROJECT_NAME=locked-in-104 APACHE_PORT=25436 PMA_PORT=25435
+export COMPOSE_PROJECT_NAME=locked-in-104 APACHE_PORT=25436 PMA_PORT=25435 LOCKER_WS_PORT=25437
 make up && make test
 ```
 
 Without these variables the default project `locked-in` is used, with ports
-15436 (Apache) and 15435 (phpMyAdmin).
+15436 (Apache), 15435 (phpMyAdmin) and 15437 (locker WebSocket server).
+
+## Locker WebSocket server
+
+The locker boards connect to a separate long-running process,
+`php bin/console app:locker:ws-server` (service `locker-ws`), which receives
+the commands from the API through Redis (service `redis`). How to run it,
+the protocol and the production requirements:
+[docs/locker-websocket.md](docs/locker-websocket.md).
 
 ## Requirements
 

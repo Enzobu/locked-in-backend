@@ -1,0 +1,236 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Catalog\Domain\Entity\Locker;
+use App\Device\Application\OpenLocker\OpenLocker;
+use App\Device\Application\OpenLocker\OpenLockerCommand;
+use App\Device\Domain\Entity\LockerAction;
+use App\Device\Domain\Entity\LockerEvent;
+use App\Device\Domain\Enum\LockerActionStatus;
+use App\Device\Domain\Enum\LockerCommandOutcome;
+use App\Device\Infrastructure\Doctrine\Repository\LockerActionRepository;
+use App\Device\Infrastructure\WebSocket\PendingCommandRegistry;
+use App\Device\Infrastructure\WebSocket\WebSocketLockerGateway;
+use Redis;
+use Symfony\Component\Cache\Adapter\RedisAdapter;
+use Symfony\Component\Clock\NativeClock;
+use Symfony\Component\Process\Process;
+
+/**
+ * End to end, with real processes: the WebSocket server (app:locker:ws-server)
+ * and a fake locker board (tests/Double/Device/fake-locker-device.php) talk
+ * over a real socket; the API side goes through OpenLocker and the real
+ * WebSocketLockerGateway, and Redis carries the command and the answer.
+ *
+ * Needs the redis service of compose.yml (LOCKER_WS_REDIS_DSN, database 1 in
+ * the test env); skipped when Redis cannot be reached.
+ */
+final class LockerWebSocketServerTest extends AbstractApiTestCase
+{
+    private const START_TIMEOUT_SECONDS = 15;
+
+    private Redis $redis;
+    private int $port;
+    private ?Process $server = null;
+    private ?Process $device = null;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        try {
+            $redis = RedisAdapter::createConnection((string) ($_SERVER['LOCKER_WS_REDIS_DSN'] ?? $_ENV['LOCKER_WS_REDIS_DSN'] ?? ''));
+            \assert($redis instanceof Redis);
+            $redis->ping();
+        } catch (\Throwable $e) {
+            self::markTestSkipped('Redis is not reachable (start the redis service of compose.yml): '.$e->getMessage());
+        }
+
+        $this->redis = $redis;
+        $this->redis->del(PendingCommandRegistry::OUTBOX_KEY);
+        $this->port = $this->freePort();
+        $this->server = $this->startServer();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->device?->stop(1);
+        $this->server?->stop(3);
+        parent::tearDown();
+    }
+
+    public function testTheCommandReachesTheDeviceAndItsAnswerComesBack(): void
+    {
+        $locker = $this->lockerOn('it-board-1');
+        $this->device = $this->startDevice('it-board-1', 'opened');
+
+        $result = $this->openLocker()(new OpenLockerCommand($locker));
+
+        self::assertSame(LockerCommandOutcome::OPENED, $result->outcome, (string) $result->error);
+        self::assertSame('it-board-1', $result->deviceId);
+
+        // What the board received: the welcome, then the command.
+        $received = $this->deviceMessages();
+        self::assertSame(['type' => 'welcome', 'deviceId' => 'it-board-1'], $received[0]);
+        self::assertSame('command', $received[1]['type']);
+        self::assertSame('open', $received[1]['action']);
+        self::assertSame($locker->getId(), $received[1]['locker']);
+        self::assertMatchesRegularExpression('/^[0-9a-f-]{36}$/', $received[1]['correlationId']);
+        self::assertArrayNotHasKey('expiresAt', $received[1], 'routing data must not reach the device');
+
+        $this->em->clear();
+        $action = $this->em->getRepository(LockerAction::class)->findOneBy([]);
+        self::assertSame(LockerActionStatus::SUCCESS, $action?->getStatus());
+
+        // The server records the command's journey, and the board's presence
+        // on the lockers it drives (at identify time).
+        $events = $this->eventTypes($locker);
+        self::assertSame(['command_sent', 'command_result'], $events);
+        self::assertNotNull($this->em->find(Locker::class, $locker->getId())?->getLastSeenAt());
+    }
+
+    public function testTheDeviceAnswerIsTranslatedIntoAnOutcome(): void
+    {
+        $this->device = $this->startDevice('it-board-2', 'already_open');
+
+        $result = $this->openLocker()(new OpenLockerCommand($this->lockerOn('it-board-2')));
+
+        self::assertSame(LockerCommandOutcome::ALREADY_OPEN, $result->outcome);
+    }
+
+    public function testACommandForADisconnectedDeviceFailsWithoutWaiting(): void
+    {
+        $locker = $this->lockerOn('it-board-absent');
+
+        $startedAt = microtime(true);
+        $result = $this->openLocker()(new OpenLockerCommand($locker));
+
+        self::assertSame(LockerCommandOutcome::FAILED, $result->outcome);
+        self::assertSame('device_offline', $result->error);
+        self::assertLessThan(2.0, microtime(true) - $startedAt, 'the API must not wait for the timeout');
+        self::assertSame(['command_undeliverable'], $this->eventTypes($locker));
+    }
+
+    public function testAnExpiredCommandIsNeverDelivered(): void
+    {
+        $this->device = $this->startDevice('it-board-3', 'opened');
+        $locker = $this->lockerOn('it-board-3');
+
+        // As if the server had been down while the API was waiting.
+        $this->server?->stop(3);
+        $result = (new PendingCommandRegistry($this->redis, new NativeClock()))
+            ->dispatchAndWait('it-board-3', ['type' => 'command', 'action' => 'open', 'locker' => $locker->getId()], 300, $locker->getId());
+        self::assertNull($result);
+
+        $this->server = $this->startServer();
+        $this->device = $this->startDevice('it-board-3', 'opened');
+        $this->waitFor(fn (): bool => $this->eventTypes($locker) !== [], 'the expired command to be dropped');
+
+        self::assertSame(['command_expired'], $this->eventTypes($locker));
+        self::assertSame([['type' => 'welcome', 'deviceId' => 'it-board-3']], $this->deviceMessages());
+    }
+
+    private function openLocker(): OpenLocker
+    {
+        $gateway = new WebSocketLockerGateway(new PendingCommandRegistry($this->redis, new NativeClock()), 'it-default-board');
+
+        return new OpenLocker($gateway, new LockerActionRepository($this->em));
+    }
+
+    private function lockerOn(string $deviceId): Locker
+    {
+        $locker = $this->createLocker()->setDeviceId($deviceId);
+        $this->em->flush();
+
+        return $locker;
+    }
+
+    private function startServer(): Process
+    {
+        $server = new Process(
+            ['php', 'bin/console', 'app:locker:ws-server', '--env=test', '-vv', '--listen=127.0.0.1:'.$this->port],
+            \dirname(__DIR__, 2),
+        );
+        $server->start();
+        $this->waitFor(fn (): bool => $this->health($server) !== null, 'the WebSocket server to listen');
+
+        return $server;
+    }
+
+    private function startDevice(string $deviceId, string $status): Process
+    {
+        $device = new Process(
+            ['php', 'tests/Double/Device/fake-locker-device.php', 'ws://127.0.0.1:'.$this->port.'/', $deviceId, $status],
+            \dirname(__DIR__, 2),
+        );
+        $device->start();
+        $this->waitFor(fn (): bool => ($this->health()['devices'] ?? 0) > 0, 'the fake device to identify');
+
+        return $device;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function health(?Process $server = null): ?array
+    {
+        $server ??= $this->server;
+        if ($server !== null && !$server->isRunning()) {
+            self::fail("The WebSocket server stopped:\n".$server->getOutput().$server->getErrorOutput());
+        }
+
+        $body = @file_get_contents('http://127.0.0.1:'.$this->port.'/health');
+
+        return \is_string($body) ? json_decode($body, true) : null;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function deviceMessages(): array
+    {
+        $lines = array_filter(explode("\n", (string) $this->device?->getOutput()));
+
+        return array_values(array_filter(array_map(
+            static fn (string $line): mixed => json_decode($line, true)['received'] ?? null,
+            $lines,
+        )));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function eventTypes(Locker $locker): array
+    {
+        $this->em->clear();
+        $events = $this->em->getRepository(LockerEvent::class)->findBy(['locker' => $locker->getId()], ['id' => 'ASC']);
+
+        return array_map(static fn (LockerEvent $event): string => (string) $event->getType(), $events);
+    }
+
+    private function waitFor(callable $condition, string $what): void
+    {
+        $deadline = microtime(true) + self::START_TIMEOUT_SECONDS;
+        while (microtime(true) < $deadline) {
+            if ($condition()) {
+                return;
+            }
+            usleep(50_000);
+        }
+
+        self::fail(\sprintf("Timed out waiting for %s.\nServer output:\n%s%s", $what, $this->server?->getOutput(), $this->server?->getErrorOutput()));
+    }
+
+    private function freePort(): int
+    {
+        $socket = stream_socket_server('tcp://127.0.0.1:0');
+        \assert($socket !== false);
+        $name = (string) stream_socket_get_name($socket, false);
+        fclose($socket);
+
+        return (int) substr($name, strrpos($name, ':') + 1);
+    }
+}

@@ -29,6 +29,7 @@ RUN docker-php-ext-configure gd --with-freetype --with-jpeg && \
     intl \
     mbstring \
     opcache \
+    pcntl \
     pdo_mysql \
     zip
 
