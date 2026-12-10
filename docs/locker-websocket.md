@@ -96,8 +96,14 @@ Ce que l'image et l'hébergement de production devront prévoir :
 - **Arrêt propre** : le serveur ferme les connexions (code 1001) sur `SIGTERM`/`SIGINT`, ce qui demande `ext-pcntl` (ajoutée au `Dockerfile`). Si l'image part de `php:*-apache`, remettre `STOPSIGNAL SIGTERM` (l'image Apache envoie `SIGWINCH`), et utiliser un init (`tini`, `init: true`) pour transmettre le signal.
 - **Une seule instance** du serveur par base Redis : la file d'entrée est partagée, une deuxième instance prendrait des commandes destinées à des cartes connectées à la première et répondrait `device_offline`. Pour monter en charge, il faudra router par appareil (une file par instance et une table `deviceId → instance` dans Redis).
 - **Redis** avec mot de passe, non exposé publiquement, sans persistance nécessaire (les commandes vivent quelques secondes). `LOCKER_WS_REDIS_DSN` en secret.
-- **TLS** : les cartes doivent se connecter en `wss://` ; la terminaison TLS se fait au reverse proxy, qui transmet l'upgrade WebSocket (en-têtes `Upgrade`/`Connection`, délai d'inactivité supérieur aux 30 s du ping). C'est une tâche de #71.
+- **TLS** : les cartes doivent se connecter en `wss://` ; la terminaison TLS se fait au reverse proxy, qui transmet l'upgrade WebSocket (en-têtes `Upgrade`/`Connection`, délai d'inactivité supérieur aux 30 s du ping), mais pas `/health`. C'est une tâche de #71.
 - **Journaux** : canal monolog `locker_ws`. Avec la configuration `prod` actuelle, `-vv` envoie les messages `info` sur la sortie standard (handler `console`) et les erreurs partent aussi sur la sortie d'erreur en JSON (handler `nested`).
+
+## Décisions
+
+- **Image Redis : `redis` officielle (8.x).** Sa licence (RSALv2, SSPLv1 ou AGPLv3, au choix) n'impose rien pour un usage interne sans modification et sans revente de Redis comme service, ce qui est notre cas. Si la licence devient un problème, Valkey (BSD) la remplace sans changer de code (même protocole, mêmes clients).
+- **`GET /health` reste sans authentification** : il ne renvoie que des compteurs, sans identifiant d'appareil. En production, le reverse proxy ne transmet aux cartes que l'upgrade WebSocket, et la sonde interroge `/health` depuis le réseau privé ou le conteneur (#80).
+- **Une connexion en double remplace l'ancienne** : sans authentification, refuser la nouvelle connexion bloquerait une vraie carte qui se reconnecte avant que le serveur ait vu la coupure. #71 pourra la refuser une fois les cartes authentifiées.
 
 ## Hors périmètre, porte laissée ouverte
 
