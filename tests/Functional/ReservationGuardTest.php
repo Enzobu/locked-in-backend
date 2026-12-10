@@ -2,7 +2,7 @@
 
 namespace App\Tests\Functional;
 
-use App\Enum\LockerStatus;
+use App\Catalog\Domain\Enum\LockerStatus;
 use Symfony\Component\HttpFoundation\Response;
 
 /**

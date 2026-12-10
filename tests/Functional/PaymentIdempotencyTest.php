@@ -2,7 +2,7 @@
 
 namespace App\Tests\Functional;
 
-use App\Entity\Reservation;
+use App\Booking\Domain\Entity\Reservation;
 use Symfony\Component\HttpFoundation\Response;
 
 /**

@@ -2,8 +2,8 @@
 
 namespace App\Tests\Functional;
 
-use App\Entity\Address;
-use App\Repository\CustomerRepository;
+use App\Identity\Domain\Entity\Address;
+use App\Identity\Infrastructure\Doctrine\Repository\CustomerRepository;
 use Symfony\Component\HttpFoundation\Response;
 
 final class RegistrationTest extends AbstractApiTestCase

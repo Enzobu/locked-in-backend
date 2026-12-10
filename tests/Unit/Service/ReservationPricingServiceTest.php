@@ -2,9 +2,9 @@
 
 namespace App\Tests\Unit\Service;
 
-use App\Entity\Locker;
-use App\Entity\LockerBay;
-use App\Service\ReservationPricingService;
+use App\Booking\Domain\Service\ReservationPricingService;
+use App\Catalog\Domain\Entity\Locker;
+use App\Catalog\Domain\Entity\LockerBay;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 

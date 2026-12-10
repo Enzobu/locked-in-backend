@@ -2,13 +2,13 @@
 
 namespace App\Tests\Functional;
 
+use App\Catalog\Domain\Entity\Company;
+use App\Catalog\Domain\Entity\Locker;
+use App\Catalog\Domain\Entity\LockerBay;
+use App\Catalog\Domain\Entity\Specification;
 use App\DataFixtures\AppFixtures;
-use App\Entity\Company;
-use App\Entity\Customer;
-use App\Entity\Locker;
-use App\Entity\LockerBay;
-use App\Entity\Specification;
-use App\Entity\User;
+use App\Identity\Domain\Entity\Customer;
+use App\Identity\Domain\Entity\User;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 final class AppFixturesTest extends AbstractApiTestCase

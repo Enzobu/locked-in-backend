@@ -2,10 +2,10 @@
 
 namespace App\Tests\Unit\Service\Locker;
 
-use App\Entity\Locker;
-use App\Service\Locker\LockerCommandResult;
-use App\Service\Locker\LockerCommandService;
-use App\Service\Locker\LockerGatewayInterface;
+use App\Catalog\Domain\Entity\Locker;
+use App\Device\Application\LockerCommandService;
+use App\Device\Domain\Port\LockerCommandResult;
+use App\Device\Domain\Port\LockerGatewayInterface;
 use PHPUnit\Framework\TestCase;
 
 final class LockerCommandServiceTest extends TestCase

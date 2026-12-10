@@ -2,9 +2,9 @@
 
 namespace App\Tests\Functional;
 
-use App\Entity\Reservation;
-use App\Enum\LockerStatus;
-use App\Enum\ReservationStatus;
+use App\Booking\Domain\Entity\Reservation;
+use App\Booking\Domain\Enum\ReservationStatus;
+use App\Catalog\Domain\Enum\LockerStatus;
 use Symfony\Component\HttpFoundation\Response;
 
 final class StripePaymentControllerCoverageTest extends AbstractApiTestCase

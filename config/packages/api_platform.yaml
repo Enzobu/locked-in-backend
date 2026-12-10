@@ -1,6 +1,13 @@
 api_platform:
     title: Hello API Platform
     version: 1.0.0
+    # Entities still carry #[ApiResource] until the DTO migration (#103 to #108).
+    mapping:
+        paths:
+            - '%kernel.project_dir%/src/Identity/Domain/Entity'
+            - '%kernel.project_dir%/src/Catalog/Domain/Entity'
+            - '%kernel.project_dir%/src/Booking/Domain/Entity'
+            - '%kernel.project_dir%/src/Device/Domain/Entity'
     formats:
         jsonld: ['application/ld+json']
         json: ['application/json']

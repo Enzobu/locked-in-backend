@@ -2,19 +2,19 @@
 
 namespace App\Tests\Unit\Entity;
 
-use App\Entity\Address;
-use App\Entity\Company;
-use App\Entity\Customer;
-use App\Entity\Locker;
-use App\Entity\LockerAction;
-use App\Entity\LockerBay;
-use App\Entity\LockerEvent;
-use App\Entity\Reservation;
-use App\Entity\Specification;
-use App\Entity\User;
-use App\Enum\LockerActionStatus;
-use App\Enum\LockerStatus;
-use App\Enum\ReservationStatus;
+use App\Booking\Domain\Entity\Reservation;
+use App\Booking\Domain\Enum\ReservationStatus;
+use App\Catalog\Domain\Entity\Company;
+use App\Catalog\Domain\Entity\Locker;
+use App\Catalog\Domain\Entity\LockerBay;
+use App\Catalog\Domain\Entity\Specification;
+use App\Catalog\Domain\Enum\LockerStatus;
+use App\Device\Domain\Entity\LockerAction;
+use App\Device\Domain\Entity\LockerEvent;
+use App\Device\Domain\Enum\LockerActionStatus;
+use App\Identity\Domain\Entity\Address;
+use App\Identity\Domain\Entity\Customer;
+use App\Identity\Domain\Entity\User;
 use PHPUnit\Framework\TestCase;
 
 final class EntityAccessorsTest extends TestCase

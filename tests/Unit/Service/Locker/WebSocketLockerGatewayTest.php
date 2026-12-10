@@ -2,9 +2,9 @@
 
 namespace App\Tests\Unit\Service\Locker;
 
-use App\Entity\Locker;
-use App\Service\Locker\WebSocketLockerGateway;
-use App\WebSocket\PendingCommandRegistry;
+use App\Catalog\Domain\Entity\Locker;
+use App\Device\Infrastructure\WebSocket\PendingCommandRegistry;
+use App\Device\Infrastructure\WebSocket\WebSocketLockerGateway;
 use PHPUnit\Framework\TestCase;
 use Redis;
 use Symfony\Component\HttpFoundation\Response;

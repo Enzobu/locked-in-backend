@@ -2,10 +2,10 @@
 
 namespace App\Tests\Unit\Service;
 
-use App\Entity\Locker;
-use App\Enum\LockerStatus;
-use App\Repository\ReservationRepository;
-use App\Service\Locker\LockerStateService;
+use App\Booking\Application\LockerStateService;
+use App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository;
+use App\Catalog\Domain\Entity\Locker;
+use App\Catalog\Domain\Enum\LockerStatus;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
