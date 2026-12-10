@@ -30,6 +30,9 @@ final class AdminUpdateCustomerInput
     #[Assert\Length(max: 255, normalizer: 'trim')]
     public ?string $email = null;
 
+    // Same rules as the customer's own profile.
+    #[Assert\GreaterThanOrEqual('1900-01-01')]
+    #[Assert\LessThan('today')]
     // Calendar date, no time nor time zone (#85): YYYY-MM-DD.
     #[Context([DateTimeNormalizer::FORMAT_KEY => '!Y-m-d'])]
     public ?\DateTimeImmutable $birthDate = null;
