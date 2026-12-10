@@ -25,6 +25,7 @@ use App\Identity\Infrastructure\Api\Provider\CurrentBackOfficeUserProvider;
             openapi: new OpenApiOperation(
                 summary: 'Get current authenticated back-office user',
                 description: 'Returns the identity, effective roles (role hierarchy applied) and company of the back-office user associated with the admin JWT token.',
+                extensionProperties: ['x-apiplatform-tag' => 'admin'],
             ),
         ),
     ],
