@@ -82,7 +82,7 @@ final class CustomerResourceLockdownTest extends AbstractApiTestCase
         self::assertArrayNotHasKey('companies', $embedded);
     }
 
-    public function testLockerActionNoLongerExposesTheRequestingCustomer(): void
+    public function testLockerActionIsNoLongerReachable(): void
     {
         $customer = $this->createCustomer('owner@test.com', 'password');
         $locker = $this->createLocker();
@@ -94,11 +94,11 @@ final class CustomerResourceLockdownTest extends AbstractApiTestCase
         $this->em->persist($action);
         $this->em->flush();
 
+        // #106: LockerAction is no longer an API resource at all.
         $response = $this->client->request('GET', '/api/locker_actions/'.$action->getId(), [
             'headers' => ['Authorization' => 'Bearer '.$this->tokenFor($customer), 'Accept' => 'application/json'],
         ]);
 
-        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
-        self::assertArrayNotHasKey('requestedByCustomer', $response->toArray());
+        self::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
     }
 }

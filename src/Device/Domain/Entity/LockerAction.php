@@ -2,19 +2,19 @@
 
 namespace App\Device\Domain\Entity;
 
-use ApiPlatform\Metadata\ApiProperty;
-use ApiPlatform\Metadata\ApiResource;
 use App\Booking\Domain\Entity\Reservation;
 use App\Catalog\Domain\Entity\Locker;
 use App\Device\Domain\Enum\LockerActionStatus;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Entity\User;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Serializer\Annotation\Ignore;
 
 #[ORM\Entity]
-#[ApiResource]
 class LockerAction
 {
+    public const TYPE_OPEN = 'open';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -33,12 +33,15 @@ class LockerAction
     #[ORM\ManyToOne]
     private ?Reservation $reservation = null;
 
+    // LockerAction is no longer an API resource (#106), but the Locker resource
+    // (Catalog) still describes its actions in the OpenAPI schema: never expose
+    // the requesting accounts (password hash included) through it.
     #[ORM\ManyToOne]
+    #[Ignore]
     private ?User $requestedByUser = null;
 
-    // Customer is no longer an API resource (#103): it has no IRI and must not be embedded.
     #[ORM\ManyToOne]
-    #[ApiProperty(readable: false, writable: false)]
+    #[Ignore]
     private ?Customer $requestedByCustomer = null;
 
     #[ORM\Column]

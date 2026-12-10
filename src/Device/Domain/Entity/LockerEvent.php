@@ -2,13 +2,11 @@
 
 namespace App\Device\Domain\Entity;
 
-use ApiPlatform\Metadata\ApiResource;
 use App\Booking\Domain\Entity\Reservation;
 use App\Catalog\Domain\Entity\Locker;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
-#[ApiResource]
 class LockerEvent
 {
     #[ORM\Id]
