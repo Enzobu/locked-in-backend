@@ -8,6 +8,7 @@ use App\Booking\Domain\Repository\ReservationRepositoryInterface;
 use App\Catalog\Domain\Entity\Locker;
 use App\Identity\Domain\Entity\Customer;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -40,29 +41,51 @@ class ReservationRepository extends ServiceEntityRepository implements Reservati
 
     /**
      * The customer's reservation with this id, null when it does not exist or
-     * belongs to someone else.
+     * belongs to someone else. The embedded locker is loaded in the same query.
      */
     public function findOneOwnedBy(int $id, Customer $customer): ?Reservation
     {
-        return $this->findOneBy(['id' => $id, 'customer' => $customer]);
+        return $this->ownedWithLocker($customer)
+            ->andWhere('r.id = :id')
+            ->setParameter('id', $id)
+            ->getQuery()
+            ->getOneOrNullResult();
     }
 
     /**
-     * One page of the customer's reservations, in id order.
+     * One page of the customer's reservations, most recent first (startsAt,
+     * then id, descending). The locker, its specification, bay, company and
+     * address are fetched in the same query: a page costs two queries (count
+     * and page), whatever its size.
      *
      * @return Paginator<Reservation>
      */
     public function paginateOwnedBy(Customer $customer, int $offset, int $limit): Paginator
     {
-        $query = $this->createQueryBuilder('r')
-            ->andWhere('r.customer = :customer')
-            ->setParameter('customer', $customer)
-            ->orderBy('r.id', 'ASC')
+        $query = $this->ownedWithLocker($customer)
+            ->orderBy('r.startsAt', 'DESC')
+            ->addOrderBy('r.id', 'DESC')
             ->setFirstResult($offset)
             ->setMaxResults($limit)
             ->getQuery();
 
         return new Paginator($query, fetchJoinCollection: false);
+    }
+
+    /**
+     * Reservations of the customer, with every relation embedded by the API
+     * (all to-one, so the joins never multiply rows).
+     */
+    private function ownedWithLocker(Customer $customer): QueryBuilder
+    {
+        return $this->createQueryBuilder('r')
+            ->innerJoin('r.locker', 'l')->addSelect('l')
+            ->leftJoin('l.specification', 's')->addSelect('s')
+            ->leftJoin('l.lockerBay', 'b')->addSelect('b')
+            ->leftJoin('b.company', 'c')->addSelect('c')
+            ->leftJoin('c.address', 'a')->addSelect('a')
+            ->andWhere('r.customer = :customer')
+            ->setParameter('customer', $customer);
     }
 
     /**

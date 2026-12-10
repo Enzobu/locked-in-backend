@@ -254,7 +254,7 @@ final class EntityAccessorsTest extends TestCase
         $bay->onPreUpdate();
     }
 
-    public function testReservationAccessorsAndDerivedDuration(): void
+    public function testReservationAccessorsAndPublicCode(): void
     {
         $startsAt = new \DateTimeImmutable('2024-01-01 10:00:00');
         $endsAt = new \DateTimeImmutable('2024-01-01 12:00:00');
@@ -265,8 +265,6 @@ final class EntityAccessorsTest extends TestCase
         $reservation = (new Reservation())
             ->setStartsAt($startsAt)
             ->setEndsAt($endsAt)
-            ->setDate($startsAt)
-            ->setDuration(90)
             ->setCustomer($customer)
             ->setLocker($locker)
             ->setPlannedAmountCents(1500)
@@ -279,8 +277,8 @@ final class EntityAccessorsTest extends TestCase
 
         self::assertNull($reservation->getId());
         self::assertSame($startsAt, $reservation->getStartsAt());
-        self::assertSame($startsAt, $reservation->getDate());
-        self::assertSame(90, $reservation->getDuration());
+        self::assertSame($endsAt, $reservation->getEndsAt());
+        self::assertNull($reservation->getPublicCode());
         self::assertSame($customer, $reservation->getCustomer());
         self::assertTrue($reservation->isOwnedBy($customer));
         self::assertFalse($reservation->isOwnedBy(new Customer()));
@@ -302,7 +300,8 @@ final class EntityAccessorsTest extends TestCase
         self::assertInstanceOf(\DateTimeImmutable::class, $reservation->getCreatedAt());
         self::assertInstanceOf(\DateTimeImmutable::class, $reservation->getUpdatedAt());
 
-        self::assertNull((new Reservation())->getDuration());
+        (new \ReflectionProperty(Reservation::class, 'id'))->setValue($reservation, 42);
+        self::assertSame('RES-42', $reservation->getPublicCode());
         $reservation->onPrePersist();
         $reservation->onPreUpdate();
     }

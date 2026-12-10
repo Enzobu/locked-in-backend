@@ -13,6 +13,7 @@ use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Infrastructure\Api\Dto\CloseReservationOutput;
 use App\Booking\Infrastructure\Api\Dto\CreateReservationInput;
+use App\Booking\Infrastructure\Api\Dto\ReservedLockerOutput;
 use App\Booking\Infrastructure\Api\Dto\UpdateReservationInput;
 use App\Booking\Infrastructure\Api\Processor\CloseReservationProcessor;
 use App\Booking\Infrastructure\Api\Processor\CreateReservationProcessor;
@@ -26,6 +27,10 @@ use App\Payment\Domain\Enum\RefundStatus;
  * A customer's reservation as exposed by the API. The Reservation entity is
  * never serialized nor deserialized directly: statuses and amounts are only
  * changed by the server (#59).
+ *
+ * The locker is embedded with its specification, bay, company and address, so
+ * the mobile app reads a page of reservations in one request (#77). The
+ * customer is never embedded: it is always the authenticated one.
  */
 #[ApiResource(
     shortName: 'Reservation',
@@ -37,6 +42,15 @@ use App\Payment\Domain\Enum\RefundStatus;
         new GetCollection(
             security: "is_granted('ROLE_CUSTOMER')",
             provider: ReservationCollectionProvider::class,
+            paginationItemsPerPage: self::ITEMS_PER_PAGE,
+            paginationClientItemsPerPage: true,
+            paginationMaximumItemsPerPage: self::MAXIMUM_ITEMS_PER_PAGE,
+            openapi: new OpenApiOperation(
+                summary: 'List the authenticated customer\'s reservations',
+                description: 'Most recent first (startsAt descending, then id descending). '
+                    .self::ITEMS_PER_PAGE.' reservations per page by default, `itemsPerPage` capped at '
+                    .self::MAXIMUM_ITEMS_PER_PAGE.'. The locker is embedded with its specification, bay, company and address.',
+            ),
         ),
         new Post(
             security: "is_granted('ROLE_CUSTOMER')",
@@ -81,14 +95,18 @@ use App\Payment\Domain\Enum\RefundStatus;
 )]
 final class ReservationResource
 {
+    public const ITEMS_PER_PAGE = 30;
+    public const MAXIMUM_ITEMS_PER_PAGE = 100;
+
     public function __construct(
         #[ApiProperty(identifier: true)]
         public readonly ?int $id = null,
+        // Code shown to the customer ("RES-42").
+        #[ApiProperty(example: 'RES-42')]
+        public readonly ?string $publicForm = null,
         public readonly ?\DateTimeImmutable $startsAt = null,
         public readonly ?\DateTimeImmutable $endsAt = null,
-        // IRI of the locker.
-        #[ApiProperty(openapiContext: ['type' => 'string', 'format' => 'iri-reference', 'example' => '/api/lockers/1'])]
-        public readonly ?string $locker = null,
+        public readonly ?ReservedLockerOutput $locker = null,
         public readonly ?ReservationStatus $status = null,
         public readonly ?int $plannedAmountCents = null,
         public readonly ?string $currency = null,
@@ -104,21 +122,19 @@ final class ReservationResource
         public readonly ?RefundStatus $refundStatus = null,
         public readonly ?\DateTimeImmutable $createdAt = null,
         public readonly ?\DateTimeImmutable $updatedAt = null,
-        // Aliases of startsAt and of the duration in minutes, kept for the mobile app (#77).
-        public readonly ?\DateTimeImmutable $date = null,
-        public readonly ?int $duration = null,
     ) {
     }
 
     public static function fromEntity(Reservation $reservation): self
     {
-        $lockerId = $reservation->getLocker()?->getId();
+        $locker = $reservation->getLocker();
 
         return new self(
             id: $reservation->getId(),
+            publicForm: $reservation->getPublicCode(),
             startsAt: $reservation->getStartsAt(),
             endsAt: $reservation->getEndsAt(),
-            locker: $lockerId !== null ? '/api/lockers/'.$lockerId : null,
+            locker: $locker !== null ? ReservedLockerOutput::fromEntity($locker) : null,
             status: $reservation->getStatus(),
             plannedAmountCents: $reservation->getPlannedAmountCents(),
             currency: $reservation->getCurrency(),
@@ -134,8 +150,6 @@ final class ReservationResource
             refundStatus: $reservation->getRefundStatus(),
             createdAt: $reservation->getCreatedAt(),
             updatedAt: $reservation->getUpdatedAt(),
-            date: $reservation->getDate(),
-            duration: $reservation->getDuration(),
         );
     }
 }

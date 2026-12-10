@@ -11,8 +11,9 @@ use App\Booking\Infrastructure\Api\Resource\ReservationResource;
 use App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository;
 
 /**
- * GET /api/reservations: the authenticated customer's reservations, paginated
- * with API Platform's settings.
+ * GET /api/reservations: the authenticated customer's reservations, most
+ * recent first, with the locker embedded. Paginated with the operation's
+ * settings (page, itemsPerPage).
  *
  * @implements ProviderInterface<ReservationResource>
  */

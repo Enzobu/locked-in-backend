@@ -53,6 +53,8 @@ class LockerRepository extends ServiceEntityRepository implements LockerReposito
         $qb = $this->createQueryBuilder('l')
             ->innerJoin('l.lockerBay', 'b')->addSelect('b')
             ->innerJoin('l.specification', 's')->addSelect('s')
+            ->leftJoin('b.company', 'c')->addSelect('c')
+            ->leftJoin('c.address', 'a')->addSelect('a')
             ->orderBy('l.id', 'ASC')
             ->setFirstResult($offset)
             ->setMaxResults($limit);
