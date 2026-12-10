@@ -17,6 +17,12 @@ under `/api/admin/*` (JWT from `POST /api/admin/login`). The API documentation
 (Swagger UI) is at `/api/docs`. Test accounts are listed in
 [docs/test-accounts.md](docs/test-accounts.md).
 
+## Database
+
+The schema is built by the Doctrine migrations only (`make db-reset`,
+`make db-migrate`, `make test-init`), never by `doctrine:schema:update`. See
+[docs/database.md](docs/database.md) to create a database or add a migration.
+
 ## Several worktrees in parallel
 
 Each checkout can run its own stack (containers and database volume) by

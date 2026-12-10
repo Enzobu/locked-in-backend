@@ -107,7 +107,7 @@ Légende : ✅ fait · ⚠️ partiel/fragile · ❌ absent.
 
 ### Transverse / infra
 - **[P1] CI back** (le front a déjà sa CI ; ajouter lint + tests PHP côté back).
-- **[P1] Migrations rejouables.** Une seule migration (`Version20260403095459`) qui suppose un schéma initial déjà présent. Régénérer un jeu propre pour provisionner une base vierge en prod.
+- ~~**[P1] Migrations rejouables.**~~ ✅ #79 : migration initiale complète, schéma construit par les seules migrations (voir [database.md](database.md)).
 - **[P1] Build prod front paramétré** (script/CI qui passe `--dart-define` URL + clés, signe l'APK/IPA).
 - **[P1] Doc API** : figer l'OpenAPI généré par API Platform pour aligner front/back (collection Postman déjà présente).
 
@@ -149,7 +149,7 @@ Légende : ✅ fait · ⚠️ partiel/fragile · ❌ absent.
 - [ ] Retirer le `_isActive => true` de test (`reservation_detail_screen.dart`)
 
 **Transverse**
-- [ ] Jeu de migrations rejouable sur base vierge
+- [x] Jeu de migrations rejouable sur base vierge (#79)
 - [ ] Tests back sur les chemins critiques (résa, paiement, auth)
 - [ ] Healthcheck + reporting d'erreurs (Sentry)
 
