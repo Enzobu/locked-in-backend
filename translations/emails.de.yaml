@@ -108,3 +108,15 @@ incident_reported:
     type_door_wont_close: 'die Tür schließt nicht'
     type_locker_damaged: 'beschädigtes Schließfach'
     type_other: 'anderes Problem'
+invoice:
+    number: 'Nummer'
+    issued_at: 'Ausstellungsdatum'
+    attached: 'Das Dokument ist dieser E-Mail als PDF beigefügt. Sie finden es auch in der App.'
+invoice_issued:
+    subject: 'Ihre Rechnung %number%'
+    intro: 'Vielen Dank für Ihre Reservierung %code%. Hier ist Ihre Rechnung.'
+    amount: 'Bezahlter Betrag inkl. MwSt.'
+credit_note_issued:
+    subject: 'Ihre Gutschrift %number%'
+    intro: 'Ihre Reservierung %code% wurde erstattet. Hier ist die entsprechende Gutschrift, die die Rechnung %invoice% ganz oder teilweise storniert.'
+    amount: 'Erstatteter Betrag inkl. MwSt.'

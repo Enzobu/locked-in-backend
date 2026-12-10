@@ -23,6 +23,8 @@ use App\Booking\Infrastructure\Api\Provider\ReservationCollectionProvider;
 use App\Booking\Infrastructure\Api\Provider\ReservationProvider;
 use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Enum\RefundStatus;
+use App\Payment\Domain\Service\VatBreakdown;
+use App\Payment\Domain\Service\VatRate;
 
 /**
  * A customer's reservation as exposed by the API. The Reservation entity is
@@ -171,7 +173,12 @@ final class ReservationResource
         public readonly ?\DateTimeImmutable $endsAt = null,
         public readonly ?ReservedLockerOutput $locker = null,
         public readonly ?ReservationStatus $status = null,
+        // Price paid, including tax, then its breakdown (#91).
         public readonly ?int $plannedAmountCents = null,
+        public readonly ?int $plannedAmountExcludingTaxCents = null,
+        public readonly ?int $plannedVatAmountCents = null,
+        // VAT rate in basis points: 2000 = 20 %.
+        public readonly ?int $vatRateBasisPoints = null,
         public readonly ?string $currency = null,
         public readonly ?PaymentStatus $paymentStatus = null,
         public readonly ?\DateTimeImmutable $actualEndsAt = null,
@@ -191,6 +198,7 @@ final class ReservationResource
     public static function fromEntity(Reservation $reservation): self
     {
         $locker = $reservation->getLocker();
+        $amounts = VatBreakdown::fromIncludingTax($reservation->getPlannedAmountCents(), VatRate::LOCKER_RENTAL);
 
         return new self(
             id: $reservation->getId(),
@@ -200,6 +208,9 @@ final class ReservationResource
             locker: $locker !== null ? ReservedLockerOutput::fromEntity($locker) : null,
             status: $reservation->getStatus(),
             plannedAmountCents: $reservation->getPlannedAmountCents(),
+            plannedAmountExcludingTaxCents: $amounts->excludingTaxCents,
+            plannedVatAmountCents: $amounts->vatCents,
+            vatRateBasisPoints: $amounts->rateBasisPoints,
             currency: $reservation->getCurrency(),
             paymentStatus: $reservation->getPaymentStatus(),
             actualEndsAt: $reservation->getActualEndsAt(),

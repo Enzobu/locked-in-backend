@@ -1,0 +1,13 @@
+{# Invoice or credit note sent to the customer, PDF attached (#91). #}
+{% extends 'email/layout.html.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+    <p>{{ (kind ~ '.intro')|trans({'%code%': document.reservationCode, '%invoice%': document.creditedNumber}) }}</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0;border:1px solid #e4e4e7;border-radius:6px;font-size:14px;">
+        <tr><td style="padding:8px 12px;color:#71717a;">{{ 'invoice.number'|trans }}</td><td style="padding:8px 12px;font-weight:bold;">{{ document.number }}</td></tr>
+        <tr><td style="padding:8px 12px;color:#71717a;">{{ 'invoice.issued_at'|trans }}</td><td style="padding:8px 12px;">{{ document.issuedAt }}</td></tr>
+        <tr><td style="padding:8px 12px;color:#71717a;">{{ 'booking.reservation'|trans }}</td><td style="padding:8px 12px;">{{ document.reservationCode }}</td></tr>
+        <tr><td style="padding:8px 12px;color:#71717a;">{{ (kind ~ '.amount')|trans }}</td><td style="padding:8px 12px;font-weight:bold;">{{ document.amount }}</td></tr>
+    </table>
+    <p>{{ 'invoice.attached'|trans }}</p>
+{% endblock %}

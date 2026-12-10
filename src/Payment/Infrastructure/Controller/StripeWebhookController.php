@@ -9,6 +9,7 @@ use App\Payment\Application\HandlePaymentEvent\HandlePaymentEventCommand;
 use App\Payment\Application\HandleRefundEvent\HandleRefundEvent;
 use App\Payment\Application\HandleRefundEvent\HandleRefundEventCommand;
 use App\Payment\Application\PaymentEventDeduplicator;
+use App\Payment\Application\SyncInvoices\SyncInvoices;
 use App\Payment\Infrastructure\Stripe\InvalidStripeWebhook;
 use App\Payment\Infrastructure\Stripe\StripeWebhookVerifier;
 use Psr\Log\LoggerInterface;
@@ -27,6 +28,10 @@ use Symfony\Component\Routing\Attribute\Route;
  *    redelivered event is acknowledged without being handled again.
  * 3. Delegates to HandlePaymentEvent (payment_intent.*), HandleRefundEvent
  *    (charge.refunded, refund.*, #76) or HandleDisputeEvent (charge.dispute.*).
+ * 4. After a payment or refund event, issues the invoice or credit note the
+ *    reservation is now due (#91), in a transaction of its own: an invoicing
+ *    error is logged and never fails the event (app:invoices:sync issues the
+ *    document later).
  *
  * Every authenticated event is acknowledged with 200 so Stripe stops retrying,
  * including events that are ignored or match no reservation. A handling
@@ -48,6 +53,7 @@ final class StripeWebhookController
         private readonly HandlePaymentEvent $handlePaymentEvent,
         private readonly HandleRefundEvent $handleRefundEvent,
         private readonly HandleDisputeEvent $handleDisputeEvent,
+        private readonly SyncInvoices $invoices,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -100,6 +106,8 @@ final class StripeWebhookController
 
             return new JsonResponse(['message' => 'Reservation not found for payment intent.'], Response::HTTP_OK);
         }
+
+        $this->issueDocuments($eventType, $object, $eventId);
 
         return new JsonResponse(['received' => true], Response::HTTP_OK);
     }
@@ -226,6 +234,35 @@ final class StripeWebhookController
             disputeId: self::id($object['id'] ?? null),
             amountCents: is_int($amount) ? $amount : null,
         );
+    }
+
+    /**
+     * Issues the documents due once the event changed the reservation (#91).
+     *
+     * @param array<mixed> $object
+     */
+    private function issueDocuments(string $eventType, array $object, string $eventId): void
+    {
+        $isPayment = in_array($eventType, self::PAYMENT_EVENTS, true);
+        if (!$isPayment && $eventType !== 'charge.refunded' && !str_starts_with($eventType, 'refund.')) {
+            return;
+        }
+
+        $paymentId = self::id($isPayment ? ($object['id'] ?? null) : ($object['payment_intent'] ?? null));
+        if ($paymentId === null) {
+            return;
+        }
+
+        try {
+            $this->invoices->forPayment($paymentId);
+        } catch (\Throwable $e) {
+            $this->logger->critical('Documents of payment {payment} could not be issued after event {event}: {error}', [
+                'payment' => $paymentId,
+                'event' => $eventId,
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
+        }
     }
 
     private static function badRequest(string $message): JsonResponse

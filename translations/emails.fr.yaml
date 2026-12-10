@@ -108,3 +108,15 @@ incident_reported:
     type_door_wont_close: 'la porte ne se ferme pas'
     type_locker_damaged: 'casier endommagé'
     type_other: 'autre problème'
+invoice:
+    number: 'Numéro'
+    issued_at: "Date d'émission"
+    attached: 'Le document est joint à cet email au format PDF. Vous le retrouvez aussi dans l’application.'
+invoice_issued:
+    subject: 'Votre facture %number%'
+    intro: 'Merci pour votre réservation %code%. Voici votre facture.'
+    amount: 'Montant payé TTC'
+credit_note_issued:
+    subject: 'Votre avoir %number%'
+    intro: 'Votre réservation %code% a été remboursée. Voici l’avoir correspondant, qui annule tout ou partie de la facture %invoice%.'
+    amount: 'Montant remboursé TTC'
