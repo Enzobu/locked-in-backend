@@ -8,7 +8,7 @@ PHP.
 
 The code is organised as a modular monolith (`Identity`, `Catalog`, `Booking`,
 `Payment`, `Device`, `Shared`), each module split into `Domain`, `Application`
-and `Infrastructure` layers. Boundaries are checked by deptrac in CI.
+and `Infrastructure` layers. Boundaries are checked by deptrac, run locally before each push.
 See [docs/architecture.md](docs/architecture.md).
 
 ## Requirements

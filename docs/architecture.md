@@ -61,7 +61,7 @@ Les règles 1 à 5 sont vérifiées automatiquement par [deptrac](https://github
 
 - Configuration : [`deptrac.yaml`](../deptrac.yaml). Une couche deptrac par couple module/couche (`Booking_Domain`, `Booking_Application`…), plus `BackOffice`, `DataFixtures` et `Http` (types `HttpFoundation` et exceptions `HttpKernel`).
 - Baseline : [`deptrac.baseline.yaml`](../deptrac.baseline.yaml), qui liste les violations existantes au moment de #102.
-- CI : job `deptrac` dans [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). Il échoue sur toute violation absente de la baseline.
+- Vérification **en local, avant chaque push** : la CI n'est plus déclenchée automatiquement. Le workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) (tests, deptrac, php-cs-fixer) reste lançable à la main depuis l'onglet Actions. deptrac échoue sur toute violation absente de la baseline.
 
 En local :
 
@@ -114,4 +114,4 @@ Autres écarts non détectables par deptrac :
 - Une nouvelle entité va dans `src/<Module>/Domain/Entity`. Si elle appartient à un module qui n'a pas encore d'entité (`Payment`, `Shared`), ajouter le mapping Doctrine correspondant.
 - Un nouveau cas d'usage va dans `src/<Module>/Application`, une classe par cas d'usage, sans type HTTP.
 - Un appel à un système externe passe par une interface dans `Domain/Port` et une implémentation dans `Infrastructure`.
-- Lancer `vendor/bin/deptrac analyse` avant d'ouvrir la PR.
+- Avant chaque push : `make test` et `docker compose exec apache vendor/bin/deptrac analyse`.

@@ -1,8 +1,8 @@
 name: CI
 
+# Manual only: checks (tests, deptrac, php-cs-fixer) are run locally before
+# each push. Run this workflow from the Actions tab when needed.
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 jobs:
