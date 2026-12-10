@@ -133,9 +133,6 @@ l'image (`doctrine:fixtures:load` n'existe pas en prod).
   pas casser les volumes de base existants.
 - **stripe-cli** est optionnel (profil `stripe`) : il redémarrait en boucle sans
   clé de test.
-- **Postman** : les environnements versionnés ne contiennent plus ni mot de
-  passe ni URL de serveur réel. Renseigner la valeur *courante* (non
-  partagée) de `customerPassword` dans Postman.
 - **Makefile** : les cibles qui pouvaient détruire des données hors du projet
   ont été supprimées (`prune` : `docker system prune --volumes` sur toute la
   machine ; `rm-symfony` : suppression du code ; `init`/`init-symfony`, restes du

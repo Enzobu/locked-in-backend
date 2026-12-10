@@ -2,7 +2,7 @@
 
 Le backend est un **monolithe modulaire** avec un découpage hexagonal léger. Le code est rangé par contexte métier (module), puis par couche. La cible et les décisions sont décrites dans l'epic #101 ; ce document décrit la structure en place et les règles à respecter.
 
-> **État de transition.** La structure a été posée par #102, par un déplacement mécanique sans changement de comportement. `Identity` a été migré vers la cible par #103 : c'est le [modèle de référence](#modèle-dapi-référence--identity) pour les modules suivants. `Device` a été migré par #106 (voir [Port vers un système externe](#port-vers-un-système-externe-référence--device)), `Catalog` par #104 (ressources en [lecture seule](#ressources-en-lecture-seule-référence--catalog)), `Booking` et `Payment` par #105 (voir [Transitions d'état et transactions](#transitions-détat-et-transactions-booking)). L'API admin, à parité avec le back office Twig, est livrée par #108 (voir [API admin](#api-admin-108)). Les écarts restants sont listés dans [Écarts connus](#écarts-connus) et seront résorbés par les sous-tickets #104 à #109.
+La migration vers cette structure est terminée (#102 à #109) : chaque module suit le [modèle de référence](#modèle-dapi-référence--identity), aucune entité n'est exposée directement, la baseline deptrac est vide et le backend ne sert que des API (l'API admin [remplace](#api-admin-108) l'ancien back office Twig, supprimé par #109). Les écarts qui restent sont listés dans [Écarts connus](#écarts-connus).
 
 ## Modules
 
@@ -288,7 +288,7 @@ Toutes les erreurs suivent le format API Platform (`application/problem+json`, m
 - **Déconnexion** : le JWT reste signé mais son identifiant (l'ancien email) ne correspond plus à aucun compte : 401 à la requête suivante. L'email peut servir à un nouveau compte.
 - **Export** : jamais le hash du mot de passe ni les rôles ; uniquement les données liées au client du jeton (aucun identifiant dans l'URL). Contrairement au modèle de lecture des réservations (#77), l'export inclut les identifiants Stripe (`paymentId`, `overtimePaymentId`, `refundId`, `paymentProviderCustomerId`) : la portabilité porte sur toutes les données du client, et ces références lui permettent de rapprocher ses paiements.
 - **Essais de mot de passe** : seuls les échecs consomment le limiteur `password_confirmation` (5 par 15 minutes et par client). Au-delà, même le bon mot de passe reçoit 429 jusqu'à la fin de la fenêtre, pour qu'un jeton volé ne permette pas de deviner le mot de passe.
-- **Purge** : vise les comptes désactivés par un administrateur (`isDeleted`, posé par l'ancien back office Twig et désormais par `POST /api/admin/customers/{id}/deactivate`, #108), qui gardaient toutes leurs données. `PurgeDeactivatedCustomers` passe par le même `AnonymizeCustomer`. Un compte bloqué (réservation ouverte, Stripe indisponible) est ignoré et retenté au passage suivant. Durée par défaut : 12 mois.
+- **Purge** : vise les comptes désactivés par un administrateur (`isDeleted`, posé par `POST /api/admin/customers/{id}/deactivate`, #108), qui gardaient toutes leurs données. `PurgeDeactivatedCustomers` passe par le même `AnonymizeCustomer`. Un compte bloqué (réservation ouverte, Stripe indisponible) est ignoré et retenté au passage suivant. Durée par défaut : 12 mois.
 
 ### Décisions de conservation (#66)
 
@@ -482,7 +482,7 @@ L'API du back office, sous `/api/admin/*`, remplace le back office Twig (#109). 
 - **Ce qui est réservé à `ROLE_ADMIN`** (403 pour un opérateur) : sociétés, création et modification des baies et des casiers, cartes (enrôlement, configuration, secret, câblage, suppression) et spécifications (#89), écriture sur les clients, utilisateurs back office. Un opérateur ouvre à distance les casiers de sa société (#89). Déclaré par `security: "is_granted('ROLE_ADMIN')"` sur l'opération.
 - **Clients** : un opérateur lit les clients qui ont au moins une réservation sur un casier de sa société, en lecture seule.
 - **Statut d'un casier** : jamais saisi, sauf la mise hors service (`outOfOrder`, #72). Les autres statuts suivent les réservations et la présence de la carte (voir [locker-websocket.md](locker-websocket.md#ce-que-le-serveur-enregistre)).
-- **Prix, durées et majoration** : un opérateur fixe le prix (en centimes) des casiers de sa société et les durées et la majoration de ses baies ; un admin aussi, sur toutes les baies (le Twig interdisait la majoration aux admins, incohérence relevée par #89).
+- **Prix, durées et majoration** : un opérateur fixe le prix (en centimes) des casiers de sa société et les durées et la majoration de ses baies ; un admin aussi, sur toutes les baies (#89).
 - La liste complète des routes et de leurs règles d'accès est dans la PR #108 et dans la documentation OpenAPI.
 
 ### Conventions
@@ -592,7 +592,7 @@ Pas de création automatique d'incident quand un casier passe hors ligne : la d�
 
 - Configuration : [`deptrac.yaml`](../deptrac.yaml). Une couche deptrac par couple module/couche (`Booking_Domain`, `Booking_Application`…), plus `DataFixtures` et `Http` (types `HttpFoundation` et exceptions `HttpKernel`).
 - Baseline : [`deptrac.baseline.yaml`](../deptrac.baseline.yaml), qui listait les violations existantes au moment de #102. Elle est vide depuis #105.
-- Vérification **en local, avant chaque push** : la CI n'est plus déclenchée automatiquement. Le workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) (tests, deptrac, php-cs-fixer) reste lançable à la main depuis l'onglet Actions. deptrac échoue sur toute violation absente de la baseline.
+- Vérification **en local, avant chaque push**, par `make deptrac` (inclus dans `make check`, voir [quality.md](quality.md)) : il n'y a pas de CI automatique. deptrac échoue sur toute violation absente de la baseline.
 
 En local :
 
@@ -620,7 +620,7 @@ Autres écarts non détectables par deptrac :
 
 - `Booking` lit et verrouille les casiers via `Domain/Repository/LockerLookupInterface` (implémentation Doctrine dans `Booking/Infrastructure`), plutôt que via `LockerRepositoryInterface` de `Catalog`, pour garder le verrou pessimiste dans la transaction de réservation.
 - Une réservation `ACTIVE` non clôturée bloque l'ouverture du casier par la réservation suivante (409) jusqu'à sa clôture automatique, 2 heures après sa fin (#74).
-- API admin (#108) : #88 (gestion des réservations), #99 (incidents) et #89 (ouverture à distance, état temps réel, cartes, spécifications, journal d'audit) sont livrés, voir [Gestion des réservations](#gestion-des-réservations-88) et [Opérations sur les casiers](#opérations-sur-les-casiers-89). La suppression et la création de clients, la suppression de sociétés, baies et casiers, et la saisie manuelle de `lastSeenAt`, possibles dans le Twig, ne sont pas reprises (hors liste de #108).
+- API admin (#108) : #88 (gestion des réservations), #99 (incidents) et #89 (ouverture à distance, état temps réel, cartes, spécifications, journal d'audit) sont livrés, voir [Gestion des réservations](#gestion-des-réservations-88) et [Opérations sur les casiers](#opérations-sur-les-casiers-89). L'API admin ne propose ni la création ni la suppression de clients, ni la suppression de sociétés, de baies ou de casiers, ni la saisie manuelle de `lastSeenAt` (hors liste de #108).
 - Incidents (#99) : la résolution `remote_opened` n'ouvre rien, elle enregistre une ouverture faite par `POST /api/admin/lockers/{id}/open` (#89). L'email `reservation_cancelled` d'une annulation admin sans remboursement reprend le texte « non remboursable » de #76.
 
 ## Configuration liée à la structure
@@ -642,4 +642,4 @@ Autres écarts non détectables par deptrac :
 - Un nouveau cas d'usage va dans `src/<Module>/Application/<CasDUsage>/`, une classe par cas d'usage avec sa commande, sans type HTTP.
 - Un nouvel endpoint suit le [modèle de référence](#modèle-dapi-référence--identity) : ressource DTO, DTO d'entrée validé, provider ou processor qui appelle le cas d'usage.
 - Un appel à un système externe passe par une interface dans `Domain/Port` et une implémentation dans `Infrastructure`.
-- Avant chaque push : `make test` et `docker compose exec apache vendor/bin/deptrac analyse`.
+- Avant chaque push : `make check` (voir [quality.md](quality.md)).

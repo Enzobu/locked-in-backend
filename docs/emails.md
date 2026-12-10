@@ -17,6 +17,7 @@ Par défaut `MAILER_DSN=null://null` : les emails sont jetés. Pour les lire :
 ```bash
 docker compose --profile mail up -d            # démarre aussi mailpit
 echo 'MAILER_DSN=smtp://mailpit:1025' >> .env.local
+docker compose restart messenger-worker        # le worker relit .env.local
 ```
 
 L'interface est sur `http://localhost:${MAILPIT_UI_PORT:-15438}`. Mailpit est optionnel (profil `mail`) : sans le profil, il n'est pas démarré et ne prend aucun port.
