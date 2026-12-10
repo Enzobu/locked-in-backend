@@ -45,6 +45,14 @@ Emails are queued with Messenger and sent by a worker (service
 in `.env.local`. Provider, DNS (SPF, DKIM), templates and languages:
 [docs/emails.md](docs/emails.md).
 
+## Push notifications
+
+Push notifications (reservation reminders, confirmation, cancellation) go
+through Firebase Cloud Messaging, queued like the emails. They are disabled
+until `FCM_CREDENTIALS` (base64 service account JSON) is set. Device tokens,
+preferences and the list of notifications:
+[docs/notifications.md](docs/notifications.md).
+
 ## Locker WebSocket server
 
 The locker boards connect to a separate long-running process,
