@@ -45,6 +45,8 @@ docker compose exec apache php vendor/bin/phpunit tests/Functional/ReservationGu
 | Auto-expiry command | `Functional/ReservationExpirationTest.php` |
 | Stripe webhook (confirm/fail, locker sync, idempotency, signature) | `Functional/StripeWebhookTest.php` |
 | Payment idempotency | `Functional/PaymentIdempotencyTest.php` |
+| Payment intent creation / reuse, close with overtime charge (fake gateway) | `Functional/PaymentFlowTest.php` |
+| Reservation write lockdown (no DELETE, unknown / server-managed fields refused, owner filtering) | `Functional/ReservationWriteLockdownTest.php` |
 | Password change | `Functional/CustomerPasswordTest.php` |
 | Registration, embedded address, validation, rate limit | `Functional/RegistrationTest.php`, `Functional/RateLimitTest.php` |
 | Profile read / update (`/api/customers/me`, `PATCH /api/customers`) | `Functional/CustomerProfileTest.php` |
@@ -53,3 +55,15 @@ docker compose exec apache php vendor/bin/phpunit tests/Functional/ReservationGu
 | Locker opening (`GET /api/locker/{id}/open`), no `LockerAction` / `LockerEvent` endpoints | `Functional/LockerOpeningTest.php` |
 | Device use case (`OpenLocker`) and WebSocket gateway | `Unit/Device/**/*Test.php` |
 | Pricing / overtime / availability / locker state | `Unit/Service/*Test.php` |
+| Reservation state transitions | `Unit/Booking/Domain/ReservationTransitionsTest.php` |
+| Booking use cases (`CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`) | `Unit/Booking/Application/*Test.php` |
+| Payment use cases (`CreatePaymentIntent`, `HandlePaymentEvent`) and Stripe adapter | `Unit/Payment/**/*Test.php` |
+
+## Test doubles
+
+`tests/Double` holds in-memory fakes used by unit tests (`InMemoryReservationRepository`, `InMemoryLockerLookup`, `ImmediateTransactionManager`, `InMemoryPaymentGateway`, `Device/InMemoryLockerGateway`).
+`InMemoryPaymentGateway` records every call and can be told to fail. A functional test replaces Stripe with it:
+
+```php
+static::getContainer()->set(PaymentGatewayInterface::class, new InMemoryPaymentGateway());
+```

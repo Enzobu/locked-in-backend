@@ -4,35 +4,71 @@ namespace App\Booking\Infrastructure\Doctrine\Repository;
 
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
+use App\Booking\Domain\Repository\ReservationRepositoryInterface;
 use App\Catalog\Domain\Entity\Locker;
 use App\Identity\Domain\Entity\Customer;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
  * @extends ServiceEntityRepository<Reservation>
  */
-class ReservationRepository extends ServiceEntityRepository
+class ReservationRepository extends ServiceEntityRepository implements ReservationRepositoryInterface
 {
-    /**
-     * Statuses that occupy a time slot and therefore conflict with new bookings.
-     */
-    public const ACTIVE_STATUSES = [
-        ReservationStatus::PENDING,
-        ReservationStatus::CONFIRMED,
-        ReservationStatus::ACTIVE,
-    ];
-
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Reservation::class);
     }
 
+    public function findById(int $id): ?Reservation
+    {
+        return $this->find($id);
+    }
+
+    public function findOneByPaymentId(string $paymentId): ?Reservation
+    {
+        return $this->findOneBy(['paymentIntentId' => $paymentId])
+            ?? $this->findOneBy(['overtimePaymentIntentId' => $paymentId]);
+    }
+
+    public function save(Reservation $reservation): void
+    {
+        $this->getEntityManager()->persist($reservation);
+        $this->getEntityManager()->flush();
+    }
+
     /**
-     * Returns the active reservations on a locker that overlap the given time window.
+     * The customer's reservation with this id, null when it does not exist or
+     * belongs to someone else.
+     */
+    public function findOneOwnedBy(int $id, Customer $customer): ?Reservation
+    {
+        return $this->findOneBy(['id' => $id, 'customer' => $customer]);
+    }
+
+    /**
+     * One page of the customer's reservations, in id order.
+     *
+     * @return Paginator<Reservation>
+     */
+    public function paginateOwnedBy(Customer $customer, int $offset, int $limit): Paginator
+    {
+        $query = $this->createQueryBuilder('r')
+            ->andWhere('r.customer = :customer')
+            ->setParameter('customer', $customer)
+            ->orderBy('r.id', 'ASC')
+            ->setFirstResult($offset)
+            ->setMaxResults($limit)
+            ->getQuery();
+
+        return new Paginator($query, fetchJoinCollection: false);
+    }
+
+    /**
      * Two windows overlap when existing.startsAt < new.endsAt AND existing.endsAt > new.startsAt.
      *
-     * @return Reservation[]
+     * @return list<Reservation>
      */
     public function findOverlapping(
         Locker $locker,
@@ -46,7 +82,7 @@ class ReservationRepository extends ServiceEntityRepository
             ->andWhere('r.startsAt < :endsAt')
             ->andWhere('r.endsAt > :startsAt')
             ->setParameter('locker', $locker)
-            ->setParameter('activeStatuses', array_map(static fn (ReservationStatus $s): string => $s->value, self::ACTIVE_STATUSES))
+            ->setParameter('activeStatuses', array_map(static fn (ReservationStatus $s): string => $s->value, ReservationStatus::slotHolding()))
             ->setParameter('startsAt', $startsAt)
             ->setParameter('endsAt', $endsAt);
 
@@ -124,7 +160,7 @@ class ReservationRepository extends ServiceEntityRepository
      * Returns PENDING reservations created before $threshold that were never paid,
      * so they can be expired and the locker freed.
      *
-     * @return Reservation[]
+     * @return list<Reservation>
      */
     public function findExpirablePending(\DateTimeImmutable $threshold, int $limit = 100): array
     {

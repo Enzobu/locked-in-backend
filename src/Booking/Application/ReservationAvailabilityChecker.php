@@ -2,18 +2,18 @@
 
 namespace App\Booking\Application;
 
-use App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository;
+use App\Booking\Domain\Exception\InvalidBookingWindow;
+use App\Booking\Domain\Exception\LockerNotBookable;
+use App\Booking\Domain\Exception\SlotAlreadyBooked;
+use App\Booking\Domain\Repository\ReservationRepositoryInterface;
 use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Enum\LockerStatus;
-use Doctrine\DBAL\LockMode;
-use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 /**
  * Centralises the business rules that decide whether a locker can be booked
  * for a given time window. Used by every reservation creation path so the
- * rules cannot be bypassed.
+ * rules cannot be bypassed. Call it while holding the locker lock
+ * (LockerLookupInterface::lockForBooking) so the check and the write are atomic.
  */
 final class ReservationAvailabilityChecker
 {
@@ -26,55 +26,33 @@ final class ReservationAvailabilityChecker
     ];
 
     public function __construct(
-        private readonly ReservationRepository $reservationRepository,
-        private readonly EntityManagerInterface $entityManager,
+        private readonly ReservationRepositoryInterface $reservations,
     ) {
     }
 
     /**
-     * Acquires a write lock on the locker row so concurrent bookings on the same
-     * locker are serialised (prevents the double-booking race condition).
-     * Must be called inside a transaction.
-     */
-    public function lockLocker(Locker $locker): void
-    {
-        $this->entityManager->lock($locker, LockMode::PESSIMISTIC_WRITE);
-    }
-
-    /**
-     * Validates a booking request. Throws an HTTP exception (mapped to the right
-     * status code by API Platform / the controllers) when the slot is not bookable.
-     *
-     * @throws UnprocessableEntityHttpException on invalid input (422)
-     * @throws ConflictHttpException            on unavailable locker or overlap (409)
+     * @throws InvalidBookingWindow on an invalid window (wrong order, duration out of the bay bounds)
+     * @throws LockerNotBookable    when the locker is out of order or offline
+     * @throws SlotAlreadyBooked    when another reservation holds an overlapping slot
      */
     public function assertBookable(
         Locker $locker,
-        ?\DateTimeImmutable $startsAt,
-        ?\DateTimeImmutable $endsAt,
+        \DateTimeImmutable $startsAt,
+        \DateTimeImmutable $endsAt,
         ?int $excludeReservationId = null,
     ): void {
-        if (!$startsAt instanceof \DateTimeImmutable || !$endsAt instanceof \DateTimeImmutable) {
-            throw new UnprocessableEntityHttpException('startsAt and endsAt are required.');
-        }
-
         if ($endsAt <= $startsAt) {
-            throw new UnprocessableEntityHttpException('endsAt must be greater than startsAt.');
+            throw InvalidBookingWindow::endBeforeStart();
         }
 
         if (in_array($locker->getStatus(), self::UNBOOKABLE_STATUSES, true)) {
-            throw new ConflictHttpException(sprintf(
-                'Locker %s is not available for booking (status: %s).',
-                (string) $locker->getId(),
-                $locker->getStatus()->value,
-            ));
+            throw LockerNotBookable::because($locker);
         }
 
         $this->assertDurationWithinBayBounds($locker, $startsAt, $endsAt);
 
-        $conflicts = $this->reservationRepository->findOverlapping($locker, $startsAt, $endsAt, $excludeReservationId);
-        if (\count($conflicts) > 0) {
-            throw new ConflictHttpException('This locker is already booked for the selected time slot.');
+        if ($this->reservations->findOverlapping($locker, $startsAt, $endsAt, $excludeReservationId) !== []) {
+            throw new SlotAlreadyBooked();
         }
     }
 
@@ -85,12 +63,12 @@ final class ReservationAvailabilityChecker
 
         $min = $bay?->getMinDuration();
         if ($min !== null && $durationMinutes < $min) {
-            throw new UnprocessableEntityHttpException(sprintf('Reservation is too short: minimum duration is %d minutes.', $min));
+            throw InvalidBookingWindow::tooShort($min);
         }
 
         $max = $bay?->getMaxDuration();
         if ($max !== null && $durationMinutes > $max) {
-            throw new UnprocessableEntityHttpException(sprintf('Reservation is too long: maximum duration is %d minutes.', $max));
+            throw InvalidBookingWindow::tooLong($max);
         }
     }
 }

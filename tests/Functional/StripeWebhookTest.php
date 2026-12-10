@@ -5,6 +5,7 @@ namespace App\Tests\Functional;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Catalog\Domain\Entity\Locker;
+use App\Payment\Domain\Enum\PaymentStatus;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -83,7 +84,7 @@ final class StripeWebhookTest extends AbstractApiTestCase
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
         $reservation = $this->reservation($id);
         self::assertSame(ReservationStatus::CONFIRMED, $reservation->getStatus());
-        self::assertSame('succeeded', $reservation->getPaymentStatus());
+        self::assertSame(PaymentStatus::SUCCEEDED, $reservation->getPaymentStatus());
         self::assertSame('reserved', $this->locker($locker->getId())->getStatus()->value);
     }
 

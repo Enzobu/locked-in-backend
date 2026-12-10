@@ -15,6 +15,7 @@ use App\Device\Domain\Enum\LockerActionStatus;
 use App\Identity\Domain\Entity\Address;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Entity\User;
+use App\Payment\Domain\Enum\PaymentStatus;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ObjectManager;
@@ -272,16 +273,14 @@ class AppFixtures extends Fixture
                             ->setLocker($locker)
                             ->setStartsAt($startsAt)
                             ->setEndsAt($endsAt)
-                            ->setStatus($reservationStatus)
                             ->setCurrency('eur')
                             ->setPlannedAmountCents($this->computePlannedAmountCents((int) $locker->getPriceCents(), $startsAt, $endsAt));
 
-                        $paymentStatus = $this->mapPaymentStatusFromReservationStatus($reservationStatus);
-                        $reservation->setPaymentStatus($paymentStatus);
-
-                        if ($paymentStatus !== 'unpaid') {
-                            $reservation->setPaymentIntentId(sprintf('pi_fixture_%02d_%02d_%03d_%02d', $index + 1, $bayIndex, $lockerNumber, $r + 1));
-                        }
+                        $this->applyReservationStatus(
+                            $reservation,
+                            $reservationStatus,
+                            sprintf('pi_fixture_%02d_%02d_%03d_%02d', $index + 1, $bayIndex, $lockerNumber, $r + 1),
+                        );
 
                         $this->hydrateOvertimeFixtureData($reservation, $locker, $reservationStatus, $faker);
 
@@ -392,14 +391,44 @@ class AppFixtures extends Fixture
         return (int) ceil(($durationMinutes * max(0, $priceCentsPerHour)) / 60);
     }
 
-    private function mapPaymentStatusFromReservationStatus(ReservationStatus $reservationStatus): string
+    private function mapPaymentStatusFromReservationStatus(ReservationStatus $reservationStatus): PaymentStatus
     {
         return match ($reservationStatus) {
-            ReservationStatus::PENDING => 'requires_payment_method',
-            ReservationStatus::CONFIRMED, ReservationStatus::ACTIVE, ReservationStatus::COMPLETED => 'succeeded',
-            ReservationStatus::CANCELLED => 'canceled',
-            ReservationStatus::EXPIRED => 'payment_failed',
+            ReservationStatus::PENDING => PaymentStatus::REQUIRES_PAYMENT_METHOD,
+            ReservationStatus::CONFIRMED, ReservationStatus::ACTIVE, ReservationStatus::COMPLETED => PaymentStatus::SUCCEEDED,
+            ReservationStatus::CANCELLED => PaymentStatus::CANCELED,
+            ReservationStatus::EXPIRED => PaymentStatus::FAILED,
         };
+    }
+
+    /**
+     * Drives a new reservation to the target status through the entity
+     * transitions, as the real flows do. A COMPLETED reservation is left
+     * CONFIRMED: hydrateOvertimeFixtureData() closes it.
+     */
+    private function applyReservationStatus(Reservation $reservation, ReservationStatus $status, string $paymentIntentId): void
+    {
+        $paymentStatus = $this->mapPaymentStatusFromReservationStatus($status);
+
+        match ($status) {
+            ReservationStatus::PENDING => $reservation->recordPayment($paymentIntentId, $paymentStatus),
+            ReservationStatus::CONFIRMED, ReservationStatus::COMPLETED => $this->confirm($reservation, $paymentIntentId),
+            ReservationStatus::ACTIVE => $this->confirm($reservation, $paymentIntentId)->start(),
+            ReservationStatus::CANCELLED => $reservation->failPayment($paymentStatus, $reservation->getStartsAt() ?? new \DateTimeImmutable()),
+            ReservationStatus::EXPIRED => $reservation->expire(),
+        };
+
+        if (in_array($status, [ReservationStatus::CANCELLED, ReservationStatus::EXPIRED], true)) {
+            $reservation->recordPayment($paymentIntentId, $paymentStatus);
+        }
+    }
+
+    private function confirm(Reservation $reservation, string $paymentIntentId): Reservation
+    {
+        $reservation->recordPayment($paymentIntentId, PaymentStatus::REQUIRES_PAYMENT_METHOD);
+        $reservation->confirmPayment();
+
+        return $reservation;
     }
 
     private function hydrateOvertimeFixtureData(Reservation $reservation, Locker $locker, ReservationStatus $reservationStatus, object $faker): void
@@ -408,26 +437,23 @@ class AppFixtures extends Fixture
             return;
         }
 
-        $reservation->setActualEndsAt($reservation->getEndsAt());
+        $endsAt = $reservation->getEndsAt();
+        if (!$endsAt instanceof \DateTimeImmutable) {
+            return;
+        }
 
         if (!$faker->boolean(35)) {
+            $reservation->complete($endsAt, 0, 0);
+
             return;
         }
 
         $overtimeMinutes = $faker->numberBetween(6, 120);
-        $actualEndsAt = $reservation->getEndsAt()?->modify(sprintf('+%d minutes', $overtimeMinutes));
-
-        if (!$actualEndsAt instanceof \DateTimeImmutable) {
-            return;
-        }
+        $actualEndsAt = $endsAt->modify(sprintf('+%d minutes', $overtimeMinutes));
 
         $billableMinutes = max(0, $overtimeMinutes - 5);
         if ($billableMinutes === 0) {
-            $reservation
-                ->setActualEndsAt($actualEndsAt)
-                ->setOvertimeMinutes($overtimeMinutes)
-                ->setOvertimeAmountCents(0)
-                ->setOvertimePaymentStatus('none');
+            $reservation->complete($actualEndsAt, $overtimeMinutes, 0);
 
             return;
         }
@@ -438,12 +464,11 @@ class AppFixtures extends Fixture
         $surchargePercent = max(0, (int) ($locker->getLockerBay()?->getOvertimeSurchargePercent() ?? 0));
         $overtimeAmountCents = (int) ceil($baseOvertimeAmountCents * (100 + $surchargePercent) / 100);
 
-        $reservation
-            ->setActualEndsAt($actualEndsAt)
-            ->setOvertimeMinutes($overtimeMinutes)
-            ->setOvertimeAmountCents($overtimeAmountCents)
-            ->setOvertimePaymentIntentId(sprintf('pi_over_fixture_%d', $faker->numberBetween(100000, 999999)))
-            ->setOvertimePaymentStatus($faker->boolean(85) ? 'succeeded' : 'failed');
+        $reservation->complete($actualEndsAt, $overtimeMinutes, $overtimeAmountCents);
+        $reservation->recordOvertimePayment(
+            sprintf('pi_over_fixture_%d', $faker->numberBetween(100000, 999999)),
+            $faker->boolean(85) ? PaymentStatus::SUCCEEDED : PaymentStatus::FAILED,
+        );
     }
 
     /**

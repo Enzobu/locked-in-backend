@@ -3,7 +3,6 @@
 namespace App\Tests\Functional;
 
 use App\Booking\Domain\Entity\Reservation;
-use App\Booking\Domain\Enum\ReservationStatus;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -70,7 +69,8 @@ final class ReservationLifecycleTest extends AbstractApiTestCase
         // Force the reservation into ACTIVE, which is not a cancellable state.
         $this->em->clear();
         $reservation = $this->em->find(Reservation::class, $a['id']);
-        $reservation->setStatus(ReservationStatus::ACTIVE);
+        $reservation->confirmPayment();
+        $reservation->start();
         $this->em->flush();
 
         $patch = $this->authedRequest('PATCH', '/api/reservations/'.$a['id'], $token, ['status' => 'cancelled'], self::MERGE_PATCH);

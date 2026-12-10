@@ -2,9 +2,7 @@
 
 namespace App\Booking\Infrastructure\Console;
 
-use App\Booking\Application\ReservationLifecycleService;
-use App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Booking\Application\ExpireStaleReservations\ExpireStaleReservations;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -29,9 +27,7 @@ final class ExpireStaleReservationsCommand extends Command
     private const DEFAULT_AGE_MINUTES = 30;
 
     public function __construct(
-        private readonly ReservationRepository $reservationRepository,
-        private readonly ReservationLifecycleService $lifecycleService,
-        private readonly EntityManagerInterface $entityManager,
+        private readonly ExpireStaleReservations $expireStaleReservations,
     ) {
         parent::__construct();
     }
@@ -54,18 +50,7 @@ final class ExpireStaleReservationsCommand extends Command
         $minutes = max(0, (int) $input->getOption('older-than'));
         $threshold = (new \DateTimeImmutable())->modify(sprintf('-%d minutes', $minutes));
 
-        $candidates = $this->reservationRepository->findExpirablePending($threshold);
-
-        $expired = 0;
-        foreach ($candidates as $reservation) {
-            if ($this->lifecycleService->expire($reservation)) {
-                ++$expired;
-            }
-        }
-
-        if ($expired > 0) {
-            $this->entityManager->flush();
-        }
+        $expired = ($this->expireStaleReservations)($threshold);
 
         $io->success(sprintf(
             '[%s] Expired %d reservation(s) older than %d minute(s).',

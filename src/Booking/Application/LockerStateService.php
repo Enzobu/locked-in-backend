@@ -2,7 +2,8 @@
 
 namespace App\Booking\Application;
 
-use App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository;
+use App\Booking\Domain\Entity\Reservation;
+use App\Booking\Domain\Repository\ReservationRepositoryInterface;
 use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Enum\LockerStatus;
 
@@ -21,8 +22,26 @@ final class LockerStateService
     ];
 
     public function __construct(
-        private readonly ReservationRepository $reservationRepository,
+        private readonly ReservationRepositoryInterface $reservations,
     ) {
+    }
+
+    /**
+     * Saves a reservation whose status just changed, then refreshes its locker.
+     */
+    public function saveAndSync(Reservation $reservation, ?\DateTimeImmutable $now = null): void
+    {
+        // Flush the reservation's new status first so the recompute queries
+        // read fresh data, then flush the locker's new status.
+        $this->reservations->save($reservation);
+
+        $locker = $reservation->getLocker();
+        if ($locker === null) {
+            return;
+        }
+
+        $this->recompute($locker, $now);
+        $this->reservations->save($reservation);
     }
 
     public function recompute(Locker $locker, ?\DateTimeImmutable $now = null): void
@@ -33,13 +52,13 @@ final class LockerStateService
 
         $now ??= new \DateTimeImmutable();
 
-        if ($this->reservationRepository->hasOccupyingReservation($locker, $now)) {
+        if ($this->reservations->hasOccupyingReservation($locker, $now)) {
             $locker->setStatus(LockerStatus::OCCUPIED);
 
             return;
         }
 
-        if ($this->reservationRepository->hasActiveReservation($locker, $now)) {
+        if ($this->reservations->hasActiveReservation($locker, $now)) {
             $locker->setStatus(LockerStatus::RESERVED);
 
             return;

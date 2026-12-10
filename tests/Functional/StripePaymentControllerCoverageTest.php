@@ -5,6 +5,7 @@ namespace App\Tests\Functional;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Catalog\Domain\Enum\LockerStatus;
+use App\Payment\Domain\Enum\PaymentStatus;
 use Symfony\Component\HttpFoundation\Response;
 
 final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
@@ -13,9 +14,21 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
     {
         $token = $this->tokenFor($this->createCustomer('payment-errors@test.com', 'password'));
 
+        // No body nor Content-Type: refused by API Platform (400 before #105).
         self::assertSame(
-            Response::HTTP_BAD_REQUEST,
+            Response::HTTP_UNSUPPORTED_MEDIA_TYPE,
             $this->authedRequest('POST', '/api/payments/intents', $token, [])->getStatusCode()
+        );
+
+        // Missing fields: 422 with one violation per field (400 before #105).
+        $missing = $this->client->request('POST', '/api/payments/intents', [
+            'headers' => ['Authorization' => 'Bearer '.$token, 'Content-Type' => 'application/json'],
+            'body' => '{}',
+        ]);
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $missing->getStatusCode());
+        self::assertEqualsCanonicalizing(
+            ['locker', 'startsAt', 'endsAt'],
+            array_column($missing->toArray(false)['violations'], 'propertyPath'),
         );
 
         self::assertSame(
@@ -49,11 +62,9 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
             ->setLocker($locker)
             ->setStartsAt($startsAt)
             ->setEndsAt($endsAt)
-            ->setStatus(ReservationStatus::PENDING)
             ->setCurrency('eur')
-            ->setPlannedAmountCents(2400)
-            ->setPaymentStatus('requires_payment_method')
-            ->setPaymentIntentId('pi_existing');
+            ->setPlannedAmountCents(2400);
+        $reservation->recordPayment('pi_existing', PaymentStatus::REQUIRES_PAYMENT_METHOD);
         $this->em->persist($reservation);
         $this->em->flush();
 
@@ -81,7 +92,7 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
         ]);
 
         self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
-        self::assertSame('Unable to create payment intent.', $response->toArray(false)['message']);
+        self::assertSame('Unable to create payment intent.', $response->toArray(false)['detail']);
     }
 
     public function testCloseReservationSuccessAndValidationBranches(): void
@@ -94,10 +105,10 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
             ->setLocker($locker)
             ->setStartsAt(new \DateTimeImmutable('-2 hours'))
             ->setEndsAt(new \DateTimeImmutable('+1 hour'))
-            ->setStatus(ReservationStatus::ACTIVE)
             ->setCurrency('eur')
-            ->setPlannedAmountCents(1200)
-            ->setPaymentStatus('succeeded');
+            ->setPlannedAmountCents(1200);
+        $reservation->confirmPayment();
+        $reservation->start();
         $this->em->persist($reservation);
         $this->em->flush();
 
@@ -130,10 +141,10 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
             ->setLocker($locker)
             ->setStartsAt(new \DateTimeImmutable('-3 hours'))
             ->setEndsAt(new \DateTimeImmutable('-1 hour'))
-            ->setStatus(ReservationStatus::ACTIVE)
             ->setCurrency('eur')
-            ->setPlannedAmountCents(1200)
-            ->setPaymentStatus('succeeded');
+            ->setPlannedAmountCents(1200);
+        $reservation->confirmPayment();
+        $reservation->start();
         $this->em->persist($reservation);
         $this->em->flush();
 
