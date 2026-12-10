@@ -6,6 +6,7 @@ use App\Catalog\Domain\Entity\Locker;
 use App\Device\Domain\Entity\LockerAction;
 use App\Device\Domain\Entity\LockerEvent;
 use App\Device\Domain\Enum\LockerActionStatus;
+use App\Payment\Domain\Enum\DisputeStatus;
 use App\Payment\Domain\Enum\PaymentStatus;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -35,6 +36,23 @@ final class AdminOperationsApiTest extends AbstractAdminApiTestCase
         self::assertSame($this->lockerA->getId(), $detail->toArray()['locker']['id']);
 
         self::assertSame(Response::HTTP_NOT_FOUND, $this->as($this->operatorA, 'GET', '/api/admin/reservations/'.$this->reservationB->getId())->getStatusCode());
+    }
+
+    public function testTheDisputeAndThePaymentConsentAreShown(): void
+    {
+        $detail = $this->as($this->operatorA, 'GET', '/api/admin/reservations/'.$this->reservationA->getId())->toArray();
+        self::assertSame('none', $detail['disputeStatus']);
+        self::assertNull($detail['disputeId']);
+        self::assertNull($detail['offSessionConsentAt']);
+
+        $this->reservationA->recordDispute(DisputeStatus::NEEDS_RESPONSE, 'dp_1');
+        $this->reservationA->recordOffSessionConsent(new \DateTimeImmutable('2026-12-01 09:00'), '2026-12-11');
+        $this->em->flush();
+
+        $detail = $this->as($this->operatorA, 'GET', '/api/admin/reservations/'.$this->reservationA->getId())->toArray();
+        self::assertSame('needs_response', $detail['disputeStatus']);
+        self::assertSame('dp_1', $detail['disputeId']);
+        self::assertNotNull($detail['offSessionConsentAt']);
     }
 
     public function testAdminSeesEveryReservation(): void
