@@ -13,8 +13,10 @@ use App\Identity\Domain\Entity\Address;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\Tools\SchemaTool;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
@@ -45,17 +47,34 @@ abstract class AbstractApiTestCase extends ApiTestCase
         static::getContainer()->get('cache.rate_limiter')->clear();
     }
 
+    /**
+     * Builds the test schema with the migrations, as in production: runs
+     * doctrine:migrations:migrate once per process, which also applies the
+     * migrations added since the last run.
+     */
     private function ensureSchemaExists(): void
     {
         if (self::$schemaReady) {
             return;
         }
 
-        $connection = $this->em->getConnection();
-        if ($connection->createSchemaManager()->listTableNames() === []) {
-            $schemaTool = new SchemaTool($this->em);
-            $schemaTool->createSchema($this->em->getMetadataFactory()->getAllMetadata());
+        $application = new Application(static::$kernel);
+        $application->setAutoExit(false);
+        $output = new BufferedOutput();
+        $exitCode = $application->run(new ArrayInput([
+            'command' => 'doctrine:migrations:migrate',
+            '--no-interaction' => true,
+            '--allow-no-migration' => true,
+        ]), $output);
+
+        if (0 !== $exitCode) {
+            throw new \RuntimeException("The migrations failed on the test database. Rebuild it with `make test-init`.\n".$output->fetch());
         }
+
+        // A transactional migration with DDL is committed implicitly by MariaDB,
+        // which leaves the DBAL transaction counter open: start from a clean
+        // connection so the next flush does not use a missing savepoint.
+        $this->em->getConnection()->close();
 
         self::$schemaReady = true;
     }
