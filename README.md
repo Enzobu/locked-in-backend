@@ -4,6 +4,13 @@ The purpose of this template project is to provide a quick and easy way to get
 a Symfony project up and running with Docker. Ths project uses Apache, MySQL and
 PHP.
 
+## Architecture
+
+The code is organised as a modular monolith (`Identity`, `Catalog`, `Booking`,
+`Payment`, `Device`, `Shared`), each module split into `Domain`, `Application`
+and `Infrastructure` layers. Boundaries are checked by deptrac in CI.
+See [docs/architecture.md](docs/architecture.md).
+
 ## Requirements
 
 - [Docker](https://www.docker.com/)
