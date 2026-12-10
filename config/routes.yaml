@@ -12,12 +12,6 @@ payment_controllers:
         namespace: App\Payment\Infrastructure\Controller
     type: attribute
 
-device_controllers:
-    resource:
-        path: ../src/Device/Infrastructure/Controller/
-        namespace: App\Device\Infrastructure\Controller
-    type: attribute
-
 # Temporary Twig back office, removed by #109.
 back_office_controllers:
     resource:

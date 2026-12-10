@@ -44,3 +44,11 @@ services:
     \Redis: '@app.redis'
 
     App\Device\Domain\Port\LockerGatewayInterface: '@App\Device\Infrastructure\WebSocket\WebSocketLockerGateway'
+
+when@test:
+    services:
+        # The test stack has neither Redis nor the WebSocket server: lockers are
+        # driven by an in-memory gateway whose answer each test configures.
+        App\Tests\Double\Device\InMemoryLockerGateway:
+            public: true
+        App\Device\Domain\Port\LockerGatewayInterface: '@App\Tests\Double\Device\InMemoryLockerGateway'

@@ -50,4 +50,6 @@ docker compose exec apache php vendor/bin/phpunit tests/Functional/ReservationGu
 | Profile read / update (`/api/customers/me`, `PATCH /api/customers`) | `Functional/CustomerProfileTest.php` |
 | No generic Customer / Address endpoints, no customer leak in other resources | `Functional/CustomerResourceLockdownTest.php` |
 | Identity use cases (`RegisterCustomer`, `UpdateCustomerProfile`) | `Unit/Identity/Application/*Test.php` |
+| Locker opening (`GET /api/locker/{id}/open`), no `LockerAction` / `LockerEvent` endpoints | `Functional/LockerOpeningTest.php` |
+| Device use case (`OpenLocker`) and WebSocket gateway | `Unit/Device/**/*Test.php` |
 | Pricing / overtime / availability / locker state | `Unit/Service/*Test.php` |
