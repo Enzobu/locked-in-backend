@@ -65,7 +65,7 @@ use App\Identity\Infrastructure\Api\Provider\CustomerDataExportProvider;
             processor: DeleteCustomerAccountProcessor::class,
             openapi: new OpenApiOperation(
                 summary: 'Delete the current customer account',
-                description: 'Confirmed by the current password. Erases the personal data immediately and logs the customer out (the token stops working). Past reservations and payments are kept without personal data. 403 when the password is wrong, 409 while a reservation is open (pending payment, confirmed or in use) or a payment is being processed, 503 when the payment provider cannot be reached.',
+                description: 'Confirmed by the current password. Erases the personal data immediately and logs the customer out (the token stops working). Past reservations and payments are kept without personal data. 403 when the password is wrong (429 after 5 wrong passwords in 15 minutes), 409 while a reservation is open (pending payment, confirmed or in use) or a payment is being processed, 503 when the payment provider cannot be reached.',
                 // API Platform does not document a body on DELETE by itself.
                 requestBody: new RequestBody(
                     description: 'Current password of the account',
@@ -81,6 +81,7 @@ use App\Identity\Infrastructure\Api\Provider\CustomerDataExportProvider;
                     '403' => new OpenApiResponse(description: 'Wrong password'),
                     '409' => new OpenApiResponse(description: 'A reservation is open or a payment is being processed'),
                     '422' => new OpenApiResponse(description: 'Missing password'),
+                    '429' => new OpenApiResponse(description: 'Too many wrong passwords, retry later'),
                     '503' => new OpenApiResponse(description: 'Payment provider unavailable, nothing was deleted'),
                 ],
             ),

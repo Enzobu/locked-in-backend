@@ -261,4 +261,21 @@ final class CustomerAccountDeletionTest extends AbstractApiTestCase
         self::assertFalse($this->reload($victim)->isAnonymized());
         self::assertFalse($this->reload($attacker)->isAnonymized());
     }
+
+    public function testWrongPasswordsAreThrottledPerCustomer(): void
+    {
+        $customer = $this->customerWithHistory();
+        $token = $this->tokenFor($customer);
+        for ($i = 0; $i < 5; ++$i) {
+            self::assertSame(Response::HTTP_FORBIDDEN, $this->deleteAccount($token, ['password' => 'wrong-password'])->getStatusCode());
+        }
+
+        // Even the right password is refused until the window has passed.
+        self::assertSame(Response::HTTP_TOO_MANY_REQUESTS, $this->deleteAccount($token)->getStatusCode());
+        self::assertFalse($this->reload($customer)->isAnonymized());
+
+        // Another customer is not affected.
+        $other = $this->createCustomer('other@test.com', self::PASSWORD);
+        self::assertSame(Response::HTTP_NO_CONTENT, $this->deleteAccount($this->tokenFor($other))->getStatusCode());
+    }
 }

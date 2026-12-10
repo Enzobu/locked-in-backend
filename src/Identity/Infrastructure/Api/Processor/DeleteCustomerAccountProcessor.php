@@ -13,9 +13,14 @@ use App\Payment\Domain\Exception\PaymentGatewayFailure;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
  * DELETE /api/customers/me: deletes the authenticated customer's account.
+ *
+ * Wrong passwords are throttled per customer (account_deletion limiter):
+ * a stolen token must not allow guessing the password through this endpoint.
  *
  * @implements ProcessorInterface<DeleteCustomerAccountInput, null>
  */
@@ -24,6 +29,7 @@ final class DeleteCustomerAccountProcessor implements ProcessorInterface
     public function __construct(
         private readonly DeleteCustomerAccount $deleteCustomerAccount,
         private readonly CurrentCustomer $currentCustomer,
+        private readonly RateLimiterFactoryInterface $accountDeletionLimiter,
     ) {
     }
 
@@ -32,9 +38,17 @@ final class DeleteCustomerAccountProcessor implements ProcessorInterface
      */
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): null
     {
+        $customer = $this->currentCustomer->get();
+        $limiter = $this->accountDeletionLimiter->create('customer-'.$customer->getId());
+        if ($limiter->consume(0)->getRemainingTokens() === 0) {
+            throw new TooManyRequestsHttpException(null, 'Too many wrong passwords. Please try again later.');
+        }
+
         try {
-            ($this->deleteCustomerAccount)($this->currentCustomer->get(), $data->toCommand());
+            ($this->deleteCustomerAccount)($customer, $data->toCommand());
         } catch (InvalidPassword $e) {
+            $limiter->consume(1);
+
             throw new AccessDeniedHttpException($e->getMessage(), $e);
         } catch (AccountDeletionBlocked $e) {
             throw new ConflictHttpException($e->getMessage(), $e);
