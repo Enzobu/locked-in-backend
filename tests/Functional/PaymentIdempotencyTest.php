@@ -25,6 +25,7 @@ final class PaymentIdempotencyTest extends AbstractApiTestCase
             'locker' => '/api/lockers/'.$locker->getId(),
             'startsAt' => $this->iso($this->future(1, 10)),
             'endsAt' => $this->iso($this->future(1, 12)),
+            'offSessionConsent' => true,
         ];
 
         $first = $this->authedRequest('POST', '/api/payments/intents', $token, $payload);

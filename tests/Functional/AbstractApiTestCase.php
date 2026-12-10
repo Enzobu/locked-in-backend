@@ -11,6 +11,8 @@ use App\Catalog\Domain\Entity\LockerBayAddress;
 use App\Catalog\Domain\Entity\Specification;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\Device\Domain\Entity\LockerDevice;
+use App\Identity\Application\Legal\LegalDocumentCatalog;
+use App\Identity\Application\Legal\LegalTerms;
 use App\Identity\Domain\Entity\Address;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Entity\User;
@@ -102,7 +104,10 @@ abstract class AbstractApiTestCase extends ApiTestCase
         $this->em->clear();
     }
 
-    protected function createCustomer(string $email = 'customer@test.com', string $password = 'password', bool $verified = true): Customer
+    /**
+     * @param bool $acceptLegalTerms the customer accepted the legal documents in force (#92)
+     */
+    protected function createCustomer(string $email = 'customer@test.com', string $password = 'password', bool $verified = true, bool $acceptLegalTerms = true): Customer
     {
         $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
 
@@ -119,7 +124,26 @@ abstract class AbstractApiTestCase extends ApiTestCase
         $this->em->persist($customer);
         $this->em->flush();
 
+        if ($acceptLegalTerms) {
+            static::getContainer()->get(LegalTerms::class)->accept($customer, $this->currentLegalVersions(), new \DateTimeImmutable());
+        }
+
         return $customer;
+    }
+
+    /**
+     * The version of each legal document in force, as the app sends them (#92).
+     *
+     * @return array<string, string>
+     */
+    protected function currentLegalVersions(): array
+    {
+        $versions = [];
+        foreach (static::getContainer()->get(LegalDocumentCatalog::class)->all() as $document) {
+            $versions[$document->document->value] = $document->version;
+        }
+
+        return $versions;
     }
 
     /**
@@ -333,7 +357,7 @@ abstract class AbstractApiTestCase extends ApiTestCase
     {
         return $this->client->request('POST', '/api/payments/intents', [
             'headers' => ['Authorization' => 'Bearer '.$token, 'Accept' => 'application/json'],
-            'json' => ['locker' => (string) $locker, 'startsAt' => $this->iso($start), 'endsAt' => $this->iso($end)],
+            'json' => ['locker' => (string) $locker, 'startsAt' => $this->iso($start), 'endsAt' => $this->iso($end), 'offSessionConsent' => true],
         ]);
     }
 

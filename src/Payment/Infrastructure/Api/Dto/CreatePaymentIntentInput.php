@@ -22,6 +22,14 @@ final class CreatePaymentIntentInput
     public ?\DateTimeImmutable $endsAt = null;
 
     /**
+     * Consent to save the card and charge a possible overtime on it without
+     * the customer being present (#92), shown with the terms of sale.
+     */
+    #[Assert\NotNull(message: 'offSessionConsent is required.')]
+    #[Assert\IsTrue(message: 'offSessionConsent must be true: the card is saved to charge a possible overtime.')]
+    public ?bool $offSessionConsent = null;
+
+    /**
      * Only called on a validated input.
      *
      * @return CreatePaymentIntentCommand|null null when the locker reference is not a locker IRI or id
@@ -38,6 +46,7 @@ final class CreatePaymentIntentInput
             lockerId: $lockerId,
             startsAt: $this->startsAt ?? throw new \LogicException('startsAt must be validated before building the command.'),
             endsAt: $this->endsAt ?? throw new \LogicException('endsAt must be validated before building the command.'),
+            offSessionConsent: $this->offSessionConsent === true,
         );
     }
 

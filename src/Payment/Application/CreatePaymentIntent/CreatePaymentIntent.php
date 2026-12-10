@@ -11,9 +11,14 @@ use App\Booking\Domain\Exception\LockerNotFound;
 use App\Booking\Domain\Repository\LockerLookupInterface;
 use App\Booking\Domain\Repository\ReservationRepositoryInterface;
 use App\Booking\Domain\Service\ReservationPricingService;
+use App\Identity\Application\Legal\LegalDocumentCatalog;
+use App\Identity\Application\Legal\LegalTerms;
+use App\Identity\Domain\Enum\LegalDocument;
+use App\Identity\Domain\Exception\LegalTermsNotAccepted;
 use App\Payment\Application\PaymentCustomerResolver;
 use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Exception\InvalidPaymentAmount;
+use App\Payment\Domain\Exception\MissingPaymentConsent;
 use App\Payment\Domain\Exception\PaymentGatewayFailure;
 use App\Payment\Domain\Exception\PaymentInitiationFailed;
 use App\Payment\Domain\PaymentAmountPolicy;
@@ -29,6 +34,10 @@ use Psr\Log\LoggerInterface;
  * reservation is cancelled at once and the slot released (#83): a retry
  * books it again. A duplicate request for the same customer, locker and
  * window reuses the existing PENDING reservation and its payment.
+ *
+ * The customer must have accepted the legal documents in force and consent
+ * to the off-session charge of the overtime on the saved card (#92): the
+ * consent and the version of the terms of sale are stored on the reservation.
  *
  * The payment is created with the idempotency key "pi-resv-{id}": a replayed
  * request (network retry, or a reservation whose payment id was never saved)
@@ -46,10 +55,14 @@ final class CreatePaymentIntent
         private readonly PaymentGatewayInterface $paymentGateway,
         private readonly PaymentCustomerResolver $paymentCustomers,
         private readonly LoggerInterface $logger,
+        private readonly LegalTerms $legalTerms,
+        private readonly LegalDocumentCatalog $legalDocuments,
     ) {
     }
 
     /**
+     * @throws LegalTermsNotAccepted   when a legal document is not accepted in its current version
+     * @throws MissingPaymentConsent   without consent to the off-session charge of the overtime
      * @throws LockerNotFound
      * @throws InvalidPaymentAmount
      * @throws InvalidBookingWindow
@@ -58,6 +71,11 @@ final class CreatePaymentIntent
      */
     public function __invoke(CreatePaymentIntentCommand $command): CreatePaymentIntentResult
     {
+        $this->legalTerms->assertAccepted($command->customer);
+        if (!$command->offSessionConsent) {
+            throw new MissingPaymentConsent();
+        }
+
         $locker = $this->lockers->findLocker($command->lockerId) ?? throw new LockerNotFound();
 
         $existing = $this->reservations->findReusablePending($command->customer, $locker, $command->startsAt, $command->endsAt);
@@ -84,6 +102,7 @@ final class CreatePaymentIntent
             plannedAmountCents: PaymentAmountPolicy::chargeableAmount($amountCents),
             paymentStatus: PaymentStatus::REQUIRES_PAYMENT_METHOD,
         ));
+        $reservation->recordOffSessionConsent(new \DateTimeImmutable(), $this->legalDocuments->get(LegalDocument::TERMS_OF_SALE)->version);
 
         return new CreatePaymentIntentResult($reservation, $this->createPayment($reservation, $command));
     }
@@ -109,7 +128,7 @@ final class CreatePaymentIntent
                     'locker_id' => (string) $reservation->getLocker()?->getId(),
                 ],
                 idempotencyKey: 'pi-resv-'.$reservation->getId(),
-                savePaymentMethod: true,
+                savePaymentMethod: $reservation->hasOffSessionConsent(),
             ));
         } catch (PaymentGatewayFailure $e) {
             $this->logger->error('Payment intent creation failed for reservation {id}: {error}', [

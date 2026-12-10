@@ -12,7 +12,9 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Charges the overtime of a completed reservation off session, on the payment
- * method of its initial payment (#75). Every request carries its own
+ * method of its initial payment (#75), only when the customer consented to it
+ * when booking (#92); otherwise the overtime is left for the customer to pay
+ * in the app. Every request carries its own
  * idempotency key (Reservation::startOvertimeChargeAttempt()): a replayed
  * request never charges twice, a retry after a decline is a new charge.
  *
@@ -35,6 +37,14 @@ final class OvertimeCharger
     public function charge(Reservation $reservation, \DateTimeImmutable $now): bool
     {
         $customer = $reservation->getCustomer() ?? throw new \LogicException('A reservation always has a customer.');
+
+        if (!$reservation->hasOffSessionConsent()) {
+            // No consent to charge the saved card (#92): the customer pays it in the app.
+            $reservation->recordOvertimePayment(null, PaymentStatus::REQUIRES_PAYMENT_METHOD);
+
+            return false;
+        }
+
         $idempotencyKey = $reservation->startOvertimeChargeAttempt($now);
 
         try {

@@ -148,7 +148,7 @@ final class SessionTest extends AbstractApiTestCase
 
     public function testTheEmailVerificationOpensASession(): void
     {
-        $this->client->request('POST', '/api/register', ['json' => ['email' => 'new@test.com', 'password' => 'password123', 'firstname' => 'N', 'lastname' => 'C']]);
+        $this->client->request('POST', '/api/register', ['json' => ['email' => 'new@test.com', 'password' => 'password123', 'firstname' => 'N', 'lastname' => 'C', 'acceptedLegalVersions' => $this->currentLegalVersions()]]);
         $response = $this->client->request('POST', '/api/register/verify', [
             'headers' => ['Accept' => 'application/json'],
             'json' => ['token' => self::tokenInEmail($this->lastEmailTo('new@test.com'))],

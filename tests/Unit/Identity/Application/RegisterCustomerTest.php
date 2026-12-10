@@ -7,19 +7,28 @@ use App\Identity\Application\AddressData;
 use App\Identity\Application\RegisterCustomer\RegisterCustomer;
 use App\Identity\Application\RegisterCustomer\RegisterCustomerCommand;
 use App\Identity\Domain\Entity\Customer;
+use App\Identity\Domain\Entity\LegalAcceptance;
 use App\Identity\Domain\Enum\AccountTokenPurpose;
+use App\Identity\Domain\Exception\InvalidLegalAcceptance;
+use App\Tests\Double\Identity\InMemoryLegalAcceptanceRepository;
+use App\Tests\Double\Identity\LegalFixtures;
 
 final class RegisterCustomerTest extends AccountSecurityTestCase
 {
     private ?AccountEmailThrottle $throttle = null;
+    private ?InMemoryLegalAcceptanceRepository $acceptances = null;
 
     private function register(RegisterCustomerCommand $command): void
     {
         $this->throttle ??= $this->emailThrottle();
-        (new RegisterCustomer($this->customers, $this->hasher, $this->tokens, $this->mailer, $this->throttle))($command);
+        $this->acceptances ??= new InMemoryLegalAcceptanceRepository();
+        (new RegisterCustomer($this->customers, $this->hasher, $this->tokens, $this->mailer, $this->throttle, LegalFixtures::terms($this->acceptances)))($command);
     }
 
-    private function command(string $email = ' New@Test.com ', ?AddressData $address = null, ?\DateTimeImmutable $birthDate = null, string $locale = 'fr'): RegisterCustomerCommand
+    /**
+     * @param array<string, string> $acceptedLegalVersions
+     */
+    private function command(string $email = ' New@Test.com ', ?AddressData $address = null, ?\DateTimeImmutable $birthDate = null, string $locale = 'fr', array $acceptedLegalVersions = LegalFixtures::CURRENT_VERSIONS): RegisterCustomerCommand
     {
         return new RegisterCustomerCommand(
             email: $email,
@@ -29,7 +38,41 @@ final class RegisterCustomerTest extends AccountSecurityTestCase
             birthDate: $birthDate,
             address: $address,
             locale: $locale,
+            acceptedLegalVersions: $acceptedLegalVersions,
         );
+    }
+
+    /**
+     * #92: the acceptance of every legal document is recorded with the account.
+     */
+    public function testTheAcceptedLegalVersionsAreRecorded(): void
+    {
+        $this->register($this->command());
+
+        $customer = $this->customers->customers[0];
+        $accepted = $this->acceptances?->findByCustomer($customer) ?? [];
+        self::assertSame(
+            ['terms_of_service' => 'v1', 'terms_of_sale' => 'v1', 'privacy_policy' => 'v1'],
+            array_combine(
+                array_map(static fn (LegalAcceptance $acceptance): string => $acceptance->getDocument()->value, $accepted),
+                array_map(static fn (LegalAcceptance $acceptance): string => $acceptance->getVersion(), $accepted),
+            ),
+        );
+    }
+
+    public function testAnOutdatedOrMissingVersionCreatesNothing(): void
+    {
+        foreach ([['terms_of_service' => 'v1', 'terms_of_sale' => 'v0', 'privacy_policy' => 'v1'], ['terms_of_service' => 'v1']] as $versions) {
+            try {
+                $this->register($this->command(acceptedLegalVersions: $versions));
+                self::fail('Registration needs the current version of every document.');
+            } catch (InvalidLegalAcceptance $e) {
+                self::assertSame(LegalFixtures::CURRENT_VERSIONS, $e->expectedVersions);
+            }
+        }
+
+        self::assertCount(0, $this->customers->customers);
+        self::assertSame([], $this->mailer->sent);
     }
 
     public function testCreatesAnUnverifiedAccountAndSendsTheConfirmationLink(): void
@@ -104,7 +147,7 @@ final class RegisterCustomerTest extends AccountSecurityTestCase
     public function testAnUnverifiedAccountIsNotOverwrittenEither(): void
     {
         $this->register($this->command());
-        $this->register(new RegisterCustomerCommand('new@test.com', 'other-password', 'Other', 'Person'));
+        $this->register(new RegisterCustomerCommand('new@test.com', 'other-password', 'Other', 'Person', acceptedLegalVersions: LegalFixtures::CURRENT_VERSIONS));
 
         self::assertCount(1, $this->customers->customers);
         self::assertSame('hashed:password123', $this->customers->customers[0]->getPassword());

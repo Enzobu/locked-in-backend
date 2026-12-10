@@ -4,9 +4,11 @@ namespace App\Identity\Application\RegisterCustomer;
 
 use App\Identity\Application\AccountToken\AccountEmailThrottle;
 use App\Identity\Application\AccountToken\AccountTokens;
+use App\Identity\Application\Legal\LegalTerms;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Enum\AccountTokenPurpose;
 use App\Identity\Domain\Exception\EmailAlreadyInUse;
+use App\Identity\Domain\Exception\InvalidLegalAcceptance;
 use App\Identity\Domain\Port\AccountMailerInterface;
 use App\Identity\Domain\Repository\CustomerRepositoryInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -24,6 +26,10 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  *   the existing account (even an unverified one) prevents someone from
  *   pre-registering an address with a password they know.
  *
+ * The current version of every legal document must be accepted (#92): the
+ * acceptances are recorded with the new account. Checked before anything
+ * else, so the answer does not depend on the address either.
+ *
  * Input format (email syntax, password length…) is validated by the caller.
  */
 final class RegisterCustomer
@@ -34,11 +40,17 @@ final class RegisterCustomer
         private readonly AccountTokens $tokens,
         private readonly AccountMailerInterface $mailer,
         private readonly AccountEmailThrottle $emailThrottle,
+        private readonly LegalTerms $legalTerms,
     ) {
     }
 
+    /**
+     * @throws InvalidLegalAcceptance when the legal documents in force are not all accepted
+     */
     public function __invoke(RegisterCustomerCommand $command): void
     {
+        $this->legalTerms->assertCurrentVersions($command->acceptedLegalVersions);
+
         $email = Customer::normalizeEmail($command->email);
 
         $customer = (new Customer())
@@ -68,6 +80,8 @@ final class RegisterCustomer
             // Registered concurrently: same answer as an existing address.
             return;
         }
+
+        $this->legalTerms->accept($customer, $command->acceptedLegalVersions, new \DateTimeImmutable());
 
         if ($this->emailThrottle->allows($email)) {
             $this->mailer->sendEmailVerification($customer, $this->tokens->issue($customer, AccountTokenPurpose::EMAIL_VERIFICATION));

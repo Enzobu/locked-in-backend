@@ -46,6 +46,16 @@ final class RegisterCustomerInput
     public ?AddressInput $address = null;
 
     /**
+     * Version of each legal document the customer accepted (#92), as listed by
+     * GET /api/legal/documents: {"terms_of_service": "2026-12-11", …}.
+     *
+     * @var array<string, string>|null
+     */
+    #[Assert\NotBlank(message: 'acceptedLegalVersions is required: accept the terms of service, terms of sale and privacy policy.')]
+    #[Assert\All([new Assert\Type('string')])]
+    public ?array $acceptedLegalVersions = null;
+
+    /**
      * Only called on a validated input.
      */
     public function toCommand(string $defaultLocale = Customer::DEFAULT_LOCALE): RegisterCustomerCommand
@@ -58,6 +68,7 @@ final class RegisterCustomerInput
             birthDate: $this->birthDate,
             address: $this->address?->toAddressData(),
             locale: $this->locale ?? $defaultLocale,
+            acceptedLegalVersions: $this->acceptedLegalVersions ?? [],
         );
     }
 }

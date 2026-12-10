@@ -15,6 +15,8 @@ final readonly class RegisterCustomerCommand
         public ?\DateTimeImmutable $birthDate = null,
         public ?AddressData $address = null,
         public string $locale = Customer::DEFAULT_LOCALE,
+        /** @var array<string, string> version of each legal document accepted (#92) */
+        public array $acceptedLegalVersions = [],
     ) {
     }
 }

@@ -9,8 +9,10 @@ use App\Booking\Domain\Exception\InvalidBookingWindow;
 use App\Booking\Domain\Exception\LockerNotFound;
 use App\Booking\Domain\Exception\OutstandingOvertimeDue;
 use App\Identity\Domain\Entity\Customer;
+use App\Identity\Domain\Exception\LegalTermsNotAccepted;
 use App\Payment\Application\CreatePaymentIntent\CreatePaymentIntent;
 use App\Payment\Domain\Exception\InvalidPaymentAmount;
+use App\Payment\Domain\Exception\MissingPaymentConsent;
 use App\Payment\Domain\Exception\PaymentInitiationFailed;
 use App\Payment\Infrastructure\Api\Dto\CreatePaymentIntentInput;
 use App\Payment\Infrastructure\Api\Dto\PaymentIntentOutput;
@@ -18,6 +20,7 @@ use App\Shared\Infrastructure\Api\ResponseStatus;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -62,7 +65,9 @@ final class CreatePaymentIntentProcessor implements ProcessorInterface
             }
 
             throw new HttpException(Response::HTTP_BAD_GATEWAY, 'The payment could not be created.', $e);
-        } catch (InvalidBookingWindow $e) {
+        } catch (LegalTermsNotAccepted $e) {
+            throw new AccessDeniedHttpException($e->getMessage(), $e);
+        } catch (InvalidBookingWindow|MissingPaymentConsent $e) {
             throw new UnprocessableEntityHttpException($e->getMessage(), $e);
         } catch (BookingConflict $e) {
             throw new ConflictHttpException($e->getMessage(), $e);

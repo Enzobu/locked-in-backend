@@ -140,7 +140,7 @@ use App\Identity\Infrastructure\Api\Provider\CustomerDataExportProvider;
             processor: RegisterCustomerProcessor::class,
             openapi: new OpenApiOperation(
                 summary: 'Register a customer',
-                description: 'Public registration. Always 202 with the same body, whether the address already has an account or not: the outcome is only told by email (confirmation link for a new account, password reset link for an existing one). The account cannot log in until its address is confirmed (POST /api/register/verify). birthDate is optional; locale (fr, en, de, it) sets the language of the emails and defaults to Accept-Language, then fr. 429 after 5 requests in 15 minutes from the same IP.',
+                description: 'Public registration. Always 202 with the same body, whether the address already has an account or not: the outcome is only told by email (confirmation link for a new account, password reset link for an existing one). The account cannot log in until its address is confirmed (POST /api/register/verify). acceptedLegalVersions is required: the version of each legal document in force (GET /api/legal/documents), 422 when one is missing or outdated. birthDate is optional; locale (fr, en, de, it) sets the language of the emails and defaults to Accept-Language, then fr. 429 after 5 requests in 15 minutes from the same IP.',
             ),
         ),
         new Post(

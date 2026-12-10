@@ -6,9 +6,11 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Identity\Application\RegisterCustomer\RegisterCustomer;
 use App\Identity\Domain\Entity\Customer;
+use App\Identity\Domain\Exception\InvalidLegalAcceptance;
 use App\Identity\Infrastructure\Api\Dto\AcceptedRequestOutput;
 use App\Identity\Infrastructure\Api\Dto\RegisterCustomerInput;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 /**
  * POST /api/register. Always 202 with the same body, whether the address
@@ -34,7 +36,11 @@ final class RegisterCustomerProcessor implements ProcessorInterface
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): AcceptedRequestOutput
     {
         $preferred = $this->requestStack->getCurrentRequest()?->getPreferredLanguage(Customer::LOCALES);
-        ($this->registerCustomer)($data->toCommand($preferred ?? Customer::DEFAULT_LOCALE));
+        try {
+            ($this->registerCustomer)($data->toCommand($preferred ?? Customer::DEFAULT_LOCALE));
+        } catch (InvalidLegalAcceptance $e) {
+            throw new UnprocessableEntityHttpException($e->getMessage(), $e);
+        }
 
         return new AcceptedRequestOutput(self::MESSAGE);
     }

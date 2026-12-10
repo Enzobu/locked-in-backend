@@ -16,11 +16,14 @@ use App\Device\Domain\Entity\LockerEvent;
 use App\Device\Domain\Enum\LockerActionStatus;
 use App\Identity\Domain\Entity\Address;
 use App\Identity\Domain\Entity\Customer;
+use App\Identity\Domain\Entity\LegalAcceptance;
 use App\Identity\Domain\Entity\User;
+use App\Identity\Domain\Enum\LegalDocument;
 use App\Payment\Domain\Enum\PaymentStatus;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ObjectManager;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 class AppFixtures extends Fixture
@@ -47,8 +50,13 @@ class AppFixtures extends Fixture
     // Streets of the locker bays (#94: a bay has its own address).
     private const BAY_STREETS = ['Rue de la Gare', 'Place du Marché', 'Avenue de la République', 'Boulevard Victor Hugo', 'Rue du Port'];
 
+    /**
+     * @param array<string, array{version: string, url: string}> $legalDocuments the legal documents in force (#92)
+     */
     public function __construct(
         private readonly UserPasswordHasherInterface $passwordHasher,
+        #[Autowire('%app.legal_documents%')]
+        private readonly array $legalDocuments = [],
     ) {
     }
 
@@ -194,6 +202,14 @@ class AppFixtures extends Fixture
             $manager->persist($customerAddress);
             $manager->persist($customer);
 
+            // The fixture customers accepted the legal documents in force (#92).
+            foreach (LegalDocument::cases() as $document) {
+                $version = $this->legalDocuments[$document->value]['version'] ?? null;
+                if ($version !== null) {
+                    $manager->persist(new LegalAcceptance($customer, $document, $version, new \DateTimeImmutable()));
+                }
+            }
+
             $customers[] = $customer;
         }
 
@@ -310,6 +326,8 @@ class AppFixtures extends Fixture
                             ->setEndsAt($endsAt)
                             ->setCurrency('eur')
                             ->setPlannedAmountCents($this->computePlannedAmountCents((int) $locker->getPriceCents(), $startsAt, $endsAt));
+                        // Booked with the consent to the off-session overtime charge (#92).
+                        $reservation->recordOffSessionConsent($startsAt->modify('-1 day'), (string) ($this->legalDocuments[LegalDocument::TERMS_OF_SALE->value]['version'] ?? 'fixtures'));
 
                         $this->applyReservationStatus(
                             $reservation,

@@ -27,7 +27,7 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
         ]);
         self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $missing->getStatusCode());
         self::assertEqualsCanonicalizing(
-            ['locker', 'startsAt', 'endsAt'],
+            ['locker', 'startsAt', 'endsAt', 'offSessionConsent'],
             array_column($missing->toArray(false)['violations'], 'propertyPath'),
         );
 
@@ -37,6 +37,7 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
                 'locker' => '/api/lockers/999999',
                 'startsAt' => $this->future(1)->format(\DateTimeInterface::ATOM),
                 'endsAt' => $this->future(1, 11)->format(\DateTimeInterface::ATOM),
+                'offSessionConsent' => true,
             ])->getStatusCode()
         );
 
@@ -47,8 +48,51 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
                 'locker' => '/api/lockers/'.$locker->getId(),
                 'startsAt' => 'bad-date',
                 'endsAt' => $this->future(1, 11)->format(\DateTimeInterface::ATOM),
+                'offSessionConsent' => true,
             ])->getStatusCode()
         );
+    }
+
+    /**
+     * #92: no booking without the consent to the off-session charge of the overtime.
+     */
+    public function testCreateIntentRequiresTheOffSessionConsent(): void
+    {
+        $this->useInMemoryPaymentGateway();
+        $token = $this->tokenFor($this->createCustomer('payment-consent@test.com', 'password'));
+        $locker = $this->createLocker();
+
+        $response = $this->authedRequest('POST', '/api/payments/intents', $token, [
+            'locker' => (string) $locker->getId(),
+            'startsAt' => $this->future(1, 10)->format(\DateTimeInterface::ATOM),
+            'endsAt' => $this->future(1, 12)->format(\DateTimeInterface::ATOM),
+            'offSessionConsent' => false,
+        ]);
+
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $response->getStatusCode());
+        self::assertSame(['offSessionConsent'], array_column($response->toArray(false)['violations'], 'propertyPath'));
+    }
+
+    /**
+     * #92: a customer who has not accepted the legal documents in force cannot book.
+     */
+    public function testCreateIntentRequiresTheCurrentLegalTerms(): void
+    {
+        $this->useInMemoryPaymentGateway();
+        $token = $this->tokenFor($this->createCustomer('payment-terms@test.com', 'password', acceptLegalTerms: false));
+        $locker = $this->createLocker();
+
+        $response = $this->authedRequest('POST', '/api/payments/intents', $token, [
+            'locker' => (string) $locker->getId(),
+            'startsAt' => $this->future(1, 10)->format(\DateTimeInterface::ATOM),
+            'endsAt' => $this->future(1, 12)->format(\DateTimeInterface::ATOM),
+            'offSessionConsent' => true,
+        ]);
+
+        self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+        self::assertStringContainsString('terms_of_service', $response->toArray(false)['detail']);
+        $this->em->clear();
+        self::assertSame([], $this->em->getRepository(Reservation::class)->findAll());
     }
 
     public function testCreateIntentReusesExistingPendingReservation(): void
@@ -72,6 +116,7 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
             'locker' => '/api/lockers/'.$locker->getId(),
             'startsAt' => $startsAt->format(\DateTimeInterface::ATOM),
             'endsAt' => $endsAt->format(\DateTimeInterface::ATOM),
+            'offSessionConsent' => true,
         ]);
 
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
@@ -93,6 +138,7 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
             'locker' => (string) $locker->getId(),
             'startsAt' => $startsAt->format(\DateTimeInterface::ATOM),
             'endsAt' => $endsAt->format(\DateTimeInterface::ATOM),
+            'offSessionConsent' => true,
         ]);
 
         self::assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
@@ -115,6 +161,7 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
             'locker' => (string) $locker->getId(),
             'startsAt' => $this->future(4, 10)->format(\DateTimeInterface::ATOM),
             'endsAt' => $this->future(4, 12)->format(\DateTimeInterface::ATOM),
+            'offSessionConsent' => true,
         ]);
 
         self::assertSame(Response::HTTP_BAD_GATEWAY, $response->getStatusCode());
@@ -168,6 +215,7 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
             ->setEndsAt(new \DateTimeImmutable('-1 hour'))
             ->setCurrency('eur')
             ->setPlannedAmountCents(1200);
+        $reservation->recordOffSessionConsent(new \DateTimeImmutable('-1 day'), 'test');
         $reservation->confirmPayment();
         $reservation->start();
         $this->em->persist($reservation);

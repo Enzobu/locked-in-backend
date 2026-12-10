@@ -9,15 +9,20 @@ use App\Booking\Domain\Exception\LockerNotFound;
 use App\Booking\Domain\Exception\SlotAlreadyBooked;
 use App\Booking\Domain\Service\ReservationPricingService;
 use App\Identity\Domain\Entity\Customer;
+use App\Identity\Domain\Enum\LegalDocument;
+use App\Identity\Domain\Exception\LegalTermsNotAccepted;
 use App\Payment\Application\CreatePaymentIntent\CreatePaymentIntent;
 use App\Payment\Application\CreatePaymentIntent\CreatePaymentIntentCommand;
 use App\Payment\Application\PaymentCustomerResolver;
 use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Exception\InvalidPaymentAmount;
+use App\Payment\Domain\Exception\MissingPaymentConsent;
 use App\Payment\Domain\Exception\PaymentInitiationFailed;
 use App\Payment\Domain\PaymentAmountPolicy;
 use App\Payment\Domain\Port\PaymentRequest;
 use App\Tests\Double\BookingFixtures;
+use App\Tests\Double\Identity\InMemoryLegalAcceptanceRepository;
+use App\Tests\Double\Identity\LegalFixtures;
 use App\Tests\Double\ImmediateTransactionManager;
 use App\Tests\Double\InMemoryLockerLookup;
 use App\Tests\Double\InMemoryPaymentGateway;
@@ -37,9 +42,11 @@ final class CreatePaymentIntentTest extends TestCase
     private InMemoryPaymentGateway $gateway;
     private CreatePaymentIntent $createPaymentIntent;
     private Customer $customer;
+    private InMemoryLegalAcceptanceRepository $acceptances;
 
     protected function setUp(): void
     {
+        $this->acceptances = new InMemoryLegalAcceptanceRepository();
         $this->lockers = new InMemoryLockerLookup();
         $this->reservations = new InMemoryReservationRepository();
         $this->gateway = new InMemoryPaymentGateway();
@@ -56,14 +63,52 @@ final class CreatePaymentIntentTest extends TestCase
             $this->gateway,
             new PaymentCustomerResolver($this->gateway, new InMemoryCustomerRepository()),
             new NullLogger(),
+            LegalFixtures::terms($this->acceptances),
+            LegalFixtures::catalog(),
         );
         $this->customer = $this->customer();
+        LegalFixtures::terms($this->acceptances)->accept($this->customer, LegalFixtures::CURRENT_VERSIONS, new \DateTimeImmutable());
         $this->lockers->add(7, $this->locker(1200));
     }
 
-    private function command(string $startsAt = 'tomorrow 10:00', string $endsAt = 'tomorrow 12:00', int $lockerId = 7): CreatePaymentIntentCommand
+    private function command(string $startsAt = 'tomorrow 10:00', string $endsAt = 'tomorrow 12:00', int $lockerId = 7, bool $consent = true): CreatePaymentIntentCommand
     {
-        return new CreatePaymentIntentCommand($this->customer, $lockerId, new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt));
+        return new CreatePaymentIntentCommand($this->customer, $lockerId, new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt), $consent);
+    }
+
+    /**
+     * #92: the consent and the version of the terms of sale are stored on the reservation.
+     */
+    public function testTheOffSessionConsentIsRecorded(): void
+    {
+        $reservation = ($this->createPaymentIntent)($this->command())->reservation;
+
+        self::assertTrue($reservation->hasOffSessionConsent());
+        self::assertSame('v1', $reservation->getOffSessionConsentTermsVersion());
+    }
+
+    public function testNoBookingWithoutTheOffSessionConsent(): void
+    {
+        $this->expectException(MissingPaymentConsent::class);
+
+        try {
+            ($this->createPaymentIntent)($this->command(consent: false));
+        } finally {
+            self::assertSame([], $this->reservations->reservations);
+        }
+    }
+
+    public function testNoBookingBeforeTheCurrentLegalTermsAreAccepted(): void
+    {
+        $this->customer = $this->customer();
+
+        try {
+            ($this->createPaymentIntent)($this->command());
+            self::fail('The legal terms must be accepted first.');
+        } catch (LegalTermsNotAccepted $e) {
+            self::assertSame([LegalDocument::TERMS_OF_SERVICE, LegalDocument::TERMS_OF_SALE, LegalDocument::PRIVACY_POLICY], $e->pending);
+        }
+        self::assertSame([], $this->reservations->reservations);
     }
 
     public function testHoldsThePricedSlotAndCreatesThePayment(): void
@@ -199,6 +244,7 @@ final class CreatePaymentIntentTest extends TestCase
     {
         ($this->createPaymentIntent)($this->command());
         $this->customer = $this->customer();
+        LegalFixtures::terms($this->acceptances)->accept($this->customer, LegalFixtures::CURRENT_VERSIONS, new \DateTimeImmutable());
 
         $this->expectException(SlotAlreadyBooked::class);
         ($this->createPaymentIntent)($this->command('tomorrow 11:00', 'tomorrow 13:00'));

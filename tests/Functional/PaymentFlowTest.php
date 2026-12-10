@@ -58,7 +58,7 @@ final class PaymentFlowTest extends AbstractApiTestCase
     {
         $response = $this->client->request('POST', '/api/payments/intents', [
             'headers' => ['Authorization' => 'Bearer '.$token, 'Accept' => 'application/json'],
-            'json' => ['locker' => (string) $lockerId, 'startsAt' => $this->iso($start), 'endsAt' => $this->iso($end)],
+            'json' => ['locker' => (string) $lockerId, 'startsAt' => $this->iso($start), 'endsAt' => $this->iso($end), 'offSessionConsent' => true],
         ]);
         self::assertSame(Response::HTTP_CREATED, $response->getStatusCode());
         self::assertStringStartsWith('application/json', $response->getHeaders()['content-type'][0]);
@@ -208,7 +208,7 @@ final class PaymentFlowTest extends AbstractApiTestCase
     {
         $token = $this->tokenFor($this->createCustomer());
         $locker = $this->createLocker();
-        $payload = ['locker' => '/api/lockers/'.$locker->getId(), 'startsAt' => $this->iso($this->future(3, 10)), 'endsAt' => $this->iso($this->future(3, 12))];
+        $payload = ['locker' => '/api/lockers/'.$locker->getId(), 'startsAt' => $this->iso($this->future(3, 10)), 'endsAt' => $this->iso($this->future(3, 12)), 'offSessionConsent' => true];
 
         $first = $this->authedRequest('POST', '/api/payments/intents', $token, $payload);
         $second = $this->authedRequest('POST', '/api/payments/intents', $token, $payload);

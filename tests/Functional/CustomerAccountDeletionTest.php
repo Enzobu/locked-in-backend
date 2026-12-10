@@ -138,6 +138,7 @@ final class CustomerAccountDeletionTest extends AbstractApiTestCase
             'password' => 'password123',
             'firstname' => 'Back',
             'lastname' => 'Again',
+            'acceptedLegalVersions' => $this->currentLegalVersions(),
         ]]);
 
         self::assertSame(Response::HTTP_ACCEPTED, $response->getStatusCode());

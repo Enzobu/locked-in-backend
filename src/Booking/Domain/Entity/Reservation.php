@@ -108,6 +108,14 @@ class Reservation
     #[ORM\Column(length: 20, enumType: ReservationReminder::class, options: ['default' => 'none'])]
     private ReservationReminder $lastReminder = ReservationReminder::NONE;
 
+    // Customer's consent to save the card and charge the overtime off session (#92):
+    // when it was given, and the version of the terms of sale it refers to.
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $offSessionConsentAt = null;
+
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $offSessionConsentTermsVersion = null;
+
     // Dispute (chargeback) on a payment of the reservation, reported by the webhook (#82).
     #[ORM\Column(length: 50, enumType: DisputeStatus::class, options: ['default' => 'none'])]
     private DisputeStatus $disputeStatus = DisputeStatus::NONE;
@@ -311,6 +319,25 @@ class Reservation
     public function getRefundAmountCents(): int
     {
         return $this->refundAmountCents;
+    }
+
+    public function getOffSessionConsentAt(): ?\DateTimeImmutable
+    {
+        return $this->offSessionConsentAt;
+    }
+
+    public function getOffSessionConsentTermsVersion(): ?string
+    {
+        return $this->offSessionConsentTermsVersion;
+    }
+
+    /**
+     * True when the customer consented to the off-session charge of the
+     * overtime on the card of the initial payment (#92).
+     */
+    public function hasOffSessionConsent(): bool
+    {
+        return $this->offSessionConsentAt !== null;
     }
 
     public function getDisputeStatus(): DisputeStatus
@@ -558,6 +585,16 @@ class Reservation
         if ($amountCents !== null) {
             $this->refundAmountCents = max(0, $amountCents);
         }
+    }
+
+    /**
+     * Records the customer's consent to save the card of the initial payment
+     * and charge the overtime on it off session (#92).
+     */
+    public function recordOffSessionConsent(\DateTimeImmutable $at, string $termsVersion): void
+    {
+        $this->offSessionConsentAt = $at;
+        $this->offSessionConsentTermsVersion = $termsVersion;
     }
 
     /**

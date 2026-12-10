@@ -32,6 +32,8 @@ trait ReservationFactory
             ->setEndsAt(new \DateTimeImmutable($endsAt))
             ->setCurrency('eur')
             ->setPlannedAmountCents(2400);
+        // Booked with the consent to the off-session overtime charge (#92).
+        $reservation->recordOffSessionConsent(new \DateTimeImmutable($startsAt), 'test');
 
         if ($state === 'confirmed_without_payment') {
             // Confirmed by a payment event that carried no PaymentIntent id.
