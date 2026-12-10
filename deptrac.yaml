@@ -1,0 +1,163 @@
+# Architecture rules for the modular monolith (see docs/architecture.md and #101).
+#
+# Layers inside a module:   Domain <- Application <- Infrastructure
+# Between modules:          only the other module's Domain and Application
+# Shared:                   usable by every module, depends on no module
+# HTTP types (Request, Response, HTTP exceptions): Infrastructure only
+#
+# Existing violations are listed in deptrac.baseline.yaml. The baseline
+# must only shrink: new code may not add entries to it.
+imports:
+    - deptrac.baseline.yaml
+
+deptrac:
+    paths:
+        - ./src
+
+    layers:
+        # --- Identity ---------------------------------------------------
+        - name: Identity_Domain
+          collectors:
+              - { type: classLike, value: '^App\\Identity\\Domain\\.*' }
+        - name: Identity_Application
+          collectors:
+              - { type: classLike, value: '^App\\Identity\\Application\\.*' }
+        - name: Identity_Infrastructure
+          collectors:
+              - { type: classLike, value: '^App\\Identity\\Infrastructure\\.*' }
+
+        # --- Catalog ----------------------------------------------------
+        - name: Catalog_Domain
+          collectors:
+              - { type: classLike, value: '^App\\Catalog\\Domain\\.*' }
+        - name: Catalog_Application
+          collectors:
+              - { type: classLike, value: '^App\\Catalog\\Application\\.*' }
+        - name: Catalog_Infrastructure
+          collectors:
+              - { type: classLike, value: '^App\\Catalog\\Infrastructure\\.*' }
+
+        # --- Booking ----------------------------------------------------
+        - name: Booking_Domain
+          collectors:
+              - { type: classLike, value: '^App\\Booking\\Domain\\.*' }
+        - name: Booking_Application
+          collectors:
+              - { type: classLike, value: '^App\\Booking\\Application\\.*' }
+        - name: Booking_Infrastructure
+          collectors:
+              - { type: classLike, value: '^App\\Booking\\Infrastructure\\.*' }
+
+        # --- Payment ----------------------------------------------------
+        - name: Payment_Domain
+          collectors:
+              - { type: classLike, value: '^App\\Payment\\Domain\\.*' }
+        - name: Payment_Application
+          collectors:
+              - { type: classLike, value: '^App\\Payment\\Application\\.*' }
+        - name: Payment_Infrastructure
+          collectors:
+              - { type: classLike, value: '^App\\Payment\\Infrastructure\\.*' }
+
+        # --- Device -----------------------------------------------------
+        - name: Device_Domain
+          collectors:
+              - { type: classLike, value: '^App\\Device\\Domain\\.*' }
+        - name: Device_Application
+          collectors:
+              - { type: classLike, value: '^App\\Device\\Application\\.*' }
+        - name: Device_Infrastructure
+          collectors:
+              - { type: classLike, value: '^App\\Device\\Infrastructure\\.*' }
+
+        # --- Shared -----------------------------------------------------
+        - name: Shared_Domain
+          collectors:
+              - { type: classLike, value: '^App\\Shared\\Domain\\.*' }
+        - name: Shared_Application
+          collectors:
+              - { type: classLike, value: '^App\\Shared\\Application\\.*' }
+        - name: Shared_Infrastructure
+          collectors:
+              - { type: classLike, value: '^App\\Shared\\Infrastructure\\.*' }
+
+        # --- Outside the modules ----------------------------------------
+        # Temporary Twig back office, removed by #109.
+        - name: BackOffice
+          collectors:
+              - { type: classLike, value: '^App\\BackOffice\\.*' }
+        - name: DataFixtures
+          collectors:
+              - { type: classLike, value: '^App\\DataFixtures\\.*' }
+
+        # --- Vendor types restricted to Infrastructure ------------------
+        - name: Http
+          collectors:
+              - { type: classLike, value: '^Symfony\\Component\\HttpFoundation\\.*' }
+              - { type: classLike, value: '^Symfony\\Component\\HttpKernel\\Exception\\.*' }
+
+    ruleset:
+        Identity_Domain: [Shared_Domain, Catalog_Domain, Booking_Domain, Payment_Domain, Device_Domain]
+        Identity_Application:
+            [Identity_Domain, Shared_Domain, Shared_Application,
+             Catalog_Domain, Catalog_Application, Booking_Domain, Booking_Application,
+             Payment_Domain, Payment_Application, Device_Domain, Device_Application]
+        Identity_Infrastructure:
+            [Identity_Domain, Identity_Application, Shared_Domain, Shared_Application, Shared_Infrastructure,
+             Catalog_Domain, Catalog_Application, Booking_Domain, Booking_Application,
+             Payment_Domain, Payment_Application, Device_Domain, Device_Application, Http]
+
+        Catalog_Domain: [Shared_Domain, Identity_Domain, Booking_Domain, Payment_Domain, Device_Domain]
+        Catalog_Application:
+            [Catalog_Domain, Shared_Domain, Shared_Application,
+             Identity_Domain, Identity_Application, Booking_Domain, Booking_Application,
+             Payment_Domain, Payment_Application, Device_Domain, Device_Application]
+        Catalog_Infrastructure:
+            [Catalog_Domain, Catalog_Application, Shared_Domain, Shared_Application, Shared_Infrastructure,
+             Identity_Domain, Identity_Application, Booking_Domain, Booking_Application,
+             Payment_Domain, Payment_Application, Device_Domain, Device_Application, Http]
+
+        Booking_Domain: [Shared_Domain, Identity_Domain, Catalog_Domain, Payment_Domain, Device_Domain]
+        Booking_Application:
+            [Booking_Domain, Shared_Domain, Shared_Application,
+             Identity_Domain, Identity_Application, Catalog_Domain, Catalog_Application,
+             Payment_Domain, Payment_Application, Device_Domain, Device_Application]
+        Booking_Infrastructure:
+            [Booking_Domain, Booking_Application, Shared_Domain, Shared_Application, Shared_Infrastructure,
+             Identity_Domain, Identity_Application, Catalog_Domain, Catalog_Application,
+             Payment_Domain, Payment_Application, Device_Domain, Device_Application, Http]
+
+        Payment_Domain: [Shared_Domain, Identity_Domain, Catalog_Domain, Booking_Domain, Device_Domain]
+        Payment_Application:
+            [Payment_Domain, Shared_Domain, Shared_Application,
+             Identity_Domain, Identity_Application, Catalog_Domain, Catalog_Application,
+             Booking_Domain, Booking_Application, Device_Domain, Device_Application]
+        Payment_Infrastructure:
+            [Payment_Domain, Payment_Application, Shared_Domain, Shared_Application, Shared_Infrastructure,
+             Identity_Domain, Identity_Application, Catalog_Domain, Catalog_Application,
+             Booking_Domain, Booking_Application, Device_Domain, Device_Application, Http]
+
+        Device_Domain: [Shared_Domain, Identity_Domain, Catalog_Domain, Booking_Domain, Payment_Domain]
+        Device_Application:
+            [Device_Domain, Shared_Domain, Shared_Application,
+             Identity_Domain, Identity_Application, Catalog_Domain, Catalog_Application,
+             Booking_Domain, Booking_Application, Payment_Domain, Payment_Application]
+        Device_Infrastructure:
+            [Device_Domain, Device_Application, Shared_Domain, Shared_Application, Shared_Infrastructure,
+             Identity_Domain, Identity_Application, Catalog_Domain, Catalog_Application,
+             Booking_Domain, Booking_Application, Payment_Domain, Payment_Application, Http]
+
+        Shared_Domain: []
+        Shared_Application: [Shared_Domain]
+        Shared_Infrastructure: [Shared_Domain, Shared_Application, Http]
+
+        # Provisional: the Twig back office may use everything until #109 deletes it.
+        BackOffice:
+            [Identity_Domain, Identity_Application, Identity_Infrastructure,
+             Catalog_Domain, Catalog_Application, Catalog_Infrastructure,
+             Booking_Domain, Booking_Application, Booking_Infrastructure,
+             Payment_Domain, Payment_Application, Payment_Infrastructure,
+             Device_Domain, Device_Application, Device_Infrastructure,
+             Shared_Domain, Shared_Application, Shared_Infrastructure, Http]
+        DataFixtures:
+            [Identity_Domain, Catalog_Domain, Booking_Domain, Payment_Domain, Device_Domain, Shared_Domain]

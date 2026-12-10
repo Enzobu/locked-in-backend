@@ -108,6 +108,7 @@
         }
     },
     "require-dev": {
+        "deptrac/deptrac": "^4.5",
         "doctrine/doctrine-fixtures-bundle": "^4.3",
         "fakerphp/faker": "^1.24",
         "phpunit/phpunit": "^12.4",
