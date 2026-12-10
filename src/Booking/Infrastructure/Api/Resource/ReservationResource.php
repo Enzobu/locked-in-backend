@@ -30,7 +30,8 @@ use App\Payment\Domain\Enum\RefundStatus;
  *
  * The locker is embedded with its specification, bay, company and address, so
  * the mobile app reads a page of reservations in one request (#77). The
- * customer is never embedded: it is always the authenticated one.
+ * customer is never embedded: it is always the authenticated one. Stripe
+ * identifiers (payment intents, refund) stay on the server.
  */
 #[ApiResource(
     shortName: 'Reservation',
@@ -110,15 +111,12 @@ final class ReservationResource
         public readonly ?ReservationStatus $status = null,
         public readonly ?int $plannedAmountCents = null,
         public readonly ?string $currency = null,
-        public readonly ?string $paymentIntentId = null,
         public readonly ?PaymentStatus $paymentStatus = null,
         public readonly ?\DateTimeImmutable $actualEndsAt = null,
         public readonly ?int $overtimeMinutes = null,
         public readonly ?int $overtimeAmountCents = null,
-        public readonly ?string $overtimePaymentIntentId = null,
         public readonly ?PaymentStatus $overtimePaymentStatus = null,
         public readonly ?\DateTimeImmutable $cancelledAt = null,
-        public readonly ?string $refundId = null,
         public readonly ?RefundStatus $refundStatus = null,
         public readonly ?\DateTimeImmutable $createdAt = null,
         public readonly ?\DateTimeImmutable $updatedAt = null,
@@ -138,15 +136,12 @@ final class ReservationResource
             status: $reservation->getStatus(),
             plannedAmountCents: $reservation->getPlannedAmountCents(),
             currency: $reservation->getCurrency(),
-            paymentIntentId: $reservation->getPaymentIntentId(),
             paymentStatus: $reservation->getPaymentStatus(),
             actualEndsAt: $reservation->getActualEndsAt(),
             overtimeMinutes: $reservation->getOvertimeMinutes(),
             overtimeAmountCents: $reservation->getOvertimeAmountCents(),
-            overtimePaymentIntentId: $reservation->getOvertimePaymentIntentId(),
             overtimePaymentStatus: $reservation->getOvertimePaymentStatus(),
             cancelledAt: $reservation->getCancelledAt(),
-            refundId: $reservation->getRefundId(),
             refundStatus: $reservation->getRefundStatus(),
             createdAt: $reservation->getCreatedAt(),
             updatedAt: $reservation->getUpdatedAt(),

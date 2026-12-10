@@ -6,6 +6,8 @@ use App\Booking\Domain\Entity\Reservation;
 use App\Catalog\Domain\Entity\Locker;
 use App\Identity\Domain\Entity\Address;
 use App\Identity\Domain\Entity\Customer;
+use App\Payment\Domain\Enum\PaymentStatus;
+use App\Payment\Domain\Enum\RefundStatus;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -116,7 +118,13 @@ final class ReservationReadModelTest extends AbstractApiTestCase
         $locker = $this->createLocker();
         $locker->setHardwareId('HW-SECRET')->setDeviceId('device-secret');
         $this->em->flush();
-        $this->reserve($customer, $locker, '2026-03-01T10:00:00+00:00');
+        $mine = $this->reserve($customer, $locker, '2026-03-01T10:00:00+00:00');
+        $mine->recordPayment('pi_SECRET', PaymentStatus::SUCCEEDED);
+        $mine->confirmPayment();
+        $mine->complete(new \DateTimeImmutable('2026-03-01T12:30:00+00:00'), 30, 600);
+        $mine->recordOvertimePayment('pi_OVERTIME', PaymentStatus::SUCCEEDED);
+        $mine->recordRefund(RefundStatus::PENDING, 're_SECRET');
+        $this->em->flush();
         $this->reserve($other, $locker, '2026-03-02T10:00:00+00:00');
         $company = $locker->getLockerBay()->getCompany();
 
@@ -124,10 +132,10 @@ final class ReservationReadModelTest extends AbstractApiTestCase
             $body = json_encode($this->getJson('/api/reservations', $this->tokenFor($customer), $accept), JSON_THROW_ON_ERROR);
 
             foreach ([
-                'owner@test.com', 'other@test.com', 'cus_SECRET', 'cus_OTHER', 'ROLE_SECRET', 'Private Lane',
+                'owner@test.com', 'other@test.com', 'cus_SECRET', 'pi_SECRET', 'pi_OVERTIME', 're_SECRET', 'cus_OTHER', 'ROLE_SECRET', 'Private Lane',
                 (string) $customer->getPassword(), 'HW-SECRET', 'device-secret',
                 (string) $company->getSiret(), '0102030405', '6201Z',
-                '"customer"', '"password"', '"roles"', '"stripeCustomerId"', '"hardwareId"', '"deviceId"', '"siret"', '"phone"', '"users"', '"reservations"',
+                '"customer"', '"password"', '"roles"', '"stripeCustomerId"', '"hardwareId"', '"deviceId"', '"paymentIntentId"', '"overtimePaymentIntentId"', '"refundId"', '"siret"', '"phone"', '"users"', '"reservations"',
             ] as $secret) {
                 self::assertStringNotContainsString($secret, $body, $accept.': '.$secret);
             }
