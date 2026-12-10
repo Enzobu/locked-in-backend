@@ -83,8 +83,11 @@ RUN composer install --no-dev --no-scripts --classmap-authoritative --no-progres
 # --- Final image --------------------------------------------------------------
 FROM base AS app
 
+# Git commit of the build (make prod-build), reported to Sentry as the release.
+ARG APP_RELEASE=unknown
 ENV APP_ENV=prod \
-    APP_DEBUG=0
+    APP_DEBUG=0 \
+    SENTRY_RELEASE=${APP_RELEASE}
 
 # Apache runs as www-data, so it cannot bind port 80: it listens on 8080.
 # Logs already go to stdout/stderr (symlinks of the base image).

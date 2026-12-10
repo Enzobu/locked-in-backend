@@ -1,0 +1,22 @@
+# Host cron jobs of the production server (#95). See docs/operations.md.
+#
+# Install as root, with the path of the checkout and the user that runs
+# Docker (member of the docker group):
+#
+#   sed -e 's#@DIR@#/opt/locked-in-backend#' -e 's#@USER@#deploy#' \
+#       docker/prod/ops.cron | sudo tee /etc/cron.d/locked-in
+#
+# Staging: same file with PROD_PROJECT=locked-in-staging and
+# PROD_ENV_FILE=docker/prod/staging.env in front of each command.
+# Output goes to the system journal (journalctl -t locked-in-ops).
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Supervision, every 5 minutes.
+*/5 * * * * @USER@ cd @DIR@ && docker/prod/monitor.sh 2>&1 | logger -t locked-in-ops
+
+# Database backup, every day at 02:30 (server time, UTC recommended).
+30 2 * * * @USER@ cd @DIR@ && docker/prod/backup.sh backup 2>&1 | logger -t locked-in-ops
+
+# Restore test of the latest backup, every Sunday at 04:00 (server time).
+0 4 * * 0 @USER@ cd @DIR@ && docker/prod/backup.sh check 2>&1 | logger -t locked-in-ops
