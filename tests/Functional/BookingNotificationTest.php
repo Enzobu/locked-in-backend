@@ -26,22 +26,11 @@ final class BookingNotificationTest extends AbstractApiTestCase
     use ReservationFactory;
 
     /**
-     * @param array<string, mixed> $event
+     * @param array<string, mixed> $object
      */
-    private function postWebhook(array $event): void
+    private function postWebhook(string $type, array $object, string $eventId): void
     {
-        $payload = json_encode($event, JSON_THROW_ON_ERROR);
-        $timestamp = time();
-        $secret = $_ENV['STRIPE_WEBHOOK_SECRET'] ?? 'whsec_dev_dummy_secret';
-
-        $response = $this->client->request('POST', '/api/stripe/webhook', [
-            'headers' => [
-                'Content-Type' => 'application/json',
-                'Stripe-Signature' => sprintf('t=%d,v1=%s', $timestamp, hash_hmac('sha256', $timestamp.'.'.$payload, $secret)),
-            ],
-            'body' => $payload,
-        ]);
-        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame(Response::HTTP_OK, $this->postStripeEvent($type, $object, $eventId)->getStatusCode());
     }
 
     private function customerSpeaking(string $locale, string $email = 'customer@test.com'): Customer
@@ -116,15 +105,19 @@ final class BookingNotificationTest extends AbstractApiTestCase
         $this->registerDevice($customer);
         $reservation = $this->pendingReservation($customer);
 
-        $event = ['type' => 'payment_intent.succeeded', 'data' => ['object' => [
+        $paymentIntent = [
             'id' => 'pi_1',
+            'object' => 'payment_intent',
             'status' => 'succeeded',
+            'amount_received' => 2400,
+            'currency' => 'eur',
             'metadata' => ['flow' => 'initial', 'reservation_id' => (string) $reservation->getId()],
-        ]]];
-        $this->postWebhook($event);
+        ];
+        $this->postWebhook('payment_intent.succeeded', $paymentIntent, 'evt_paid');
         $pushes = $this->queuedPushNotifications();
-        // Stripe retries events: a replay sends nothing more.
-        $this->postWebhook($event);
+        // Stripe retries events: a replay, or another event of the same payment, sends nothing more.
+        $this->postWebhook('payment_intent.succeeded', $paymentIntent, 'evt_paid');
+        $this->postWebhook('payment_intent.succeeded', $paymentIntent, 'evt_paid_again');
 
         $emails = $this->emailsOfType('reservation_confirmed');
         self::assertCount(1, $emails);
