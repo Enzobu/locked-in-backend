@@ -19,7 +19,8 @@ use App\Identity\Infrastructure\Api\Provider\Admin\AdminCustomerProvider;
 /**
  * Customer account as seen by the back office (#61): operators read the
  * customers who booked a locker of their company; only platform admins edit,
- * deactivate or reactivate an account.
+ * deactivate or reactivate an account. An anonymized account (#66) can no
+ * longer be edited nor reactivated (409).
  */
 #[ApiResource(
     shortName: 'AdminCustomer',
@@ -94,6 +95,7 @@ final class AdminCustomerResource
         public readonly array $addresses = [],
         public readonly bool $deleted = false,
         public readonly ?\DateTimeImmutable $deletedAt = null,
+        public readonly ?\DateTimeImmutable $anonymizedAt = null,
         public readonly ?\DateTimeImmutable $createdAt = null,
         public readonly ?\DateTimeImmutable $updatedAt = null,
     ) {
@@ -115,6 +117,7 @@ final class AdminCustomerResource
             addresses: $addresses,
             deleted: $customer->isDeleted(),
             deletedAt: $customer->getDeletedAt(),
+            anonymizedAt: $customer->getAnonymizedAt(),
             createdAt: $customer->getCreatedAt(),
             updatedAt: $customer->getUpdatedAt(),
         );

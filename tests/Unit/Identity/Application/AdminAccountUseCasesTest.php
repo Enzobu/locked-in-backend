@@ -13,6 +13,7 @@ use App\Identity\Application\UpdateBackOfficeUser\UpdateBackOfficeUserCommand;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Entity\User;
 use App\Identity\Domain\Exception\CannotDeactivateOwnAccount;
+use App\Identity\Domain\Exception\CustomerAnonymized;
 use App\Identity\Domain\Exception\EmailAlreadyInUse;
 use App\Tests\Unit\Catalog\Application\InMemoryCatalog;
 use PHPUnit\Framework\TestCase;
@@ -105,6 +106,21 @@ final class AdminAccountUseCasesTest extends TestCase
         $activation->reactivateCustomer($customer);
         self::assertFalse($customer->isDeleted());
         self::assertNull($customer->getDeletedAt());
+    }
+
+    public function testAnAnonymizedCustomerCannotGetAPasswordNorBeReactivated(): void
+    {
+        $customer = (new Customer())->setEmail('c@test.com');
+        $customer->anonymize(new \DateTimeImmutable());
+
+        try {
+            (new SetCustomerPassword($this->customers, $this->hasher))($customer, 'new-password');
+            self::fail('Password set on an anonymized account.');
+        } catch (CustomerAnonymized) {
+        }
+
+        $this->expectException(CustomerAnonymized::class);
+        (new ChangeAccountActivation($this->customers, $this->users))->reactivateCustomer($customer);
     }
 
     public function testBackOfficeUserCannotDeactivateItself(): void

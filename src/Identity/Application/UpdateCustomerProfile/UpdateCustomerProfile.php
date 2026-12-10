@@ -3,6 +3,7 @@
 namespace App\Identity\Application\UpdateCustomerProfile;
 
 use App\Identity\Domain\Entity\Customer;
+use App\Identity\Domain\Exception\CustomerAnonymized;
 use App\Identity\Domain\Exception\EmailAlreadyInUse;
 use App\Identity\Domain\Repository\CustomerRepositoryInterface;
 
@@ -18,10 +19,14 @@ final class UpdateCustomerProfile
     }
 
     /**
-     * @throws EmailAlreadyInUse
+     * @throws EmailAlreadyInUse|CustomerAnonymized
      */
     public function __invoke(Customer $customer, UpdateCustomerProfileCommand $command): Customer
     {
+        if ($customer->isAnonymized()) {
+            throw new CustomerAnonymized();
+        }
+
         if ($command->firstname !== null) {
             $customer->setFirstname($command->firstname);
         }

@@ -4,6 +4,7 @@ namespace App\Identity\Infrastructure\Api;
 
 use App\Catalog\Domain\Exception\UnknownCatalogReference;
 use App\Identity\Domain\Exception\CannotDeactivateOwnAccount;
+use App\Identity\Domain\Exception\CustomerAnonymized;
 use App\Identity\Domain\Exception\EmailAlreadyInUse;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -24,7 +25,7 @@ final class IdentityHttpErrors
     {
         try {
             return $useCase();
-        } catch (EmailAlreadyInUse|CannotDeactivateOwnAccount $e) {
+        } catch (EmailAlreadyInUse|CannotDeactivateOwnAccount|CustomerAnonymized $e) {
             throw new ConflictHttpException($e->getMessage(), $e);
         } catch (UnknownCatalogReference $e) {
             throw new UnprocessableEntityHttpException($e->getMessage(), $e);

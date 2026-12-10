@@ -5,6 +5,7 @@ namespace App\Identity\Application\ChangeAccountActivation;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Entity\User;
 use App\Identity\Domain\Exception\CannotDeactivateOwnAccount;
+use App\Identity\Domain\Exception\CustomerAnonymized;
 use App\Identity\Domain\Repository\CustomerRepositoryInterface;
 use App\Identity\Domain\Repository\UserRepositoryInterface;
 
@@ -31,8 +32,15 @@ final class ChangeAccountActivation
         return $customer;
     }
 
+    /**
+     * @throws CustomerAnonymized
+     */
     public function reactivateCustomer(Customer $customer): Customer
     {
+        if ($customer->isAnonymized()) {
+            throw new CustomerAnonymized();
+        }
+
         if ($customer->isDeleted()) {
             $customer->restore();
             $this->customers->save($customer);

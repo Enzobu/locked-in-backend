@@ -3,6 +3,7 @@
 namespace App\Identity\Application\SetCustomerPassword;
 
 use App\Identity\Domain\Entity\Customer;
+use App\Identity\Domain\Exception\CustomerAnonymized;
 use App\Identity\Domain\Repository\CustomerRepositoryInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -19,8 +20,15 @@ final class SetCustomerPassword
     ) {
     }
 
+    /**
+     * @throws CustomerAnonymized
+     */
     public function __invoke(Customer $customer, string $plainPassword): Customer
     {
+        if ($customer->isAnonymized()) {
+            throw new CustomerAnonymized();
+        }
+
         $customer->setPassword($this->passwordHasher->hashPassword($customer, $plainPassword));
         $this->customers->save($customer);
 

@@ -7,6 +7,7 @@ use ApiPlatform\State\ProcessorInterface;
 use App\Identity\Application\ChangeAccountActivation\ChangeAccountActivation;
 use App\Identity\Application\SetCustomerPassword\SetCustomerPassword;
 use App\Identity\Application\UpdateCustomerProfile\UpdateCustomerProfile;
+use App\Identity\Domain\Entity\Customer;
 use App\Identity\Infrastructure\Api\Dto\Admin\AdminUpdateCustomerInput;
 use App\Identity\Infrastructure\Api\IdentityHttpErrors;
 use App\Identity\Infrastructure\Api\Resource\Admin\AdminCustomerResource;
@@ -37,17 +38,20 @@ final class AdminCustomerProcessor implements ProcessorInterface
         $customer = ($id !== null ? $this->customers->findOneForAdmin($id, null) : null)
             ?? throw new NotFoundHttpException('Customer not found.');
 
-        $customer = match ($operation->getName()) {
+        $customer = IdentityHttpErrors::call(fn () => match ($operation->getName()) {
             'api_admin_customers_deactivate' => $this->activation->deactivateCustomer($customer),
             'api_admin_customers_reactivate' => $this->activation->reactivateCustomer($customer),
-            default => IdentityHttpErrors::call(function () use ($customer, $data) {
-                \assert($data instanceof AdminUpdateCustomerInput);
-                $customer = ($this->updateCustomerProfile)($customer, $data->toProfileCommand());
-
-                return $data->password !== null ? ($this->setCustomerPassword)($customer, $data->password) : $customer;
-            }),
-        };
+            default => $this->update($customer, $data),
+        });
 
         return AdminCustomerResource::fromEntity($customer);
+    }
+
+    private function update(Customer $customer, mixed $data): Customer
+    {
+        \assert($data instanceof AdminUpdateCustomerInput);
+        $customer = ($this->updateCustomerProfile)($customer, $data->toProfileCommand());
+
+        return $data->password !== null ? ($this->setCustomerPassword)($customer, $data->password) : $customer;
     }
 }

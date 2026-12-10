@@ -105,6 +105,21 @@ final class AdminIdentityApiTest extends AbstractAdminApiTestCase
         self::assertSame(Response::HTTP_OK, $this->authedRequest('GET', '/api/customers/me', $this->tokenFor($this->customerA))->getStatusCode());
     }
 
+    public function testAnAnonymizedCustomerCannotBeEditedNorReactivated(): void
+    {
+        $this->customerB->anonymize(new \DateTimeImmutable());
+        $this->em->flush();
+        $url = '/api/admin/customers/'.$this->customerB->getId();
+
+        self::assertSame(Response::HTTP_CONFLICT, $this->as($this->admin, 'POST', $url.'/reactivate')->getStatusCode());
+        self::assertSame(Response::HTTP_CONFLICT, $this->as($this->admin, 'PATCH', $url, ['email' => 'back@test.com'])->getStatusCode());
+        self::assertSame(Response::HTTP_CONFLICT, $this->as($this->admin, 'PATCH', $url, ['password' => 'new-password'])->getStatusCode());
+
+        $detail = $this->as($this->admin, 'GET', $url)->toArray();
+        self::assertTrue($detail['deleted']);
+        self::assertNotNull($detail['anonymizedAt']);
+    }
+
     // --- Back-office users ------------------------------------------------
 
     public function testOperatorCannotManageBackOfficeUsers(): void
