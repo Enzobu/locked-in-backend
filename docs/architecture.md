@@ -124,6 +124,16 @@ Mis en place par #105.
 - **Webhook** : `StripeWebhookController` vérifie la signature, puis délègue au cas d'usage `HandlePaymentEvent`.
 - **Tests** : `tests/Double/InMemoryPaymentGateway` remplace Stripe ; un test fonctionnel l'installe avec `static::getContainer()->set(PaymentGatewayInterface::class, …)`.
 
+### Lecture des réservations (`Booking`)
+
+Mis en place par #77, pour que l'application mobile lise une page de réservations en une requête.
+
+- **Relations embarquées** : `ReservationResource::$locker` est un `ReservedLockerOutput` (casier, spécification, baie avec durées et majoration, société, adresse), de même forme que `GET /api/lockers/{id}`. Ces DTO sont propres à `Booking` (`Infrastructure/Api/Dto/ReservedLocker*Output`) et construits depuis les entités de `Catalog` et `Identity` (`Domain`), jamais depuis les ressources API de `Catalog` (règle 3). Le client n'est jamais embarqué : c'est toujours le client authentifié.
+- **Données exclues** : pas d'identifiant matériel ni d'appareil du casier, pas de SIRET, APE, téléphone, forme juridique ni utilisateurs de la société, rien du client (email, mot de passe, rôles, identifiant Stripe, adresses).
+- **Code public** : `publicForm` (`RES-{id}`), calculé par `Reservation::getPublicCode()`.
+- **Tri et pagination** : `startsAt` décroissant puis `id` décroissant ; 30 réservations par page, paramètres `page` et `itemsPerPage` (100 au plus), déclarés sur l'opération (`ReservationResource::ITEMS_PER_PAGE`). En JSON, la réponse est un tableau sans métadonnées ; en JSON-LD, `totalItems` et `view` donnent le total et la navigation.
+- **Pas de N+1** : `ReservationRepository::paginateOwnedBy()` et `findOneOwnedBy()` chargent toutes les relations embarquées par jointure (toutes « to-one »). Une page coûte trois requêtes (client authentifié, comptage, page), quelle que soit sa taille ; `ReservationReadModelTest` le vérifie avec le compteur de session MariaDB.
+
 ## Port vers un système externe (référence : `Device`)
 
 Mis en place par #106. À reprendre pour les autres ports (paiement, email, push).
@@ -158,10 +168,10 @@ Mis en place par #104. Une ressource sans écriture n'a ni DTO d'entrée, ni pro
 - la ressource (`Infrastructure/Api/Resource`) ne déclare que `Get` et `GetCollection`, chacune avec son provider. Aucune route d'écriture n'est générée (405 sur `POST`, `PATCH`, `PUT`, `DELETE`) ;
 - le provider gère l'item et la collection (`$operation instanceof CollectionOperationInterface`). Il lit l'entité dans le repository Doctrine du module et la convertit avec `fromEntity()` ;
 - la pagination reste celle d'API Platform (paramètre `page`, 30 éléments par page) grâce à `PaginatedCollection`, qui applique le service `Pagination` à une requête Doctrine et renvoie un `TraversablePaginator` de DTO. Les filtres sont lus dans `$context['filters']` (ex. `lockerBayId`) et documentés par un `Parameter` OpenAPI sur l'opération ;
-- une relation affichée en résumé (la baie d'un casier, la société d'une baie) est un DTO simple dans `Infrastructure/Api/Dto`. Une relation vers une autre ressource du module peut l'embarquer avec `#[ApiProperty(readableLink: true)]` ;
+- une relation affichée en résumé (la baie d'un casier, la société d'une baie) est un DTO simple dans `Infrastructure/Api/Dto`. La baie d'un casier porte ses durées minimale et maximale, sa majoration de dépassement et sa société avec son adresse (#77) ; la requête de la collection les charge par jointure. Une relation vers une autre ressource du module peut l'embarquer avec `#[ApiProperty(readableLink: true)]` ;
 - seules les données utiles au client sont exposées : pas de `hardwareId`, pas de SIRET, APE, téléphone ni utilisateurs de la société.
 
-`Reservation` référence le casier par la chaîne `/api/lockers/{id}` (ou son id numérique en écriture) ; le pont d'IRI qui maintenait ce contrat tant que `Reservation` était une entité exposée a été retiré par #105.
+En écriture, `Reservation` référence le casier par la chaîne `/api/lockers/{id}` (ou son id numérique). En lecture, le casier est embarqué (#77, voir [Lecture des réservations](#lecture-des-réservations-booking)).
 
 ## Vérification avec deptrac
 
