@@ -4,6 +4,7 @@ namespace App\Booking\Infrastructure\Doctrine\Repository;
 
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
+use App\Booking\Domain\Repository\HeldSlotsInterface;
 use App\Booking\Domain\Repository\ReservationRepositoryInterface;
 use App\Catalog\Domain\Entity\Company;
 use App\Catalog\Domain\Entity\Locker;
@@ -17,7 +18,7 @@ use Doctrine\Persistence\ManagerRegistry;
 /**
  * @extends ServiceEntityRepository<Reservation>
  */
-class ReservationRepository extends ServiceEntityRepository implements ReservationRepositoryInterface
+class ReservationRepository extends ServiceEntityRepository implements ReservationRepositoryInterface, HeldSlotsInterface
 {
     public function __construct(ManagerRegistry $registry)
     {
@@ -111,21 +112,48 @@ class ReservationRepository extends ServiceEntityRepository implements Reservati
         \DateTimeImmutable $endsAt,
         ?int $excludeReservationId = null,
     ): array {
-        $qb = $this->createQueryBuilder('r')
+        $qb = $this->holdingSlotOverlapping($startsAt, $endsAt)
             ->andWhere('r.locker = :locker')
-            ->andWhere('r.status IN (:activeStatuses)')
-            ->andWhere('r.startsAt < :endsAt')
-            ->andWhere('r.endsAt > :startsAt')
-            ->setParameter('locker', $locker)
-            ->setParameter('activeStatuses', array_map(static fn (ReservationStatus $s): string => $s->value, ReservationStatus::slotHolding()))
-            ->setParameter('startsAt', $startsAt)
-            ->setParameter('endsAt', $endsAt);
+            ->setParameter('locker', $locker);
 
         if ($excludeReservationId !== null) {
             $qb->andWhere('r.id != :excludeId')->setParameter('excludeId', $excludeReservationId);
         }
 
         return $qb->getQuery()->getResult();
+    }
+
+    public function lockerIdsHoldingSlot(\DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt, ?array $lockerIds = null): array
+    {
+        if ($lockerIds === []) {
+            return [];
+        }
+
+        $qb = $this->holdingSlotOverlapping($startsAt, $endsAt)
+            ->select('DISTINCT IDENTITY(r.locker) AS lockerId');
+
+        if ($lockerIds !== null) {
+            $qb->andWhere('r.locker IN (:lockerIds)')->setParameter('lockerIds', $lockerIds);
+        }
+
+        return array_map('intval', $qb->getQuery()->getSingleColumnResult());
+    }
+
+    /**
+     * Reservations holding a slot (PENDING, CONFIRMED, ACTIVE) whose window
+     * overlaps [startsAt, endsAt): existing.startsAt < new.endsAt AND
+     * existing.endsAt > new.startsAt. Served by idx_reservation_locker_window
+     * for one locker, by idx_reservation_status_ends_at for every locker.
+     */
+    private function holdingSlotOverlapping(\DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt): QueryBuilder
+    {
+        return $this->createQueryBuilder('r')
+            ->andWhere('r.status IN (:activeStatuses)')
+            ->andWhere('r.startsAt < :endsAt')
+            ->andWhere('r.endsAt > :startsAt')
+            ->setParameter('activeStatuses', array_map(static fn (ReservationStatus $s): string => $s->value, ReservationStatus::slotHolding()))
+            ->setParameter('startsAt', $startsAt)
+            ->setParameter('endsAt', $endsAt);
     }
 
     /**

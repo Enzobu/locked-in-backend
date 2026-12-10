@@ -5,8 +5,8 @@ namespace App\Catalog\Infrastructure\Api\Dto;
 use App\Catalog\Domain\Entity\LockerBay;
 
 /**
- * Locker bay embedded in a locker: location, booking rules (#77) and the
- * operating company with its address.
+ * Locker bay embedded in a locker: location and address (#94), booking rules
+ * (#77) and the operating company.
  */
 final class LockerBaySummaryOutput
 {
@@ -15,6 +15,7 @@ final class LockerBaySummaryOutput
         public readonly ?string $name,
         public readonly ?string $latitude,
         public readonly ?string $longitude,
+        public readonly ?LockerBayAddressOutput $address = null,
         public readonly ?int $minDuration = null,
         public readonly ?int $maxDuration = null,
         public readonly int $overtimeSurchargePercent = 0,
@@ -31,6 +32,7 @@ final class LockerBaySummaryOutput
             name: $bay->getName(),
             latitude: $bay->getLatitude(),
             longitude: $bay->getLongitude(),
+            address: LockerBayAddressOutput::fromAddress($bay->getAddress()),
             minDuration: $bay->getMinDuration(),
             maxDuration: $bay->getMaxDuration(),
             overtimeSurchargePercent: $bay->getOvertimeSurchargePercent(),

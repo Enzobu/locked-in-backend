@@ -5,7 +5,7 @@ namespace App\Catalog\Infrastructure\Api\Dto;
 use App\Identity\Domain\Entity\Address;
 
 /**
- * Postal address of a company, embedded in a locker bay.
+ * Postal address of a company (head office), in the admin API.
  */
 final class CompanyAddressOutput
 {

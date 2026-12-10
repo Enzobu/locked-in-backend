@@ -7,6 +7,7 @@ use App\Booking\Domain\Enum\ReservationStatus;
 use App\Catalog\Domain\Entity\Company;
 use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Entity\LockerBay;
+use App\Catalog\Domain\Entity\LockerBayAddress;
 use App\Catalog\Domain\Entity\Specification;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\Device\Domain\Entity\LockerAction;
@@ -31,17 +32,20 @@ class AppFixtures extends Fixture
     public const DEVICE_SECRET_SUFFIX = '-fixture-secret';
 
     private const CITIES = [
-        ['name' => 'Paris', 'lat' => 48.8566130, 'lng' => 2.3522220],
-        ['name' => 'Marseille', 'lat' => 43.2964820, 'lng' => 5.3697800],
-        ['name' => 'Lyon', 'lat' => 45.7640430, 'lng' => 4.8356590],
-        ['name' => 'Toulouse', 'lat' => 43.6046520, 'lng' => 1.4442090],
-        ['name' => 'Nice', 'lat' => 43.7101730, 'lng' => 7.2619530],
-        ['name' => 'Nantes', 'lat' => 47.2183710, 'lng' => -1.5536210],
-        ['name' => 'Montpellier', 'lat' => 43.6107690, 'lng' => 3.8767160],
-        ['name' => 'Strasbourg', 'lat' => 48.5734050, 'lng' => 7.7521110],
-        ['name' => 'Bordeaux', 'lat' => 44.8377890, 'lng' => -0.5791800],
-        ['name' => 'Lille', 'lat' => 50.6292500, 'lng' => 3.0572560],
+        ['name' => 'Paris', 'postalCode' => '75001', 'lat' => 48.8566130, 'lng' => 2.3522220],
+        ['name' => 'Marseille', 'postalCode' => '13001', 'lat' => 43.2964820, 'lng' => 5.3697800],
+        ['name' => 'Lyon', 'postalCode' => '69001', 'lat' => 45.7640430, 'lng' => 4.8356590],
+        ['name' => 'Toulouse', 'postalCode' => '31000', 'lat' => 43.6046520, 'lng' => 1.4442090],
+        ['name' => 'Nice', 'postalCode' => '06000', 'lat' => 43.7101730, 'lng' => 7.2619530],
+        ['name' => 'Nantes', 'postalCode' => '44000', 'lat' => 47.2183710, 'lng' => -1.5536210],
+        ['name' => 'Montpellier', 'postalCode' => '34000', 'lat' => 43.6107690, 'lng' => 3.8767160],
+        ['name' => 'Strasbourg', 'postalCode' => '67000', 'lat' => 48.5734050, 'lng' => 7.7521110],
+        ['name' => 'Bordeaux', 'postalCode' => '33000', 'lat' => 44.8377890, 'lng' => -0.5791800],
+        ['name' => 'Lille', 'postalCode' => '59000', 'lat' => 50.6292500, 'lng' => 3.0572560],
     ];
+
+    // Streets of the locker bays (#94: a bay has its own address).
+    private const BAY_STREETS = ['Rue de la Gare', 'Place du Marché', 'Avenue de la République', 'Boulevard Victor Hugo', 'Rue du Port'];
 
     public function __construct(
         private readonly UserPasswordHasherInterface $passwordHasher,
@@ -241,7 +245,14 @@ class AppFixtures extends Fixture
                     ->setLongitude(number_format($city['lng'] + ($faker->numberBetween(-800, 800) / 100000), 7, '.', ''))
                     ->setMinDuration($faker->randomElement([15, 30, 60]))
                     ->setMaxDuration($faker->randomElement([720, 1440, 2880]))
-                    ->setOvertimeSurchargePercent($faker->randomElement([0, 0, 10, 15, 20, 25]));
+                    ->setOvertimeSurchargePercent($faker->randomElement([0, 0, 10, 15, 20, 25]))
+                    ->setAddress(new LockerBayAddress(
+                        number: (string) (10 * $bayIndex + $index),
+                        street: self::BAY_STREETS[($index + $bayIndex) % count(self::BAY_STREETS)],
+                        postalCode: $city['postalCode'],
+                        city: $city['name'],
+                        country: 'FR',
+                    ));
 
                 $entityManager->persist($lockerBay);
                 $entityManager->flush();

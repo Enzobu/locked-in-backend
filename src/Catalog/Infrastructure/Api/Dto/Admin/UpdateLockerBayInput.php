@@ -20,12 +20,17 @@ final class UpdateLockerBayInput
     #[Assert\Range(min: -180, max: 180)]
     public ?float $longitude = null;
 
+    /** Replaces the whole address of the bay. */
+    #[Assert\Valid]
+    public ?LockerBayAddressInput $address = null;
+
     public function toCommand(): UpdateLockerBayCommand
     {
         return new UpdateLockerBayCommand(
             name: $this->name !== null ? trim($this->name) : null,
             latitude: Coordinates::format($this->latitude),
             longitude: Coordinates::format($this->longitude),
+            address: $this->address?->toAddress(),
         );
     }
 }

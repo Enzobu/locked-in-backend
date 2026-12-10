@@ -88,6 +88,8 @@ final class ReservationReadModelTest extends AbstractApiTestCase
                 'name' => $bay->getName(),
                 'latitude' => '48.8566000',
                 'longitude' => '2.3522000',
+                // The bay's own address (#94); the company keeps its head office.
+                'address' => ['number' => '5', 'street' => 'Station Sq', 'postalCode' => '75010', 'city' => 'Paris', 'country' => 'FR'],
                 'minDuration' => 30,
                 'maxDuration' => 240,
                 'overtimeSurchargePercent' => 25,

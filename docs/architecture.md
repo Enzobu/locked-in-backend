@@ -9,8 +9,8 @@ Le backend est un **monolithe modulaire** avec un découpage hexagonal léger. L
 | Module | Responsabilité | Contenu actuel |
 |---|---|---|
 | `Identity` | Comptes, authentification, JWT, RGPD | `User`, `Customer`, `Address`, `AccountToken` (jetons à usage unique envoyés par email), `RefreshToken` et service `RefreshTokens` (sessions, #67), cas d'usage `RegisterCustomer`, `VerifyCustomerEmail`, `ResendEmailVerification`, `RequestPasswordReset`, `ResetPassword`, `ChangeCustomerPassword`, `UpdateCustomerProfile`, `DeleteCustomerAccount`, `AnonymizeCustomer`, `ExportCustomerData`, `PurgeDeactivatedCustomers`, `SetCustomerPassword`, `CreateBackOfficeUser`, `UpdateBackOfficeUser` et `ChangeAccountActivation`, port `AccountMailerInterface` et son adapter Symfony Mailer, périmètre admin `AdminScope`, ressources API `Customer`, `Password`, `Session` et `BackOfficeUser` (DTO), ressources admin `AdminCustomer`, `AdminUser`, `AdminPassword` et `AdminSession`, commande de purge, user checker, garde du type de compte et de la version de session JWT, handler d'échec de login, limiteur des endpoints publics |
-| `Catalog` | Offre de casiers | `Company`, `LockerBay`, `Locker`, `Specification`, `LockerStatus`, interfaces de persistance (`Company`, `LockerBay`, `Locker`, `Specification`), cas d'usage `CreateCompany`, `UpdateCompany`, `CreateLockerBay`, `UpdateLockerBay`, `ChangeLockerBaySettings`, `CreateLocker` et `UpdateLocker`, ressources API en lecture seule `LockerBay`, `Locker` et `Specification` (DTO), ressources admin `AdminCompany`, `AdminLockerBay` et `AdminLocker` |
-| `Booking` | Réservations | `Reservation` (transitions d'état), `ReservationStatus`, tarification, disponibilité, synchronisation du statut des casiers, cas d'usage `CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`, `CompleteEndedReservations`, `RetryOvertimeCharges`, `SettleOvertime`, `OpenReservationLocker`, services `ReservationCloser`, `OvertimeCharger` et `PendingPaymentCanceller`, politique d'accès au casier `LockerAccessPolicy`, ressource API `Reservation` (DTO et actions `cancel`, `open`, `close`, `overtime-payment`), commandes et planning des tâches du cycle de vie (`ReservationMaintenanceSchedule`), ressources admin `AdminReservation` et `AdminDashboard` (tableau de bord, lecture multi-modules) |
+| `Catalog` | Offre de casiers | `Company`, `LockerBay` (et son adresse `LockerBayAddress`), `Locker`, `Specification`, `LockerStatus`, port `LockerAvailabilityInterface` (disponibilité lue chez `Booking`, #94), interfaces de persistance (`Company`, `LockerBay`, `Locker`, `Specification`), cas d'usage `CreateCompany`, `UpdateCompany`, `CreateLockerBay`, `UpdateLockerBay`, `ChangeLockerBaySettings`, `CreateLocker` et `UpdateLocker`, ressources API en lecture seule `LockerBay` (recherche et stock, #94), `LockerBayAvailability`, `Locker` et `Specification` (DTO), requête agrégée `LockerBayCatalogQuery`, ressources admin `AdminCompany`, `AdminLockerBay` et `AdminLocker` |
+| `Booking` | Réservations | `Reservation` (transitions d'état), `ReservationStatus`, tarification, disponibilité (`ReservationAvailabilityChecker`, et `CatalogLockerAvailability` qui implémente le port de `Catalog`), synchronisation du statut des casiers, cas d'usage `CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`, `CompleteEndedReservations`, `RetryOvertimeCharges`, `SettleOvertime`, `OpenReservationLocker`, services `ReservationCloser`, `OvertimeCharger` et `PendingPaymentCanceller`, politique d'accès au casier `LockerAccessPolicy`, ressource API `Reservation` (DTO et actions `cancel`, `open`, `close`, `overtime-payment`), commandes et planning des tâches du cycle de vie (`ReservationMaintenanceSchedule`), ressources admin `AdminReservation` et `AdminDashboard` (tableau de bord, lecture multi-modules) |
 | `Payment` | Paiement Stripe | port `PaymentGatewayInterface` et son adapter Stripe, enums `PaymentStatus` et `RefundStatus`, cas d'usage `CreatePaymentIntent`, `HandlePaymentEvent` et `HandleRefundEvent`, ressource API `PaymentIntent` (DTO), limiteur de création de paiement, contrôleur du webhook |
 | `Device` | Pilotage physique des casiers | `LockerDevice` (carte d'une baie, #70), `LockerAction`, `LockerEvent`, `LockerActionStatus`, port `LockerGatewayInterface` (résultat `LockerCommandOutcome`), cas d'usage `OpenLocker`, `RecordRefusedOpening`, `RecordLockerEvent`, `RecordDeviceSeen`, `RegisterLockerDevice`, `WireLockerDoor`, `AuthenticateDevice`, `RotateDeviceSecret` et `RevokeDeviceCredentials` (secrets des cartes, #71), `RecordDoorEvent` et `DetectOfflineDevices` (portes et présence, #72), ressources admin `AdminLockerDevice` (dont rotation et révocation du secret), `AdminLockerDoor` (câblage d'un casier sur une porte), `AdminLockerAction` et `AdminLockerEvent` (lecture), passerelle WebSocket et serveur WebSocket des cartes (`app:locker:ws-server`, voir [locker-websocket.md](locker-websocket.md)). Pas de ressource API : l'ouverture est exposée par `Booking` (#58) |
 | `Shared` | Briques communes (horloge, exceptions, types) | `TransactionManagerInterface` et son implémentation Doctrine, listener `ResponseStatus` (statut HTTP qui dépend du résultat), `PaginatedCollection` (pagination API Platform d'une requête Doctrine, filtres de requête), route de santé `GET /health` (`HealthController`, #80) |
@@ -58,7 +58,7 @@ Une couche sans contenu contient un `.gitkeep`.
 5. Aucun type HTTP (`Request`, `Response`, exceptions `HttpKernel\Exception\*`) dans `Domain` ni `Application`. Les cas d'usage lèvent des exceptions métier, traduites en HTTP dans `Infrastructure`.
 6. Les entités gardent leurs attributs Doctrine : on ne sépare pas modèle de domaine et mapping. Conséquence assumée : `#[ORM\Entity(repositoryClass: …)]` fait pointer chaque entité vers son repository, dans `Infrastructure/Doctrine`. Cette dépendance est autorisée explicitement dans `deptrac.yaml` (`skip_violations`), uniquement pour le couple entité → son propre repository.
 7. Aucune entité ne porte `#[ApiResource]` ; l'API expose des DTO dédiés, via des providers et processors qui appellent un cas d'usage. Seule exception : le webhook Stripe, qui reste un contrôleur. Appliqué dans `Identity` (#103), `Catalog` (#104), `Device` (#106), `Booking` et `Payment` (#105), voir le [modèle de référence](#modèle-dapi-référence--identity) : plus aucune entité n'est exposée directement.
-8. Les ports (interfaces dans `Domain/Port`) sont réservés aux systèmes externes : paiement, casiers, email, push.
+8. Les ports (interfaces dans `Domain/Port`) sont réservés aux systèmes externes : paiement, casiers, email, push. Seule exception : `Catalog/Domain/Port/LockerAvailabilityInterface` (#94), implémenté par `Booking`, pour que `Catalog` lise la disponibilité sans dupliquer les règles de réservation (voir [Recherche et disponibilité des baies](#recherche-et-disponibilité-des-baies-94)).
 
 Les règles 1 à 5 sont vérifiées automatiquement par [deptrac](https://github.com/deptrac/deptrac).
 
@@ -344,10 +344,61 @@ Mis en place par #104. Une ressource sans écriture n'a ni DTO d'entrée, ni pro
 - la ressource (`Infrastructure/Api/Resource`) ne déclare que `Get` et `GetCollection`, chacune avec son provider. Aucune route d'écriture n'est générée (405 sur `POST`, `PATCH`, `PUT`, `DELETE`) ;
 - le provider gère l'item et la collection (`$operation instanceof CollectionOperationInterface`). Il lit l'entité dans le repository Doctrine du module et la convertit avec `fromEntity()` ;
 - la pagination reste celle d'API Platform (paramètre `page`, 30 éléments par page) grâce à `Shared/Infrastructure/Api/PaginatedCollection`, qui applique le service `Pagination` à une requête Doctrine et renvoie un `TraversablePaginator` de DTO. Les filtres sont lus dans `$context['filters']` (ex. `lockerBayId`) et documentés par un `Parameter` OpenAPI sur l'opération ;
-- une relation affichée en résumé (la baie d'un casier, la société d'une baie) est un DTO simple dans `Infrastructure/Api/Dto`. La baie d'un casier porte ses durées minimale et maximale, sa majoration de dépassement et sa société avec son adresse (#77) ; la requête de la collection les charge par jointure. Une relation vers une autre ressource du module peut l'embarquer avec `#[ApiProperty(readableLink: true)]` ;
+- une relation affichée en résumé (la baie d'un casier, la société d'une baie) est un DTO simple dans `Infrastructure/Api/Dto`. La baie d'un casier porte son adresse (#94), ses durées minimale et maximale, sa majoration de dépassement et sa société (#77) ; la requête de la collection les charge par jointure. La société n'expose plus l'adresse de son siège : l'emplacement des casiers est l'adresse de la baie ; Une relation vers une autre ressource du module peut l'embarquer avec `#[ApiProperty(readableLink: true)]` ;
 - seules les données utiles au client sont exposées : ni la carte ni la porte du casier, pas de SIRET, APE, téléphone ni utilisateurs de la société.
 
 En écriture (`POST /api/payments/intents`), le casier est référencé par la chaîne `/api/lockers/{id}` (ou son id numérique). En lecture, le casier est embarqué (#77, voir [Lecture des réservations](#lecture-des-réservations-booking)).
+
+## Recherche et disponibilité des baies (#94)
+
+L'application mobile cherche les baies et lit leur stock en une requête, au lieu de charger tous les casiers.
+
+### Endpoints
+
+| Route | Rôle |
+|---|---|
+| `GET /api/locker_bays` | Recherche paginée des baies, avec leur stock |
+| `GET /api/locker_bays/{id}` | Une baie avec son stock (mêmes paramètres de créneau, de taille et de recharge) |
+| `GET /api/locker_bays/{id}/availability?startsAt=…&endsAt=…` | Chaque casier de la baie, par numéro : `available`, `unavailableReason` (`booked`, `out_of_service`, `duration_not_allowed`), `priceCents`, taille |
+
+Une baie porte `address` (la sienne, voir plus bas), `distanceKm` (recherche géographique, sinon `null`), `lockers` (`total`, `available`, `minPriceCents`, `maxPriceCents`) et `sizes` (même stock par spécification, de la plus petite à la plus grande en volume). Les prix sont horaires, en centimes.
+
+### Filtres
+
+| Paramètre | Effet |
+|---|---|
+| `q` | Texte dans le nom de la baie, le nom de la société, la rue, le code postal ou la ville (insensible à la casse ; `%` et `_` sont littéraux) |
+| `city` | Ville exacte de l'adresse de la baie (insensible à la casse) |
+| `latitude`, `longitude`, `radius` | Baies à moins de `radius` km (10 par défaut, 100 au plus) du point, de la plus proche à la plus lointaine |
+| `specificationId`, `rechargeable` | Ne compte que les casiers de cette taille, ou (non) rechargeables. Une baie sans casier correspondant n'est pas listée |
+| `available=true` | Seulement les baies avec au moins un casier disponible sur le créneau |
+| `startsAt`, `endsAt` | Créneau, ISO 8601 avec fuseau (`+` encodé en `%2B`). Sans créneau, la disponibilité est celle de l'instant présent |
+| `page`, `itemsPerPage` | 30 baies par page, 100 au plus |
+
+Comme ailleurs, un filtre invalide est ignoré, sauf le créneau : une seule borne, un format invalide ou un créneau refusé par les règles de réservation donnent un **422**, plutôt qu'un résultat calculé pour « maintenant » sans le dire. Tri : distance quand un point est donné, sinon nom puis id. Une baie sans aucun casier n'est jamais listée ; `GET /api/locker_bays/{id}` la renvoie avec un stock vide.
+
+### Disponibilité : les règles de #73, lues via un port
+
+Un casier est disponible sur un créneau quand la réservation de ce créneau passerait (`ReservationAvailabilityChecker`) :
+
+- créneau valide : fin après le début, début au plus 5 minutes dans le passé et au plus 90 jours à l'avance (sinon 422) ;
+- casier ni `OUT_OF_ORDER` ni `OFFLINE` (`out_of_service`) ;
+- durée dans les bornes de la baie (`duration_not_allowed`), seulement pour un créneau explicite ;
+- aucune réservation `PENDING`, `CONFIRMED` ou `ACTIVE` qui chevauche (`booked`).
+
+`Catalog` ne réécrit pas ces règles. Il les lit via son port `Catalog/Domain/Port/LockerAvailabilityInterface`, implémenté par `Booking/Application/CatalogLockerAvailability`, qui s'appuie sur `ReservationAvailabilityChecker` (validité du créneau, statuts refusés) et sur `HeldSlotsInterface` (`ReservationRepository::lockerIdsHoldingSlot()`, même condition de chevauchement que `findOverlapping()`). La règle de durée est `LockerBay::acceptsDuration()`, utilisée par la réservation et par la recherche. Seul endroit où elle est réécrite : en SQL dans `LockerBayCatalogQuery`, pour filtrer et paginer en base.
+
+La réponse est une photographie, sans verrou : un casier annoncé libre peut être pris avant la réservation, qui contrôle à nouveau sous verrou (409).
+
+### Requêtes et index
+
+- `LockerBayCatalogQuery` (SQL via DBAL) agrège en base : une requête pour le total, une pour la page (comptes, prix, distance), une pour les tailles des baies de la page, puis les baies et leur société par id. Avec la lecture des créneaux pris et le client authentifié, une page coûte **6 requêtes** quelle que soit sa taille (`LockerBaySearchTest`).
+- Les créneaux pris sont lus en une requête pour tous les casiers (`SELECT DISTINCT locker_id`, index `(status, ends_at)` de #73) : au plus un id par casier, puis `NOT IN` dans la requête de recherche.
+- Distance : filtre sur un rectangle englobant (index `idx_locker_bay_coordinates (latitude, longitude)`), puis haversine exacte. Ville : index `idx_locker_bay_city`.
+
+### Adresse de la baie
+
+`LockerBay` porte sa propre adresse (`LockerBayAddress`, embarquée : colonnes `address_*` de `locker_bay`, avec code postal). La migration reprend l'adresse de la société pour les baies existantes, ce que l'application affichait jusque-là. Dans l'API admin, `POST /api/admin/locker-bays` accepte `address` (l'adresse de la société si absente) et `PATCH` la remplace en entier. Une réservation embarque aussi l'adresse de la baie (`locker.lockerBay.address`).
 
 ## API admin (#108)
 

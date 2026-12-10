@@ -154,6 +154,29 @@ final class AdminCatalogApiTest extends AbstractAdminApiTestCase
         self::assertSame('48.8500000', $renamed->toArray()['latitude']);
     }
 
+    public function testBayAddressDefaultsToTheCompanyAndCanBeReplaced(): void
+    {
+        $payload = ['companyId' => $this->companyA->getId(), 'name' => 'North', 'latitude' => 48.85, 'longitude' => 2.35];
+
+        // Without an address, the bay starts at the company's (#94).
+        $created = $this->as($this->admin, 'POST', '/api/admin/locker-bays', $payload)->toArray();
+        self::assertSame(['number' => '1', 'street' => 'Main St', 'postalCode' => null, 'city' => 'Paris', 'country' => 'FR', 'complement' => null], array_diff_key($created['address'], ['@type' => true, '@id' => true]));
+
+        $address = ['number' => '2', 'street' => ' Gare de Lyon ', 'postalCode' => '75012', 'city' => 'Paris', 'country' => 'FR', 'complement' => 'Hall 1'];
+        $own = $this->as($this->admin, 'POST', '/api/admin/locker-bays', ['name' => 'Station', 'address' => $address] + $payload);
+        self::assertSame(Response::HTTP_CREATED, $own->getStatusCode());
+        self::assertSame('Gare de Lyon', $own->toArray()['address']['street']);
+
+        $moved = $this->as($this->admin, 'PATCH', '/api/admin/locker-bays/'.$created['id'], ['address' => ['street' => 'Quai 3', 'city' => 'Lyon', 'country' => 'FR']]);
+        self::assertSame(Response::HTTP_OK, $moved->getStatusCode());
+        self::assertSame(['number' => null, 'street' => 'Quai 3', 'postalCode' => null, 'city' => 'Lyon', 'country' => 'FR', 'complement' => null], array_diff_key($moved->toArray()['address'], ['@type' => true, '@id' => true]));
+        self::assertSame('North', $moved->toArray()['name']);
+
+        $invalid = $this->as($this->admin, 'PATCH', '/api/admin/locker-bays/'.$created['id'], ['address' => ['street' => '', 'city' => 'Lyon', 'country' => 'FR', 'postalCode' => str_repeat('9', 21)]]);
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $invalid->getStatusCode());
+        self::assertEqualsCanonicalizing(['address.street', 'address.postalCode'], array_column($invalid->toArray(false)['violations'], 'propertyPath'));
+    }
+
     public function testOperatorSetsTheSettingsOfItsBaysOnly(): void
     {
         $bayA = $this->lockerA->getLockerBay()->getId();

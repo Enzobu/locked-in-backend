@@ -4,6 +4,7 @@ namespace App\Tests\Double;
 
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
+use App\Booking\Domain\Repository\HeldSlotsInterface;
 use App\Booking\Domain\Repository\ReservationRepositoryInterface;
 use App\Catalog\Domain\Entity\Locker;
 use App\Identity\Domain\Entity\Customer;
@@ -12,7 +13,7 @@ use App\Payment\Domain\Enum\PaymentStatus;
 /**
  * In-memory reservations for the use case tests. save() assigns an id, as the database would.
  */
-final class InMemoryReservationRepository implements ReservationRepositoryInterface
+final class InMemoryReservationRepository implements ReservationRepositoryInterface, HeldSlotsInterface
 {
     /** @var array<int, Reservation> */
     public array $reservations = [];
@@ -60,6 +61,22 @@ final class InMemoryReservationRepository implements ReservationRepositoryInterf
                 && $r->getEndsAt() > $startsAt
                 && $r->getId() !== $excludeReservationId,
         ));
+    }
+
+    public function lockerIdsHoldingSlot(\DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt, ?array $lockerIds = null): array
+    {
+        $ids = [];
+        foreach ($this->reservations as $r) {
+            $id = (int) $r->getLocker()?->getId();
+            if (in_array($r->getStatus(), ReservationStatus::slotHolding(), true)
+                && $r->getStartsAt() < $endsAt
+                && $r->getEndsAt() > $startsAt
+                && ($lockerIds === null || in_array($id, $lockerIds, true))) {
+                $ids[$id] = $id;
+            }
+        }
+
+        return array_values($ids);
     }
 
     public function hasOccupyingReservation(Locker $locker, \DateTimeImmutable $now): bool

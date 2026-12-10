@@ -7,6 +7,7 @@ use App\Booking\Domain\Exception\LockerNotBookable;
 use App\Booking\Domain\Exception\SlotAlreadyBooked;
 use App\Booking\Domain\Repository\ReservationRepositoryInterface;
 use App\Catalog\Domain\Entity\Locker;
+use App\Catalog\Domain\Entity\LockerBay;
 use App\Catalog\Domain\Enum\LockerStatus;
 
 /**
@@ -54,6 +55,28 @@ final class ReservationAvailabilityChecker
         \DateTimeImmutable $now,
         ?int $excludeReservationId = null,
     ): void {
+        $this->assertValidWindow($startsAt, $endsAt, $now);
+
+        if (!self::isInService($locker)) {
+            throw LockerNotBookable::because($locker);
+        }
+
+        $this->assertDurationWithinBayBounds($locker, $startsAt, $endsAt);
+
+        if ($this->reservations->findOverlapping($locker, $startsAt, $endsAt, $excludeReservationId) !== []) {
+            throw new SlotAlreadyBooked();
+        }
+    }
+
+    /**
+     * The rules on the window alone, whatever the locker: end after start,
+     * start not in the past nor too far ahead. Also used by the availability
+     * search (#94).
+     *
+     * @throws InvalidBookingWindow
+     */
+    public function assertValidWindow(\DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt, \DateTimeImmutable $now): void
+    {
         if ($endsAt <= $startsAt) {
             throw InvalidBookingWindow::endBeforeStart();
         }
@@ -65,31 +88,36 @@ final class ReservationAvailabilityChecker
         if ($startsAt > $now->modify(sprintf('+%d days', self::MAX_ADVANCE_DAYS))) {
             throw InvalidBookingWindow::tooFarAhead(self::MAX_ADVANCE_DAYS);
         }
+    }
 
-        if (in_array($locker->getStatus(), self::UNBOOKABLE_STATUSES, true)) {
-            throw LockerNotBookable::because($locker);
-        }
+    /**
+     * Locker statuses that forbid any booking.
+     *
+     * @return list<LockerStatus>
+     */
+    public static function unbookableStatuses(): array
+    {
+        return self::UNBOOKABLE_STATUSES;
+    }
 
-        $this->assertDurationWithinBayBounds($locker, $startsAt, $endsAt);
-
-        if ($this->reservations->findOverlapping($locker, $startsAt, $endsAt, $excludeReservationId) !== []) {
-            throw new SlotAlreadyBooked();
-        }
+    public static function isInService(Locker $locker): bool
+    {
+        return !in_array($locker->getStatus(), self::UNBOOKABLE_STATUSES, true);
     }
 
     private function assertDurationWithinBayBounds(Locker $locker, \DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt): void
     {
-        $durationMinutes = intdiv($endsAt->getTimestamp() - $startsAt->getTimestamp(), 60);
+        $durationMinutes = LockerBay::durationMinutes($startsAt, $endsAt);
         $bay = $locker->getLockerBay();
+        if ($bay === null || $bay->acceptsDuration($durationMinutes)) {
+            return;
+        }
 
-        $min = $bay?->getMinDuration();
+        $min = $bay->getMinDuration();
         if ($min !== null && $durationMinutes < $min) {
             throw InvalidBookingWindow::tooShort($min);
         }
 
-        $max = $bay?->getMaxDuration();
-        if ($max !== null && $durationMinutes > $max) {
-            throw InvalidBookingWindow::tooLong($max);
-        }
+        throw InvalidBookingWindow::tooLong((int) $bay->getMaxDuration());
     }
 }

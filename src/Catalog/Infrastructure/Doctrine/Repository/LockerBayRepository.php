@@ -68,21 +68,32 @@ class LockerBayRepository extends ServiceEntityRepository implements LockerBayRe
 
 
     /**
-     * Locker bays exposed by the API, in id order, with their company and address.
+     * The bays with these ids and their company, keyed by id (#94: the search
+     * selects and sorts the ids, then loads the page in one query).
      *
-     * @return Paginator<LockerBay>
+     * @param list<int> $ids
+     *
+     * @return array<int, LockerBay>
      */
-    public function paginateForApi(int $offset, ?int $limit): Paginator
+    public function findWithCompanyByIds(array $ids): array
     {
-        $query = $this->createQueryBuilder('b')
-            ->innerJoin('b.company', 'c')->addSelect('c')
-            ->innerJoin('c.address', 'a')->addSelect('a')
-            ->orderBy('b.id', 'ASC')
-            ->setFirstResult($offset)
-            ->setMaxResults($limit)
-            ->getQuery();
+        if ($ids === []) {
+            return [];
+        }
 
-        return new Paginator($query, fetchJoinCollection: false);
+        $bays = $this->createQueryBuilder('b')
+            ->innerJoin('b.company', 'c')->addSelect('c')
+            ->andWhere('b.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->getQuery()
+            ->getResult();
+
+        $byId = [];
+        foreach ($bays as $bay) {
+            $byId[(int) $bay->getId()] = $bay;
+        }
+
+        return $byId;
     }
 
     public function findById(int $id): ?LockerBay

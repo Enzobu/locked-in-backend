@@ -68,16 +68,15 @@ final class CustomerResourceLockdownTest extends AbstractApiTestCase
         $customer->addAddress($address);
         $this->em->flush();
 
-        // Since #104 the company address is only exposed embedded in a locker bay.
+        // Since #94 a locker bay exposes its own address, not the company's.
         $response = $this->client->request('GET', '/api/locker_bays/'.$locker->getLockerBay()->getId(), [
             'headers' => ['Authorization' => 'Bearer '.$this->tokenFor($customer), 'Accept' => 'application/json'],
         ]);
 
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
-        $embedded = $response->toArray()['company']['address'];
-        self::assertSame('Main St', $embedded['street']);
-        self::assertArrayNotHasKey('customer', $embedded);
-        self::assertArrayNotHasKey('companies', $embedded);
+        self::assertArrayNotHasKey('address', $response->toArray()['company']);
+        self::assertStringNotContainsString('Main St', $response->getContent());
+        self::assertStringNotContainsString('owner@test.com', $response->getContent());
     }
 
     public function testLockerActionIsNoLongerReachable(): void
