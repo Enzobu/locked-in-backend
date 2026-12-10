@@ -4,6 +4,7 @@ namespace App\Catalog\Infrastructure\Api\Dto\Admin;
 
 use App\Catalog\Application\CreateSpecification\CreateSpecificationCommand;
 use App\Catalog\Application\UpdateSpecification\UpdateSpecificationCommand;
+use App\Catalog\Domain\Entity\Specification;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -19,15 +20,15 @@ final class SpecificationInput
     public ?string $name = null;
 
     #[Assert\NotNull(groups: ['create'])]
-    #[Assert\Range(min: 1, max: 1000)]
+    #[Assert\Range(min: 1, max: Specification::MAX_DIMENSION)]
     public ?int $width = null;
 
     #[Assert\NotNull(groups: ['create'])]
-    #[Assert\Range(min: 1, max: 1000)]
+    #[Assert\Range(min: 1, max: Specification::MAX_DIMENSION)]
     public ?int $height = null;
 
     #[Assert\NotNull(groups: ['create'])]
-    #[Assert\Range(min: 1, max: 1000)]
+    #[Assert\Range(min: 1, max: Specification::MAX_DIMENSION)]
     public ?int $depth = null;
 
     #[Assert\NotBlank(allowNull: true, normalizer: 'trim')]
@@ -36,6 +37,7 @@ final class SpecificationInput
     public ?string $material = null;
 
     // Charging socket inside the locker.
+    #[Assert\Type('bool')]
     public ?bool $rechargeable = null;
 
     public function toCreateCommand(): CreateSpecificationCommand

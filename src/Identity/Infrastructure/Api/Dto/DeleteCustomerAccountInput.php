@@ -3,6 +3,7 @@
 namespace App\Identity\Infrastructure\Api\Dto;
 
 use App\Identity\Application\DeleteCustomerAccount\DeleteCustomerAccountCommand;
+use App\Identity\Infrastructure\Validator\PasswordPolicy;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -11,7 +12,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 final class DeleteCustomerAccountInput
 {
     #[Assert\NotBlank]
-    #[Assert\Length(max: 4096)]
+    #[Assert\Length(max: PasswordPolicy::MAX_LENGTH)]
     public ?string $password = null;
 
     public function toCommand(): DeleteCustomerAccountCommand

@@ -11,6 +11,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'uniq_specification_name', columns: ['name'])]
 class Specification
 {
+    // Largest inner dimension of a locker, in centimeters.
+    public const MAX_DIMENSION = 1000;
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -45,6 +48,15 @@ class Specification
         $this->lockers = new ArrayCollection();
     }
 
+    private static function dimension(string $name, int $centimeters): int
+    {
+        if ($centimeters < 1 || $centimeters > self::MAX_DIMENSION) {
+            throw new \InvalidArgumentException(\sprintf('The %s of a locker is 1 to %d cm.', $name, self::MAX_DIMENSION));
+        }
+
+        return $centimeters;
+    }
+
     public function getId(): ?int
     {
         return $this->id;
@@ -57,7 +69,7 @@ class Specification
 
     public function setWidth(int $width): static
     {
-        $this->width = $width;
+        $this->width = self::dimension('width', $width);
 
         return $this;
     }
@@ -69,7 +81,7 @@ class Specification
 
     public function setHeight(int $height): static
     {
-        $this->height = $height;
+        $this->height = self::dimension('height', $height);
 
         return $this;
     }
@@ -81,7 +93,7 @@ class Specification
 
     public function setDepth(int $depth): static
     {
-        $this->depth = $depth;
+        $this->depth = self::dimension('depth', $depth);
 
         return $this;
     }

@@ -43,7 +43,7 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
 
         $locker = $this->createLocker();
         self::assertSame(
-            Response::HTTP_BAD_REQUEST,
+            Response::HTTP_UNPROCESSABLE_ENTITY,
             $this->authedRequest('POST', '/api/payments/intents', $token, [
                 'locker' => '/api/lockers/'.$locker->getId(),
                 'startsAt' => 'bad-date',

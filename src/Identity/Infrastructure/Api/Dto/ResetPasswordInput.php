@@ -4,6 +4,7 @@ namespace App\Identity\Infrastructure\Api\Dto;
 
 use App\Identity\Application\ResetPassword\ResetPasswordCommand;
 use App\Identity\Domain\Enum\AccountType;
+use App\Identity\Infrastructure\Validator\PasswordPolicy;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -16,7 +17,7 @@ final class ResetPasswordInput
     public ?string $token = null;
 
     #[Assert\NotBlank(normalizer: 'trim')]
-    #[Assert\Length(min: PasswordRules::MIN_LENGTH, max: PasswordRules::MAX_LENGTH)]
+    #[PasswordPolicy]
     public ?string $password = null;
 
     public function toCommand(AccountType $accountType): ResetPasswordCommand

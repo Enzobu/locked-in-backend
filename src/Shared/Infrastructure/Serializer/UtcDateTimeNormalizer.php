@@ -80,7 +80,9 @@ final class UtcDateTimeNormalizer implements NormalizerInterface, DenormalizerIn
         try {
             $dateTime = Utc::parse($data);
         } catch (InvalidDateTime $e) {
-            throw NotNormalizableValueException::createForUnexpectedDataType(($path ?? 'The date').' '.$e->getMessage(), $data, ['string'], $path, true, 0, $e);
+            // No expected type: the value is a string, only its format is wrong. API
+            // Platform then keeps this message in the violation of the field (#84).
+            throw NotNormalizableValueException::createForUnexpectedDataType(($path ?? 'The date').' '.$e->getMessage(), $data, [], $path, true, 0, $e);
         }
 
         return $type === \DateTime::class ? \DateTime::createFromImmutable($dateTime) : $dateTime;

@@ -105,6 +105,9 @@ class Locker
 
     public function setNumber(int $number): static
     {
+        if ($number < 1) {
+            throw new \InvalidArgumentException('A locker number starts at 1.');
+        }
         $this->number = $number;
 
         return $this;
@@ -129,6 +132,9 @@ class Locker
 
     public function setPriceCents(int $priceCents): static
     {
+        if ($priceCents < 0) {
+            throw new \InvalidArgumentException('A locker price cannot be negative.');
+        }
         $this->priceCents = $priceCents;
 
         return $this;

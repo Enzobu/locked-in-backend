@@ -16,6 +16,7 @@ final class AdminCloseReservationInput
     public ?string $reason = null;
 
     // true: no overtime is charged.
+    #[Assert\Type('bool')]
     public ?bool $waiveOvertime = null;
 
     public function toCommand(User $operator): AdminCloseReservationCommand

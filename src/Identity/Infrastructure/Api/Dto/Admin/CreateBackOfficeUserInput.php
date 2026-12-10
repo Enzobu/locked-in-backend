@@ -3,6 +3,7 @@
 namespace App\Identity\Infrastructure\Api\Dto\Admin;
 
 use App\Identity\Application\CreateBackOfficeUser\CreateBackOfficeUserCommand;
+use App\Identity\Infrastructure\Validator\PasswordPolicy;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -16,7 +17,7 @@ final class CreateBackOfficeUserInput
     public ?string $email = null;
 
     #[Assert\NotBlank(normalizer: 'trim')]
-    #[Assert\Length(min: 8)]
+    #[PasswordPolicy]
     public ?string $password = null;
 
     #[Assert\NotBlank(normalizer: 'trim')]

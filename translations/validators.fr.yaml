@@ -1,0 +1,28 @@
+# Messages of the validation errors (#84), in the language of the request
+# (Accept-Language, then the customer's locale; see ApiLocaleSubscriber).
+# The key is the English message written in the code, so English needs no file.
+# The messages of the standard Symfony constraints come with Symfony.
+'Give both the device and the channel, or neither to unwire the locker.': 'Indiquez la carte et le canal, ou aucun des deux pour décâbler le casier.'
+'This phone number is not valid. Use the international format, e.g. +33612345678.': "Ce numéro de téléphone n'est pas valide. Utilisez le format international, par exemple +33612345678."
+'acceptedLegalVersions is required: accept the terms of service, terms of sale and privacy policy.': "acceptedLegalVersions est obligatoire : acceptez les conditions générales d'utilisation, les conditions générales de vente et la politique de confidentialité."
+'acceptedVersions is required.': 'acceptedVersions est obligatoire.'
+'A device identifier is 1 to 100 letters, digits or "._:-".': "Un identifiant de carte compte de 1 à 100 lettres, chiffres ou caractères « ._:- »."
+'A note is required to close an incident without action.': 'Une note est obligatoire pour clore un incident sans action.'
+'A partial refund needs refundAmountCents.': 'Un remboursement partiel nécessite refundAmountCents.'
+'endsAt is required.': 'endsAt est obligatoire.'
+'extensionMinutes is required for the extended resolution, and only for it.': 'extensionMinutes est obligatoire pour la résolution extended, et réservé à celle-ci.'
+'lockerId is only for the reassigned resolution.': 'lockerId est réservé à la résolution reassigned.'
+'locker is required.': 'locker est obligatoire.'
+'offSessionConsent is required.': 'offSessionConsent est obligatoire.'
+'offSessionConsent must be true: the card is saved to charge a possible overtime.': 'offSessionConsent doit valoir true : la carte est enregistrée pour débiter un éventuel dépassement.'
+'refundAmountCents is only for a partial refund.': 'refundAmountCents est réservé à un remboursement partiel.'
+'refundAmountCents is only for the refunded resolution.': 'refundAmountCents est réservé à la résolution refunded.'
+'startsAt is required.': 'startsAt est obligatoire.'
+'The SIREN must be 9 digits.': 'Le SIREN doit compter 9 chiffres.'
+'The SIRET must be 14 digits.': 'Le SIRET doit compter 14 chiffres.'
+'This is not a valid push token.': "Ce jeton de notification n'est pas valide."
+# Business rules answered with a 422 (fixed messages only; the others stay in English).
+'maxDuration must be greater than or equal to minDuration.': 'maxDuration doit être supérieur ou égal à minDuration.'
+'The current password is required to change the email address.': "Le mot de passe actuel est obligatoire pour changer d'adresse email."
+'Both startsAt and endsAt are required.': 'startsAt et endsAt sont tous deux obligatoires.'
+'Unknown locker.': 'Casier inconnu.'

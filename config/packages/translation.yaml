@@ -1,7 +1,9 @@
 framework:
-    # Language of the HTTP API messages (errors, security). The mobile app
-    # shows its own texts from the codes; the emails (#90) are in the
-    # customer's language (Customer::locale: fr, en, de, it), French by default.
+    # Default language of the HTTP API messages. The validation messages follow
+    # Accept-Language, then the customer's locale (ApiLocaleSubscriber, #84);
+    # the mobile app may also show its own texts from the violation codes. The
+    # emails (#90) are in the customer's language (Customer::locale: fr, en,
+    # de, it), French by default.
     default_locale: en
     enabled_locales: ['fr', 'en', 'de', 'it']
     translator:

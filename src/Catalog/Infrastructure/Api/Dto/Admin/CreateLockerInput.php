@@ -27,6 +27,7 @@ final class CreateLockerInput
     public ?int $priceCents = null;
 
     // The only status set by hand (#72); the others derive from reservations and the device.
+    #[Assert\Type('bool')]
     public ?bool $outOfOrder = null;
 
     public function toCommand(): CreateLockerCommand

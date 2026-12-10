@@ -276,23 +276,24 @@ final class CatalogReadTest extends AbstractApiTestCase
         $locker = $this->createLocker();
 
         $cases = [
-            ['/api/lockers/999999', 'Locker not found.'],
-            ['/api/specifications/'.$locker->getSpecification()->getId(), 'Locker not found.'],
-            ['garbage', 'Locker not found.'],
-            [42, null],
+            ['/api/lockers/999999', 'Locker not found.', Response::HTTP_BAD_REQUEST],
+            ['/api/specifications/'.$locker->getSpecification()->getId(), 'Locker not found.', Response::HTTP_BAD_REQUEST],
+            ['garbage', 'Locker not found.', Response::HTTP_BAD_REQUEST],
+            // Not a string: a type error on the field (#84).
+            [42, null, Response::HTTP_UNPROCESSABLE_ENTITY],
             // A nested document used to be denormalized into a new Locker.
-            [['number' => 99, 'priceCents' => 1], null],
+            [['number' => 99, 'priceCents' => 1], null, Response::HTTP_UNPROCESSABLE_ENTITY],
         ];
 
         $this->useInMemoryPaymentGateway();
-        foreach ($cases as [$value, $detail]) {
+        foreach ($cases as [$value, $detail, $status]) {
             $response = $this->authedRequest('POST', '/api/payments/intents', $this->token, [
                 'locker' => $value,
                 'startsAt' => $this->iso($this->future(2)),
                 'endsAt' => $this->iso($this->future(2, 12)),
                 'offSessionConsent' => true,
             ]);
-            self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode(), json_encode($value));
+            self::assertSame($status, $response->getStatusCode(), json_encode($value));
             if ($detail !== null) {
                 self::assertStringContainsString($detail, $response->toArray(false)['detail']);
             }

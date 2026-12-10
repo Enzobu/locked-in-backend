@@ -4,6 +4,7 @@ namespace App\Identity\Infrastructure\Api\Dto;
 
 use App\Identity\Application\RegisterCustomer\RegisterCustomerCommand;
 use App\Identity\Domain\Entity\Customer;
+use App\Identity\Infrastructure\Validator\PasswordPolicy;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Serializer\Attribute\Context;
 use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
@@ -20,7 +21,7 @@ final class RegisterCustomerInput
     public ?string $email = null;
 
     #[Assert\NotBlank(normalizer: 'trim')]
-    #[Assert\Length(min: PasswordRules::MIN_LENGTH, max: PasswordRules::MAX_LENGTH)]
+    #[PasswordPolicy]
     public ?string $password = null;
 
     #[Assert\NotBlank(normalizer: 'trim')]

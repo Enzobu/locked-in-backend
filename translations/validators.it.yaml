@@ -1,0 +1,24 @@
+# Messages of the validation errors (#84), see validators.fr.yaml.
+'Give both the device and the channel, or neither to unwire the locker.': "Indica sia la scheda sia il canale, oppure nessuno dei due per scollegare l'armadietto."
+'This phone number is not valid. Use the international format, e.g. +33612345678.': 'Questo numero di telefono non è valido. Usa il formato internazionale, ad esempio +33612345678.'
+'acceptedLegalVersions is required: accept the terms of service, terms of sale and privacy policy.': "acceptedLegalVersions è obbligatorio: accetta i termini d'uso, le condizioni di vendita e l'informativa sulla privacy."
+'acceptedVersions is required.': 'acceptedVersions è obbligatorio.'
+'A device identifier is 1 to 100 letters, digits or "._:-".': 'Un identificativo di scheda è composto da 1 a 100 lettere, cifre o «._:-».'
+'A note is required to close an incident without action.': 'Per chiudere un incidente senza azione è obbligatoria una nota.'
+'A partial refund needs refundAmountCents.': 'Un rimborso parziale richiede refundAmountCents.'
+'endsAt is required.': 'endsAt è obbligatorio.'
+'extensionMinutes is required for the extended resolution, and only for it.': 'extensionMinutes è obbligatorio per la risoluzione extended, e solo per essa.'
+'lockerId is only for the reassigned resolution.': 'lockerId è riservato alla risoluzione reassigned.'
+'locker is required.': 'locker è obbligatorio.'
+'offSessionConsent is required.': 'offSessionConsent è obbligatorio.'
+'offSessionConsent must be true: the card is saved to charge a possible overtime.': "offSessionConsent deve essere true: la carta viene salvata per addebitare un eventuale sforamento."
+'refundAmountCents is only for a partial refund.': 'refundAmountCents è riservato a un rimborso parziale.'
+'refundAmountCents is only for the refunded resolution.': 'refundAmountCents è riservato alla risoluzione refunded.'
+'startsAt is required.': 'startsAt è obbligatorio.'
+'The SIREN must be 9 digits.': 'Il SIREN deve essere composto da 9 cifre.'
+'The SIRET must be 14 digits.': 'Il SIRET deve essere composto da 14 cifre.'
+'This is not a valid push token.': 'Questo token di notifica non è valido.'
+'maxDuration must be greater than or equal to minDuration.': 'maxDuration deve essere maggiore o uguale a minDuration.'
+'The current password is required to change the email address.': "Per cambiare l'indirizzo email è necessaria la password attuale."
+'Both startsAt and endsAt are required.': 'startsAt e endsAt sono entrambi obbligatori.'
+'Unknown locker.': 'Armadietto sconosciuto.'

@@ -105,8 +105,8 @@ En lecture, un provider (`Infrastructure/Api/Provider`) charge l'entité et renv
 - **Sortie** : `normalizationContext: ['skip_null_values' => false]` pour garder les champs `null` dans la réponse, comme le faisaient les contrôleurs.
 - **Préoccupations HTTP transverses** (limitation de débit avant la validation, par exemple) : listener `kernel.request` dans `Infrastructure`, ciblé sur le nom de route de l'opération (`PublicEndpointRateLimitListener`, `PaymentIntentRateLimitListener`).
 - **Relations vers une entité qui n'est plus une ressource** : une ressource encore exposée en entité qui référence `Customer` masque la propriété (`#[ApiProperty(readable: false, writable: false)]`) ; une entité embarquée comme `Address` ignore ses relations inverses (`#[Ignore]`). Sinon l'entité serait sérialisée en entier (hash du mot de passe compris).
-- **Erreurs** : format standard d'API Platform (`application/problem+json`, champ `detail`, `violations` pour les 422).
-- **Dates** : ISO 8601 avec décalage obligatoire en entrée (400 sinon), UTC en sortie, voir [Dates et fuseaux horaires](#dates-et-fuseaux-horaires-85).
+- **Erreurs** : format standard d'API Platform (`application/problem+json`, champ `detail`, `violations` pour **toutes** les 422, voir [Validation des entrées](#validation-des-entrées-84)).
+- **Dates** : ISO 8601 avec décalage obligatoire en entrée (422 sur le champ dans un corps, 400 dans un filtre), UTC en sortie, voir [Dates et fuseaux horaires](#dates-et-fuseaux-horaires-85).
 - **Statut qui dépend du résultat** (200 au lieu de 201 pour une réutilisation idempotente, 402 quand un débit échoue) : le processor appelle `Shared\Infrastructure\Api\ResponseStatus::override($request, $status)`, appliqué sur `kernel.response` aux seules réponses en succès.
 - **Champs inconnus refusés** : les DTO d'écriture déclarent `denormalizationContext: ['allow_extra_attributes' => false]`. Un champ géré par le serveur ou inconnu donne un 400 au lieu d'être ignoré (#59). `Reservation` n'a plus aucune écriture générique (ni `POST`, ni `PATCH`, ni `DELETE`) : seulement des actions sans corps (voir [Cycle de vie d'une réservation](#cycle-de-vie-dune-réservation-73-à-76-59)).
 
@@ -215,18 +215,29 @@ Planifiées par `Booking/Infrastructure/Scheduler/ReservationMaintenanceSchedule
 
 **Exploitation** : le worker `php bin/console messenger:consume scheduler_reservations --time-limit=3600` tourne dans le service `scheduler` de `compose.yml` (`restart: unless-stopped` : Docker le relance quand il s'arrête, toutes les heures ou sur erreur). Logs : `docker compose logs scheduler`. Un seul worker doit tourner (pas de verrou partagé). La production (#80) doit lancer le même service.
 
+### Validation des entrées (#84)
+
+- **Où** : la forme (champs requis, types, longueurs, formats, bornes) sur les DTO d'entrée (`Infrastructure/Api/Dto/*Input`), API mobile comme API admin ; les règles qui dépendent de l'état (unicité, document légal en vigueur, créneau) dans les cas d'usage. Les entités gardent leurs invariants simples en défense (`InvalidArgumentException`) : numéro de casier ≥ 1, prix ≥ 0, dimensions de 1 à `Specification::MAX_DIMENSION` cm, bornes de durée ≥ 0, locale, téléphone, commission, carte. Pas de `UniqueEntity` : un doublon (email, SIRET, numéro de casier, canal) reste un **409** levé par le cas d'usage ou l'index unique, pas une 422.
+- **Garde-fou** : `InputConstraintCoverageTest` vérifie que toute opération qui lit un corps le désérialise dans un DTO `*Input`, que chaque propriété publique de chaque DTO porte au moins une contrainte (un booléen : `Type('bool')`), qu'un DTO imbriqué est validé (`Valid`) et que chaque message personnalisé est traduit en `fr`, `de` et `it`.
+- **Mot de passe** : contrainte `PasswordPolicy`, voir [Compte client et mot de passe](#compte-client-et-mot-de-passe-60-62-63-64).
+- **Une seule forme de 422** : `violations` (`propertyPath`, `message`, `code`), plus `detail` qui les concatène.
+  - Erreur de validation : `code` de la contrainte Symfony (UUID stable, `c1051bb4-…` pour `NotBlank`).
+  - **Mauvais type** (`"priceCents": "9,90"`, date illisible, valeur d'enum inconnue) : 422 avec une violation sur le champ (`collect_denormalization_errors`), au lieu de l'ancien 400 `The input data is misformatted`. Un JSON mal formé et un champ inconnu restent des 400.
+  - **Règle métier** (`UnprocessableEntityHttpException`, par exemple fenêtre de réservation, montant de remboursement, documents légaux) : une seule violation, `propertyPath` vide, `code` = l'exception métier en snake case (`invalid_booking_window`, `invalid_refund_amount`, `invalid_legal_acceptance`…, `unprocessable_entity` sans exception métier). Converti par `UnprocessableEntityViolationsSubscriber` (`Shared`).
+- **Langue des messages** (`ApiLocaleSubscriber`) : `Accept-Language` s'il nomme une langue servie (`fr`, `en`, `de`, `it`, région ignorée), sinon la `locale` du client connecté, sinon l'anglais. L'en-tête passe avant la `locale` : il dit la langue affichée par l'app à cet instant, la `locale` celle des emails. Messages des contraintes Symfony : traductions de Symfony ; messages propres au projet : `translations/validators.{fr,de,it}.yaml`, dont la clé est le message anglais du code (pas de fichier `en`). Les messages métier variables (avec un montant, une date, un nom de document) restent en anglais : l'app s'appuie sur `code`.
+
 ### Format des erreurs pour le mobile
 
-Toutes les erreurs suivent le format API Platform (`application/problem+json`, message lisible dans `detail`, `violations` pour les 422 de validation).
+Toutes les erreurs suivent le format API Platform (`application/problem+json`, message lisible dans `detail`). Toute 422 porte `violations` (voir [Validation des entrées](#validation-des-entrées-84)).
 
 | Code | Cas |
 |---|---|
-| 400 | Casier inconnu, corps invalide |
+| 400 | Casier inconnu, JSON mal formé, champ inconnu |
 | 402 | Nouvelle réservation refusée : dépassement impayé |
 | 403 | Clôture d'une réservation d'un autre client ; ouverture d'une réservation non payée ; nouvelle réservation avant l'acceptation des documents légaux en vigueur |
 | 404 | Réservation inconnue ou d'un autre client (annulation, paiement du dépassement, ouverture) |
 | 409 | Créneau pris, casier indisponible, transition interdite, rien à payer |
-| 422 | Fenêtre invalide (ordre, passé, plus de 90 jours, durée hors bornes) ; `offSessionConsent` absent ou faux |
+| 422 | Champ absent, invalide ou du mauvais type ; fenêtre invalide (ordre, passé, plus de 90 jours, durée hors bornes) ; `offSessionConsent` absent ou faux |
 | 502 | Stripe a refusé la création du paiement (le créneau est libéré) |
 | 503 | Stripe indisponible (création du paiement, paiement du dépassement) |
 
@@ -380,7 +391,7 @@ Contrat pour les clients (app mobile, front du back office) :
 - **Adresse confirmée avant le premier login** : un compte non confirmé est refusé au login **exactement comme un mauvais mot de passe** (401 `Invalid credentials.`). Sinon, s'inscrire avec une adresse puis s'y connecter avec le mot de passe choisi révélerait si elle avait déjà un compte. L'app peut proposer « renvoyer le lien » sur un 401. Les comptes créés avant #62 sont considérés comme confirmés (migration). Un lien de réinitialisation confirme aussi l'adresse.
 - **Compte désactivé** : contrôlé après le mot de passe (`checkPostAuth`). Avec un mauvais mot de passe, la réponse est celle d'un compte inconnu ; seul celui qui connaît le mot de passe apprend que le compte est désactivé.
 - **Jetons envoyés par email** (`AccountToken`) : 256 bits aléatoires, seul le SHA-256 est stocké ; à usage unique (suppression atomique), un nouveau lien invalide le précédent ; confirmation valable 48 h, réinitialisation 1 h. Un jeton de compte back office est refusé sur l'endpoint client, et inversement.
-- **Mot de passe** : 8 à 4096 caractères (`PasswordRules`, robustesse : #84). Toute modification révoque les sessions et envoie l'email `password_changed`.
+- **Mot de passe** (#84) : une seule politique, la contrainte `PasswordPolicy` (`Identity/Infrastructure/Validator`), pour tout nouveau mot de passe, client (inscription, réinitialisation, changement, saisie par un admin) comme utilisateur back office. 8 à 4096 caractères, sans règle de composition (recommandation NIST SP 800-63B : la longueur et le refus des mots de passe connus comptent plus que les classes de caractères) ; un mot de passe présent dans une fuite connue est refusé (`NotCompromisedPassword`, Have I Been Pwned par k-anonymat : seuls les 5 premiers caractères du SHA-1 sortent du serveur). Si le service ne répond pas, la vérification est sautée plutôt que de bloquer la requête ; elle est désactivée en test (`validator.yaml`). Toute modification révoque les sessions et envoie l'email `password_changed`.
 - **Changement d'email** (#65, #78) : l'email est l'identifiant de connexion et le JWT le porte, donc il ne change qu'une fois la nouvelle adresse prouvée.
   1. `PATCH /api/customers` avec `email` et `currentPassword` (le mot de passe protège d'un jeton volé qui déplacerait le compte vers une adresse de l'attaquant ; erreurs comptées par le limiteur `password_confirmation`). La nouvelle adresse devient `pendingEmail` et reçoit l'email `confirm_email_change` (lien `/confirm-email-change?token=…`, valable 24 h, à usage unique). L'email actuel et les sessions restent valables. Renvoyer l'adresse en attente envoie un nouveau lien (plafond `account_email_address`) ; renvoyer l'adresse actuelle annule le changement.
   2. `POST /api/customers/me/email/confirm` `{token}`, avec la session du client qui a fait la demande (le lien profond ouvre l'app, qui est connectée). L'email est remplacé, **toutes les sessions sont révoquées** (`sessionVersion`) et l'appelant reçoit un nouveau `{token, refreshToken}`, comme pour le changement de mot de passe. L'ancienne adresse reçoit `email_changed`, le client Stripe est mis à jour.
@@ -389,7 +400,7 @@ Contrat pour les clients (app mobile, front du back office) :
 - **Téléphone** (#78) : facultatif, format international E.164 (`+33612345678`). Espaces, points, tirets, parenthèses et préfixe `00` sont acceptés et retirés ; un numéro national (`06…`) est refusé (422), faute de pays par défaut fiable. Une chaîne vide efface le numéro. Exposé par `GET /api/customers/me`, l'export RGPD et l'API admin (lecture).
 - **Synchronisation Stripe** (#78) : un changement de nom, de téléphone ou d'email (une fois confirmé) est recopié sur le client Stripe par le port `PaymentCustomerProfileSyncInterface` (implémenté par `PaymentCustomerProfileSync`, voir [Paiement Stripe](#paiement-stripe-83-82)), si le client en a déjà un (sinon il est créé avec le profil courant au premier paiement). Au mieux : le profil local fait foi, l'appel suit l'enregistrement et un échec Stripe est journalisé sans faire échouer la requête ; le changement suivant renvoie tout le profil.
 - **`birthDate` facultative** (#60) : le service n'en a pas besoin et une date déclarée ne prouve rien, donc pas de contrôle d'âge (la majorité relève des CGU). Si elle est fournie : date passée, après le 1er janvier 1900.
-- **Langue des emails** : `locale` (`fr`, `en`, `de`, `it`) à l'inscription (sinon `Accept-Language`, sinon `fr`) et dans `PATCH /api/customers`, exposée par `GET /api/customers/me`. Les messages d'erreur de l'API restent en anglais (`default_locale: en`).
+- **Langue des emails** : `locale` (`fr`, `en`, `de`, `it`) à l'inscription (sinon `Accept-Language`, sinon `fr`) et dans `PATCH /api/customers`, exposée par `GET /api/customers/me`. Les messages de validation de l'API suivent `Accept-Language`, puis cette `locale` (voir [Validation des entrées](#validation-des-entrées-84)).
 
 ### Limitation de débit (#62)
 
@@ -600,7 +611,7 @@ Une date ne dépend jamais du fuseau du serveur, du client ni de la base.
 - **Tout instant est en UTC** : stockage, calculs (créneaux, expiration, dépassement, rappels, ouverture, tâches planifiées) et réponses de l'API.
 - **Le fuseau des casiers (`APP_TIMEZONE`, `Europe/Paris`) ne sert qu'à l'affichage et aux périodes calendaires** : dates des emails, des push et des factures, année de la série des factures, mois des reversements, jours du chiffre d'affaires admin. Un seul fuseau pour toutes les baies : elles sont toutes en France métropolitaine. Un fuseau par baie viendra si une baie s'ouvre ailleurs.
 - **Entrée : ISO 8601 avec décalage obligatoire** (`Z` ou `±hh:mm`, `±hhmm` accepté), secondes et fractions facultatives, `T` obligatoire : `2026-12-24T10:00:00+01:00`, `2026-12-24T09:00:00Z`. Une date sans décalage (`2026-12-24T10:00:00`), une date seule, un format relatif (`tomorrow`), un timestamp ou une date impossible (`2026-02-30`, `24:00`) sont refusés. Le décalage dit à quel instant le client pense ; le serveur ne devine jamais.
-- **Erreur** : 400 dans un corps (`detail` : `startsAt must be an ISO 8601 date and time with an offset (Z or ±hh:mm), e.g. 2026-12-24T10:00:00+01:00; "2026-12-24T10:00:00" given.`), 400 dans les filtres admin (`from`, `to`, `since`, `until`, qui ne sont plus ignorés quand ils sont invalides), 422 dans la recherche des baies (même code que les autres erreurs de créneau, #94). Dans une query string, `+` s'encode en `%2B` ; un `+` arrivé en espace est remis.
+- **Erreur** : 422 dans un corps, violation sur le champ (#84, `message` : `startsAt must be an ISO 8601 date and time with an offset (Z or ±hh:mm), e.g. 2026-12-24T10:00:00+01:00; "2026-12-24T10:00:00" given.`), 400 dans les filtres admin (`from`, `to`, `since`, `until`, qui ne sont plus ignorés quand ils sont invalides), 422 dans la recherche des baies (même code que les autres erreurs de créneau, #94). Dans une query string, `+` s'encode en `%2B` ; un `+` arrivé en espace est remis.
 - **Sortie : UTC, ISO 8601 avec décalage** `+00:00` (`2026-12-24T09:00:00+00:00`), quel que soit le décalage envoyé. Le client convertit pour l'affichage.
 - **Date calendaire** (date de naissance) : `AAAA-MM-JJ` en entrée et en sortie, sans heure ni fuseau (`#[Context([DateTimeNormalizer::FORMAT_KEY => '!Y-m-d'])]`).
 - **Cartes des casiers** : les horodatages du protocole (`serverTime`, `expiresAt`) sont des timestamps Unix, sans fuseau ; les événements sont horodatés par le serveur à la réception (voir [locker-websocket.md](locker-websocket.md)).
@@ -622,7 +633,7 @@ Les durées se calculent en secondes écoulées (`getTimestamp()`) ou par `modif
 
 ### Tests
 
-`UtcTest`, `UtcDateTimeImmutableTypeTest`, `UtcDateTimeNormalizerTest` (unitaires), `DaylightSavingTimeTest` (prix, dépassement, rappels et ouverture autour des changements d'heure du 29 mars et du 25 octobre 2026), `PayoutPeriodTest`, `ReservationMaintenanceScheduleTest` et `TimezoneSafeDatesTest` (fonctionnel : session MariaDB, stockage et sortie en UTC, 400 sans décalage).
+`UtcTest`, `UtcDateTimeImmutableTypeTest`, `UtcDateTimeNormalizerTest` (unitaires), `DaylightSavingTimeTest` (prix, dépassement, rappels et ouverture autour des changements d'heure du 29 mars et du 25 octobre 2026), `PayoutPeriodTest`, `ReservationMaintenanceScheduleTest` et `TimezoneSafeDatesTest` (fonctionnel : session MariaDB, stockage et sortie en UTC, 422 sans décalage).
 
 ## Vérification avec deptrac
 
