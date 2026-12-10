@@ -27,6 +27,11 @@ final class ExportedReservationOutput
         public readonly ?\DateTimeImmutable $cancelledAt,
         public readonly ?string $refundId,
         public readonly string $refundStatus,
+        // Consent to save the card and charge the overtime off session (#92).
+        public readonly ?\DateTimeImmutable $offSessionConsentAt,
+        public readonly ?string $offSessionConsentTermsVersion,
+        // Dispute opened on a payment of the reservation (#82).
+        public readonly string $disputeStatus,
         public readonly ?\DateTimeImmutable $createdAt,
         public readonly ?\DateTimeImmutable $updatedAt,
     ) {
@@ -52,6 +57,9 @@ final class ExportedReservationOutput
             cancelledAt: $reservation->getCancelledAt(),
             refundId: $reservation->getRefundId(),
             refundStatus: $reservation->getRefundStatus()->value,
+            offSessionConsentAt: $reservation->getOffSessionConsentAt(),
+            offSessionConsentTermsVersion: $reservation->getOffSessionConsentTermsVersion(),
+            disputeStatus: $reservation->getDisputeStatus()->value,
             createdAt: $reservation->getCreatedAt(),
             updatedAt: $reservation->getUpdatedAt(),
         );

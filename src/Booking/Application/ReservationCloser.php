@@ -7,13 +7,14 @@ use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Exception\InvalidReservationTransition;
 use App\Booking\Domain\Service\ReservationPricingService;
+use App\Payment\Domain\PaymentAmountPolicy;
 
 /**
  * Completes a reservation at the server time, by the customer or by the
  * scheduler (#74, #75):
  *
  * - an ACTIVE reservation (locker opened) ends now; the overtime past endsAt
- *   is charged off session;
+ *   is charged off session (waived under the provider's minimum amount);
  * - a CONFIRMED reservation (locker never opened) ends at the earliest of now
  *   and endsAt, without overtime: the customer could not use the locker after
  *   endsAt.
@@ -42,7 +43,9 @@ final class ReservationCloser
 
         if ($reservation->getStatus() === ReservationStatus::ACTIVE) {
             $overtime = $this->pricing->computeOvertime($locker, $plannedEndsAt, $now);
-            $reservation->complete($now, $overtime['overtimeMinutes'], $overtime['overtimeAmountCents']);
+            $amountCents = $overtime['overtimeAmountCents'];
+            // The provider cannot charge less than the minimum: a smaller overtime is waived (#83).
+            $reservation->complete($now, $overtime['overtimeMinutes'], PaymentAmountPolicy::isChargeable($amountCents) ? $amountCents : 0);
         } else {
             $reservation->complete(min($now, $plannedEndsAt), 0, 0);
         }

@@ -290,6 +290,7 @@ final class CatalogReadTest extends AbstractApiTestCase
                 'locker' => $value,
                 'startsAt' => $this->iso($this->future(2)),
                 'endsAt' => $this->iso($this->future(2, 12)),
+                'offSessionConsent' => true,
             ]);
             self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode(), json_encode($value));
             if ($detail !== null) {

@@ -27,6 +27,15 @@ use Psr\Log\LoggerInterface;
  *
  * The customer is notified of the confirmation (email with the receipt, push)
  * and of the refund of a late payment (email), once.
+ *
+ * Hardening (#82):
+ * - a failed attempt (payment_intent.payment_failed) leaves the reservation
+ *   PENDING: the customer can retry on the same payment until it expires;
+ *   only a cancelled payment cancels the reservation;
+ * - the amount and currency of a succeeded payment are checked against the
+ *   reservation: a mismatching initial payment does not confirm it, it is
+ *   cancelled and the payment refunded; a mismatching overtime payment is
+ *   not marked paid. Both are logged as critical.
  */
 final class HandlePaymentEvent
 {
@@ -70,8 +79,15 @@ final class HandlePaymentEvent
         switch ($command->eventType) {
             case self::PAYMENT_SUCCEEDED:
                 if (!$isInitial) {
-                    $reservation->updateOvertimePaymentStatus($status);
-                    $this->reservations->save($reservation);
+                    if ($this->amountMatches($command, $reservation->getOvertimeAmountCents(), $reservation->getCurrency(), $reservation)) {
+                        $reservation->updateOvertimePaymentStatus($status);
+                        $this->reservations->save($reservation);
+                    }
+                    break;
+                }
+
+                if (!$this->amountMatches($command, $reservation->getPlannedAmountCents(), $reservation->getCurrency(), $reservation)) {
+                    $this->rejectMismatchedPayment($reservation, $command->paymentId);
                     break;
                 }
 
@@ -94,6 +110,15 @@ final class HandlePaymentEvent
                 break;
 
             case self::PAYMENT_FAILED:
+                if (!$isInitial) {
+                    $reservation->updateOvertimePaymentStatus($status);
+                } else {
+                    // The customer can retry: the slot stays held until the expiry.
+                    $reservation->recordFailedPaymentAttempt($status);
+                }
+                $this->reservations->save($reservation);
+                break;
+
             case self::PAYMENT_CANCELED:
                 if (!$isInitial) {
                     $reservation->updateOvertimePaymentStatus($status);
@@ -115,6 +140,46 @@ final class HandlePaymentEvent
         }
 
         return $reservation->getOvertimePaymentIntentId() === $paymentId;
+    }
+
+    /**
+     * True when the event carries no amount (not sent by the provider), or the
+     * expected amount and currency.
+     */
+    private function amountMatches(HandlePaymentEventCommand $command, int $expectedCents, string $expectedCurrency, Reservation $reservation): bool
+    {
+        $amountMatches = $command->amountCents === null || $command->amountCents === $expectedCents;
+        $currencyMatches = $command->currency === null || strtolower($command->currency) === strtolower($expectedCurrency);
+        if ($amountMatches && $currencyMatches) {
+            return true;
+        }
+
+        $this->logger->critical('Payment {payment} of reservation {id}: received {amount} {currency}, expected {expected} {expectedCurrency}', [
+            'payment' => $command->paymentId,
+            'id' => $reservation->getId(),
+            'amount' => $command->amountCents,
+            'currency' => $command->currency,
+            'expected' => $expectedCents,
+            'expectedCurrency' => $expectedCurrency,
+        ]);
+
+        return false;
+    }
+
+    /**
+     * The initial payment succeeded with another amount or currency than the
+     * reservation's: the reservation is not confirmed. An unstarted
+     * reservation is cancelled and the payment refunded.
+     */
+    private function rejectMismatchedPayment(Reservation $reservation, string $paymentId): void
+    {
+        if ($reservation->isPaid()) {
+            return;
+        }
+
+        $reservation->failPayment(PaymentStatus::SUCCEEDED, new \DateTimeImmutable());
+        $this->refundLatePayment($reservation, $paymentId);
+        $this->lockerState->saveAndSync($reservation);
     }
 
     /**

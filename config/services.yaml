@@ -4,6 +4,19 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    # Current version of each legal document (#92). Publishing a new version
+    # (new date) makes every customer accept it again before the next booking.
+    # See docs/architecture.md, "CGU, CGV et consentement".
+    app.legal_documents:
+        terms_of_service:
+            version: '2026-12-11'
+            url: '%env(LEGAL_DOCUMENTS_BASE_URL)%/terms-of-service'
+        terms_of_sale:
+            version: '2026-12-11'
+            url: '%env(LEGAL_DOCUMENTS_BASE_URL)%/terms-of-sale'
+        privacy_policy:
+            version: '2026-12-11'
+            url: '%env(LEGAL_DOCUMENTS_BASE_URL)%/privacy-policy'
 
 services:
     # default configuration for services in *this* file
@@ -21,9 +34,15 @@ services:
             # Built by LockerWebSocketDaemon on the event loop, not by the container.
             - '../src/Device/Infrastructure/WebSocket/Server/{DeviceSession,LockerHub,Rfc6455Connection,WebSocketServer,RedisOutboxConsumer,RedisResponseSink}.php'
 
-    App\Payment\Infrastructure\Stripe\StripeClient:
+    App\Identity\Application\Legal\LegalDocumentCatalog:
+        arguments:
+            $documents: '%app.legal_documents%'
+
+    App\Payment\Infrastructure\Stripe\StripeClientProvider:
         arguments:
             $secretKey: '%env(STRIPE_SECRET_KEY)%'
+    App\Payment\Infrastructure\Stripe\StripeWebhookVerifier:
+        arguments:
             $webhookSecret: '%env(STRIPE_WEBHOOK_SECRET)%'
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones

@@ -2,6 +2,7 @@
 
 namespace App\Tests\Functional;
 
+use App\Identity\Application\Legal\LegalTerms;
 use App\Identity\Domain\Entity\Address;
 use App\Identity\Infrastructure\Doctrine\Repository\CustomerRepository;
 use Symfony\Component\HttpFoundation\Response;
@@ -28,6 +29,10 @@ final class RegistrationTest extends AbstractApiTestCase
     private function register(array $json, array $headers = []): \Symfony\Contracts\HttpClient\ResponseInterface
     {
         static::getContainer()->get('cache.rate_limiter')->clear();
+        // The app sends the versions of the legal documents it displayed (#92).
+        if (!array_key_exists('acceptedLegalVersions', $json)) {
+            $json['acceptedLegalVersions'] = $this->currentLegalVersions();
+        }
 
         return $this->client->request('POST', '/api/register', [
             'headers' => ['Accept' => 'application/json'] + $headers,
@@ -219,6 +224,33 @@ final class RegistrationTest extends AbstractApiTestCase
         $fields = array_column($response->toArray(false)['violations'], 'propertyPath');
         sort($fields);
         self::assertSame(['email', 'firstname', 'lastname', 'password'], $fields);
+    }
+
+    /**
+     * #92: the current version of every legal document must be accepted.
+     */
+    public function testTheLegalDocumentsInForceMustBeAccepted(): void
+    {
+        $missing = $this->register(self::VALID + ['acceptedLegalVersions' => null]);
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $missing->getStatusCode());
+        self::assertSame(['acceptedLegalVersions'], array_column($missing->toArray(false)['violations'], 'propertyPath'));
+
+        $outdated = $this->register(self::VALID + ['acceptedLegalVersions' => ['terms_of_service' => '2000-01-01'] + $this->currentLegalVersions()]);
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $outdated->getStatusCode());
+        self::assertStringContainsString('terms_of_service', $outdated->toArray(false)['detail']);
+
+        self::assertNull($this->customer());
+    }
+
+    public function testTheAcceptancesAreRecordedWithTheAccount(): void
+    {
+        self::assertSame(Response::HTTP_ACCEPTED, $this->register(self::VALID)->getStatusCode());
+
+        $acceptances = static::getContainer()->get(LegalTerms::class)->status($this->customer() ?? self::fail("The account must be created."));
+        self::assertCount(3, $acceptances);
+        foreach ($acceptances as $status) {
+            self::assertTrue($status->isUpToDate());
+        }
     }
 
     public function testEmbeddedAddressIsValidated(): void

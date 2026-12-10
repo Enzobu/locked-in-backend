@@ -11,6 +11,8 @@ final readonly class CreatePaymentIntentCommand
         public int $lockerId,
         public \DateTimeImmutable $startsAt,
         public \DateTimeImmutable $endsAt,
+        // Consent to save the card and charge the overtime off session (#92). Required.
+        public bool $offSessionConsent = false,
     ) {
     }
 }

@@ -101,6 +101,51 @@ final class CloseReservationTest extends TestCase
         self::assertSame([], $this->notifications->mailer->types());
     }
 
+    /**
+     * #83: Stripe cannot charge less than 0.50 EUR; a smaller overtime is waived.
+     */
+    public function testAnOvertimeUnderTheMinimumChargeIsWaived(): void
+    {
+        $reservation = $this->reservation($this->owner, $this->locker(100), '-3 hours', '-20 minutes');
+        $reservation->recordPayment('pi_initial', PaymentStatus::REQUIRES_PAYMENT_METHOD);
+        $reservation->confirmPayment();
+        $reservation->start();
+        $this->reservations->add($reservation);
+
+        $this->close($reservation);
+
+        self::assertSame(ReservationStatus::COMPLETED, $reservation->getStatus());
+        self::assertGreaterThan(0, $reservation->getOvertimeMinutes());
+        self::assertSame(0, $reservation->getOvertimeAmountCents());
+        self::assertSame(PaymentStatus::NONE, $reservation->getOvertimePaymentStatus());
+        self::assertSame([], $this->gateway->callsTo('chargeOffSession'));
+    }
+
+    /**
+     * #92: without the customer's consent the saved card is not charged; the
+     * overtime is due, paid in the app.
+     */
+    public function testWithoutConsentTheOvertimeIsNotChargedOffSession(): void
+    {
+        $reservation = (new Reservation())
+            ->setCustomer($this->owner)
+            ->setLocker($this->locker(1200))
+            ->setStartsAt(new \DateTimeImmutable('-3 hours'))
+            ->setEndsAt(new \DateTimeImmutable('-40 minutes'))
+            ->setPlannedAmountCents(2400);
+        $reservation->recordPayment('pi_initial', PaymentStatus::REQUIRES_PAYMENT_METHOD);
+        $reservation->confirmPayment();
+        $reservation->start();
+        $this->reservations->add($reservation);
+
+        $this->close($reservation);
+
+        self::assertSame(900, $reservation->getOvertimeAmountCents());
+        self::assertSame([], $this->gateway->callsTo('chargeOffSession'));
+        self::assertSame(PaymentStatus::REQUIRES_PAYMENT_METHOD, $reservation->getOvertimePaymentStatus());
+        self::assertTrue($reservation->hasOutstandingOvertime());
+    }
+
     public function testTheReservationEndsAtTheServerTime(): void
     {
         $reservation = $this->activeReservation('-1 hour');

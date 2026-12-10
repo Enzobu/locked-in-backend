@@ -23,6 +23,7 @@ final class CustomerDataExportTest extends AbstractApiTestCase
             ->setStartsAt($this->future(-2, 10))
             ->setEndsAt($this->future(-2, 12))
             ->setPlannedAmountCents(2400);
+        $reservation->recordOffSessionConsent(new \DateTimeImmutable('2026-12-01 09:00'), '2026-12-11');
         $reservation->recordPayment('pi_'.$customer->getId(), PaymentStatus::SUCCEEDED);
         $reservation->confirmPayment();
         $this->em->persist($reservation);
@@ -54,7 +55,7 @@ final class CustomerDataExportTest extends AbstractApiTestCase
         self::assertStringStartsWith('application/json', $response->getHeaders()['content-type'][0]);
         $data = $response->toArray();
 
-        self::assertSame(['exportedAt', 'customer', 'reservations', 'lockerActions'], array_keys($data));
+        self::assertSame(['exportedAt', 'customer', 'reservations', 'lockerActions', 'legalAcceptances'], array_keys($data));
         self::assertSame(
             ['id', 'email', 'pendingEmail', 'phone', 'firstname', 'lastname', 'birthDate', 'createdAt', 'updatedAt', 'addresses', 'paymentProviderCustomerId'],
             array_keys($data['customer']),
@@ -70,12 +71,23 @@ final class CustomerDataExportTest extends AbstractApiTestCase
             'id', 'lockerId', 'startsAt', 'endsAt', 'status', 'plannedAmountCents', 'currency',
             'paymentId', 'paymentStatus', 'actualEndsAt', 'overtimeMinutes', 'overtimeAmountCents',
             'overtimePaymentId', 'overtimePaymentStatus', 'cancelledAt', 'refundId', 'refundStatus',
-            'createdAt', 'updatedAt',
+            'offSessionConsentAt', 'offSessionConsentTermsVersion', 'disputeStatus', 'createdAt', 'updatedAt',
         ], array_keys($data['reservations'][0]));
         self::assertSame($mine->getId(), $data['reservations'][0]['id']);
         self::assertSame($locker->getId(), $data['reservations'][0]['lockerId']);
         self::assertSame('confirmed', $data['reservations'][0]['status']);
         self::assertSame('pi_'.$me->getId(), $data['reservations'][0]['paymentId']);
+        self::assertSame('2026-12-11', $data['reservations'][0]['offSessionConsentTermsVersion']);
+        self::assertNotNull($data['reservations'][0]['offSessionConsentAt']);
+        self::assertSame('none', $data['reservations'][0]['disputeStatus']);
+
+        // #92: every accepted version of the legal documents, the customer's only.
+        $versions = $this->currentLegalVersions();
+        self::assertCount(count($versions), $data['legalAcceptances']);
+        foreach ($data['legalAcceptances'] as $acceptance) {
+            self::assertSame(['document', 'version', 'acceptedAt'], array_keys($acceptance));
+            self::assertSame($versions[$acceptance['document']], $acceptance['version']);
+        }
 
         self::assertCount(1, $data['lockerActions']);
         self::assertSame(
@@ -92,12 +104,13 @@ final class CustomerDataExportTest extends AbstractApiTestCase
 
     public function testCustomerWithoutHistoryGetsEmptyLists(): void
     {
-        $response = $this->authedRequest('GET', '/api/customers/me/export', $this->tokenFor($this->createCustomer()));
+        $response = $this->authedRequest('GET', '/api/customers/me/export', $this->tokenFor($this->createCustomer(acceptLegalTerms: false)));
 
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
         $data = $response->toArray();
         self::assertSame([], $data['reservations']);
         self::assertSame([], $data['lockerActions']);
+        self::assertSame([], $data['legalAcceptances']);
         self::assertSame([], $data['customer']['addresses']);
         self::assertNull($data['customer']['paymentProviderCustomerId']);
     }

@@ -8,6 +8,7 @@ use App\Booking\Domain\Exception\InvalidReservationTransition;
 use App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository;
 use App\Catalog\Domain\Entity\Locker;
 use App\Identity\Domain\Entity\Customer;
+use App\Payment\Domain\Enum\DisputeStatus;
 use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Enum\RefundStatus;
 use Doctrine\ORM\Mapping as ORM;
@@ -26,6 +27,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_reservation_locker_window', columns: ['locker_id', 'starts_at', 'ends_at'])]
 #[ORM\Index(name: 'idx_reservation_status_ends_at', columns: ['status', 'ends_at'])]
 #[ORM\Index(name: 'idx_reservation_status_created_at', columns: ['status', 'created_at'])]
+// Lookup of the reservation of a payment by the webhook (#82).
+#[ORM\Index(name: 'idx_reservation_payment_intent', columns: ['payment_intent_id'])]
+#[ORM\Index(name: 'idx_reservation_overtime_payment_intent', columns: ['overtime_payment_intent_id'])]
 class Reservation
 {
     #[ORM\Id]
@@ -103,6 +107,21 @@ class Reservation
     // Last end-of-reservation reminder sent (#93), so none is sent twice.
     #[ORM\Column(length: 20, enumType: ReservationReminder::class, options: ['default' => 'none'])]
     private ReservationReminder $lastReminder = ReservationReminder::NONE;
+
+    // Customer's consent to save the card and charge the overtime off session (#92):
+    // when it was given, and the version of the terms of sale it refers to.
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $offSessionConsentAt = null;
+
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $offSessionConsentTermsVersion = null;
+
+    // Dispute (chargeback) on a payment of the reservation, reported by the webhook (#82).
+    #[ORM\Column(length: 50, enumType: DisputeStatus::class, options: ['default' => 'none'])]
+    private DisputeStatus $disputeStatus = DisputeStatus::NONE;
+
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $disputeId = null;
 
     #[ORM\Column]
     private ?\DateTimeImmutable $createdAt = null;
@@ -302,6 +321,35 @@ class Reservation
         return $this->refundAmountCents;
     }
 
+    public function getOffSessionConsentAt(): ?\DateTimeImmutable
+    {
+        return $this->offSessionConsentAt;
+    }
+
+    public function getOffSessionConsentTermsVersion(): ?string
+    {
+        return $this->offSessionConsentTermsVersion;
+    }
+
+    /**
+     * True when the customer consented to the off-session charge of the
+     * overtime on the card of the initial payment (#92).
+     */
+    public function hasOffSessionConsent(): bool
+    {
+        return $this->offSessionConsentAt !== null;
+    }
+
+    public function getDisputeStatus(): DisputeStatus
+    {
+        return $this->disputeStatus;
+    }
+
+    public function getDisputeId(): ?string
+    {
+        return $this->disputeId;
+    }
+
     public function getUpdatedAt(): ?\DateTimeImmutable
     {
         return $this->updatedAt;
@@ -423,8 +471,8 @@ class Reservation
     }
 
     /**
-     * The initial payment failed or was cancelled by the provider: an
-     * unstarted reservation is cancelled.
+     * The initial payment can no longer be made (cancelled at the provider,
+     * or never created): an unstarted reservation is cancelled.
      */
     public function failPayment(PaymentStatus $paymentStatus, \DateTimeImmutable $now): void
     {
@@ -536,6 +584,39 @@ class Reservation
         $this->refundId = $refundId ?? $this->refundId;
         if ($amountCents !== null) {
             $this->refundAmountCents = max(0, $amountCents);
+        }
+    }
+
+    /**
+     * Records the customer's consent to save the card of the initial payment
+     * and charge the overtime on it off session (#92).
+     */
+    public function recordOffSessionConsent(\DateTimeImmutable $at, string $termsVersion): void
+    {
+        $this->offSessionConsentAt = $at;
+        $this->offSessionConsentTermsVersion = $termsVersion;
+    }
+
+    /**
+     * Dispute update reported by the provider. A null dispute id keeps the known one.
+     */
+    public function recordDispute(DisputeStatus $status, ?string $disputeId = null): void
+    {
+        $this->disputeStatus = $status;
+        $this->disputeId = $disputeId ?? $this->disputeId;
+    }
+
+    /**
+     * An attempt to pay the initial amount failed (card declined, failed
+     * authentication). The payment can still be retried by the customer on
+     * the same payment, so the reservation stays PENDING until it is paid,
+     * cancelled or expired (#82). Ignored once the payment succeeded (events
+     * may arrive out of order).
+     */
+    public function recordFailedPaymentAttempt(PaymentStatus $paymentStatus): void
+    {
+        if ($this->status === ReservationStatus::PENDING && $this->paymentStatus !== PaymentStatus::SUCCEEDED) {
+            $this->paymentStatus = $paymentStatus;
         }
     }
 

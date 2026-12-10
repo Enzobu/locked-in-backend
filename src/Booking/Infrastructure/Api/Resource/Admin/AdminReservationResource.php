@@ -13,6 +13,7 @@ use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Infrastructure\Api\Dto\Admin\AdminCustomerReference;
 use App\Booking\Infrastructure\Api\Dto\Admin\AdminLockerReference;
 use App\Booking\Infrastructure\Api\Provider\Admin\AdminReservationProvider;
+use App\Payment\Domain\Enum\DisputeStatus;
 use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Enum\RefundStatus;
 
@@ -65,6 +66,11 @@ final class AdminReservationResource
         public readonly ?PaymentStatus $overtimePaymentStatus = null,
         public readonly ?\DateTimeImmutable $cancelledAt = null,
         public readonly ?RefundStatus $refundStatus = null,
+        // Dispute (chargeback) reported by the provider (#82): answered from the Stripe dashboard.
+        public readonly ?DisputeStatus $disputeStatus = null,
+        public readonly ?string $disputeId = null,
+        // When the customer agreed to save the card and pay the overtime off session (#92); null: overtime paid in the app.
+        public readonly ?\DateTimeImmutable $offSessionConsentAt = null,
         public readonly ?\DateTimeImmutable $createdAt = null,
         public readonly ?\DateTimeImmutable $updatedAt = null,
     ) {
@@ -91,6 +97,9 @@ final class AdminReservationResource
             overtimePaymentStatus: $reservation->getOvertimePaymentStatus(),
             cancelledAt: $reservation->getCancelledAt(),
             refundStatus: $reservation->getRefundStatus(),
+            disputeStatus: $reservation->getDisputeStatus(),
+            disputeId: $reservation->getDisputeId(),
+            offSessionConsentAt: $reservation->getOffSessionConsentAt(),
             createdAt: $reservation->getCreatedAt(),
             updatedAt: $reservation->getUpdatedAt(),
         );

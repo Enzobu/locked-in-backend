@@ -19,7 +19,7 @@ final class AppFixturesTest extends AbstractApiTestCase
         $_ENV['FIXTURES_MODE'] = 'light';
         putenv('FIXTURES_MODE=light');
 
-        $fixtures = new AppFixtures(static::getContainer()->get(UserPasswordHasherInterface::class));
+        $fixtures = new AppFixtures(static::getContainer()->get(UserPasswordHasherInterface::class), static::getContainer()->getParameter('app.legal_documents'));
         $fixtures->load($this->em);
         $this->em->clear();
 

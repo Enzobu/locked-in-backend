@@ -37,14 +37,20 @@ trait BookingFixtures
         return (new Locker())->setPriceCents($priceCents)->setLockerBay($bay)->setStatus(LockerStatus::AVAILABLE);
     }
 
+    /**
+     * A reservation booked with the consent to the off-session charge of the overtime (#92).
+     */
     private function reservation(Customer $customer, Locker $locker, string $startsAt, string $endsAt): Reservation
     {
-        return (new Reservation())
+        $reservation = (new Reservation())
             ->setCustomer($customer)
             ->setLocker($locker)
             ->setStartsAt(new \DateTimeImmutable($startsAt))
             ->setEndsAt(new \DateTimeImmutable($endsAt))
             ->setCurrency('eur')
             ->setPlannedAmountCents(2400);
+        $reservation->recordOffSessionConsent(new \DateTimeImmutable($startsAt), 'v1');
+
+        return $reservation;
     }
 }

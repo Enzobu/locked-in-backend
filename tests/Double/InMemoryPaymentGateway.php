@@ -24,6 +24,9 @@ final class InMemoryPaymentGateway implements PaymentGatewayInterface
 
     public bool $failing = false;
 
+    // With $failing: the provider is unreachable instead of rejecting the request.
+    public bool $unavailable = false;
+
     public PaymentStatus $offSessionStatus = PaymentStatus::SUCCEEDED;
 
     /**
@@ -40,11 +43,31 @@ final class InMemoryPaymentGateway implements PaymentGatewayInterface
 
     private int $sequence = 0;
 
-    public function createCustomer(string $email, string $name): string
-    {
-        $this->record('createCustomer', [$email, $name]);
+    /** @var array<string, string> customers by idempotency key */
+    private array $customers = [];
 
-        return 'cus_'.(++$this->sequence);
+    /** @var array<string, PaymentIntent> payments by idempotency key */
+    private array $paymentsByKey = [];
+
+    public function createCustomer(string $email, string $name, ?string $idempotencyKey = null): string
+    {
+        $this->record('createCustomer', [$email, $name, $idempotencyKey]);
+
+        if ($idempotencyKey !== null && isset($this->customers[$idempotencyKey])) {
+            return $this->customers[$idempotencyKey];
+        }
+
+        $id = 'cus_'.(++$this->sequence);
+        if ($idempotencyKey !== null) {
+            $this->customers[$idempotencyKey] = $id;
+        }
+
+        return $id;
+    }
+
+    public function updateCustomer(string $customerId, string $email, string $name, string $phone): void
+    {
+        $this->record('updateCustomer', [$customerId, $email, $name, $phone]);
     }
 
     public function deleteCustomer(string $customerId): void
@@ -55,9 +78,18 @@ final class InMemoryPaymentGateway implements PaymentGatewayInterface
     public function createPayment(PaymentRequest $request): PaymentIntent
     {
         $this->record('createPayment', $request);
-        $id = 'pi_'.(++$this->sequence);
 
-        return $this->payments[$id] = new PaymentIntent($id, PaymentStatus::REQUIRES_PAYMENT_METHOD, $id.'_secret');
+        if ($request->idempotencyKey !== null && isset($this->paymentsByKey[$request->idempotencyKey])) {
+            return $this->paymentsByKey[$request->idempotencyKey];
+        }
+
+        $id = 'pi_'.(++$this->sequence);
+        $payment = $this->payments[$id] = new PaymentIntent($id, PaymentStatus::REQUIRES_PAYMENT_METHOD, $id.'_secret');
+        if ($request->idempotencyKey !== null) {
+            $this->paymentsByKey[$request->idempotencyKey] = $payment;
+        }
+
+        return $payment;
     }
 
     public function retrievePayment(string $paymentId): PaymentIntent
@@ -104,7 +136,6 @@ final class InMemoryPaymentGateway implements PaymentGatewayInterface
         return $refund;
     }
 
-
     /**
      * @return list<mixed> arguments of the calls to $method
      */
@@ -120,7 +151,9 @@ final class InMemoryPaymentGateway implements PaymentGatewayInterface
     {
         $this->calls[] = [$method, $arguments];
         if ($this->failing) {
-            throw new PaymentGatewayFailure('Card declined.');
+            throw $this->unavailable
+                ? new PaymentGatewayFailure('Could not connect to Stripe.', providerUnavailable: true)
+                : new PaymentGatewayFailure('Card declined.', providerCode: 'card_declined');
         }
     }
 }

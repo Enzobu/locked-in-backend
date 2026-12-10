@@ -11,6 +11,8 @@ use App\Catalog\Domain\Entity\LockerBayAddress;
 use App\Catalog\Domain\Entity\Specification;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\Device\Domain\Entity\LockerDevice;
+use App\Identity\Application\Legal\LegalDocumentCatalog;
+use App\Identity\Application\Legal\LegalTerms;
 use App\Identity\Domain\Entity\Address;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Entity\User;
@@ -102,7 +104,10 @@ abstract class AbstractApiTestCase extends ApiTestCase
         $this->em->clear();
     }
 
-    protected function createCustomer(string $email = 'customer@test.com', string $password = 'password', bool $verified = true): Customer
+    /**
+     * @param bool $acceptLegalTerms the customer accepted the legal documents in force (#92)
+     */
+    protected function createCustomer(string $email = 'customer@test.com', string $password = 'password', bool $verified = true, bool $acceptLegalTerms = true): Customer
     {
         $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
 
@@ -119,7 +124,26 @@ abstract class AbstractApiTestCase extends ApiTestCase
         $this->em->persist($customer);
         $this->em->flush();
 
+        if ($acceptLegalTerms) {
+            static::getContainer()->get(LegalTerms::class)->accept($customer, $this->currentLegalVersions(), new \DateTimeImmutable());
+        }
+
         return $customer;
+    }
+
+    /**
+     * The version of each legal document in force, as the app sends them (#92).
+     *
+     * @return array<string, string>
+     */
+    protected function currentLegalVersions(): array
+    {
+        $versions = [];
+        foreach (static::getContainer()->get(LegalDocumentCatalog::class)->all() as $document) {
+            $versions[$document->document->value] = $document->version;
+        }
+
+        return $versions;
     }
 
     /**
@@ -289,6 +313,32 @@ abstract class AbstractApiTestCase extends ApiTestCase
     }
 
     /**
+     * Posts a Stripe event to the webhook, signed with the test secret as
+     * Stripe does. A new event id is generated unless one is given.
+     *
+     * @param array<string, mixed> $object the event's data.object
+     * @param int|null              $signedAt timestamp of the signature; now when null
+     */
+    protected function postStripeEvent(string $type, array $object, ?string $eventId = null, ?int $signedAt = null, bool $validSignature = true): \Symfony\Contracts\HttpClient\ResponseInterface
+    {
+        $payload = json_encode([
+            'id' => $eventId ?? 'evt_'.bin2hex(random_bytes(8)),
+            'object' => 'event',
+            'type' => $type,
+            'data' => ['object' => $object],
+        ], JSON_THROW_ON_ERROR);
+        $timestamp = $signedAt ?? time();
+        $signature = $validSignature
+            ? hash_hmac('sha256', $timestamp.'.'.$payload, $_ENV['STRIPE_WEBHOOK_SECRET'] ?? 'whsec_dev_dummy_secret')
+            : 'deadbeef';
+
+        return $this->client->request('POST', '/api/stripe/webhook', [
+            'headers' => ['Content-Type' => 'application/json', 'Stripe-Signature' => sprintf('t=%d,v1=%s', $timestamp, $signature)],
+            'body' => $payload,
+        ]);
+    }
+
+    /**
      * Replaces Stripe with the in-memory payment gateway for the rest of the test.
      */
     protected function useInMemoryPaymentGateway(): InMemoryPaymentGateway
@@ -307,7 +357,7 @@ abstract class AbstractApiTestCase extends ApiTestCase
     {
         return $this->client->request('POST', '/api/payments/intents', [
             'headers' => ['Authorization' => 'Bearer '.$token, 'Accept' => 'application/json'],
-            'json' => ['locker' => (string) $locker, 'startsAt' => $this->iso($start), 'endsAt' => $this->iso($end)],
+            'json' => ['locker' => (string) $locker, 'startsAt' => $this->iso($start), 'endsAt' => $this->iso($end), 'offSessionConsent' => true],
         ]);
     }
 
