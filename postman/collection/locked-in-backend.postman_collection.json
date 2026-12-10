@@ -156,6 +156,24 @@
           }
         },
         {
+          "name": "Search locker bays (#94)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}{{apiPrefix}}/locker_bays?latitude=48.8566&longitude=2.3522&radius=10&available=true&startsAt=2026-12-24T10:00:00%2B01:00&endsAt=2026-12-24T12:00:00%2B01:00",
+            "description": "Bays with their stock (total, available, price range, sizes) over the window, nearest first. Other filters: q, city, specificationId, rechargeable, itemsPerPage. Without startsAt/endsAt: availability now."
+          }
+        },
+        {
+          "name": "Locker bay availability (#94)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}{{apiPrefix}}/locker_bays/{{lockerBayId}}/availability?startsAt=2026-12-24T10:00:00%2B01:00&endsAt=2026-12-24T12:00:00%2B01:00",
+            "description": "Every locker of the bay with available and unavailableReason (booked, out_of_service, duration_not_allowed) over the window. Optional: specificationId, rechargeable."
+          }
+        },
+        {
           "name": "Get lockers",
           "request": {
             "method": "GET",
