@@ -24,3 +24,7 @@
 ###> deptrac/deptrac ###
 /.deptrac.cache
 ###< deptrac/deptrac ###
+
+###> quality tools (docs/quality.md) ###
+/tools/*/vendor/
+###< quality tools ###

@@ -1,0 +1,19 @@
+# Static analysis (make phpstan, part of make check). See docs/quality.md.
+#
+# The errors found when PHPStan was introduced are listed in
+# phpstan-baseline.neon: the baseline must only shrink, new code may not add
+# entries to it (regenerate it with `make phpstan-baseline` only after fixing).
+includes:
+    - phpstan-baseline.neon
+
+parameters:
+    level: 6
+    paths:
+        - src
+    tmpDir: var/phpstan
+    # PHPStan is installed in tools/phpstan: load the application classes.
+    bootstrapFiles:
+        - vendor/autoload.php
+    symfony:
+        # Compiled by `bin/console lint:container --env=test` (run before PHPStan).
+        containerXmlPath: var/cache/test/App_KernelTestDebugContainer.xml

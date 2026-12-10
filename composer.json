@@ -55,6 +55,17 @@
             "symfony/flex": true,
             "symfony/runtime": true
         },
+        "audit": {
+            "ignore": {
+                "PKSA-jqcy-c6jv-nz7g": "dotted keys in input DTOs. API Platform 4.2: fixed in 4.4.x only, upgrade tracked in #68. Remove this entry once #68 is done.",
+                "PKSA-5y1y-5nxq-5nds": "embedded resources attribute cache key. API Platform 4.2: fixed in 4.4.x only, upgrade tracked in #68. Remove this entry once #68 is done.",
+                "PKSA-7vk1-5sxn-bn56": "policy-protected properties attribute cache. API Platform 4.2: fixed in 4.4.x only, upgrade tracked in #68. Remove this entry once #68 is done.",
+                "PKSA-dnc8-62hq-gp6t": "securityPostDenormalize with SerializedName. API Platform 4.2: fixed in 4.4.x only, upgrade tracked in #68. Remove this entry once #68 is done.",
+                "PKSA-zv16-w3h2-shzm": "worker mode (not used: Apache, no worker mode). API Platform 4.2: fixed in 4.4.x only, upgrade tracked in #68. Remove this entry once #68 is done.",
+                "PKSA-ynkn-ffpp-t7kj": "worker mode (not used: Apache, no worker mode). API Platform 4.2: fixed in 4.4.x only, upgrade tracked in #68. Remove this entry once #68 is done.",
+                "PKSA-8n97-592t-zqn7": "GraphQL (not enabled). API Platform 4.2: fixed in 4.4.x only, upgrade tracked in #68. Remove this entry once #68 is done."
+            }
+        },
         "bump-after-update": true,
         "sort-packages": true
     },
