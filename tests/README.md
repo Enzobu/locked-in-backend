@@ -18,8 +18,13 @@ must be allowed to use it:
 docker compose exec database mariadb -uroot -proot_password \
   -e "CREATE DATABASE IF NOT EXISTS app_test; GRANT ALL ON app_test.* TO 'app'@'%'; FLUSH PRIVILEGES;"
 
-make test-init   # creates the test schema (re-run after entity changes)
+make test-init   # rebuilds the test schema from the migrations
 ```
+
+The schema comes from the migrations only, never from `doctrine:schema:update`
+(see [docs/database.md](../docs/database.md)). The functional tests apply the
+pending migrations on their own, and `Functional/DatabaseSchemaTest.php` fails
+when the migrated schema differs from the mapping.
 
 JWT keys must exist (shared with the dev env):
 
@@ -54,6 +59,7 @@ docker compose exec apache php vendor/bin/phpunit tests/Functional/ReservationGu
 | Identity use cases (`RegisterCustomer`, `UpdateCustomerProfile`) | `Unit/Identity/Application/*Test.php` |
 | Locker opening (`GET /api/locker/{id}/open`), no `LockerAction` / `LockerEvent` endpoints | `Functional/LockerOpeningTest.php` |
 | Device use case (`OpenLocker`) and WebSocket gateway | `Unit/Device/**/*Test.php` |
+| Schema built by the migrations matches the mapping | `Functional/DatabaseSchemaTest.php` |
 | Pricing / overtime / availability / locker state | `Unit/Service/*Test.php` |
 | Reservation state transitions | `Unit/Booking/Domain/ReservationTransitionsTest.php` |
 | Booking use cases (`CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`) | `Unit/Booking/Application/*Test.php` |
