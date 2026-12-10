@@ -15,6 +15,12 @@ final class DeviceSession
     public ?\DateTimeImmutable $lastPingAt = null;
     public ?\DateTimeImmutable $lastSeenRecordedAt = null;
 
+    /** @var array<int, array{open: bool, since: \DateTimeImmutable, alerted: bool}> door states reported by the board, by channel (#72) */
+    public array $doors = [];
+
+    /** @var array<int, \DateTimeImmutable> last open command sent, by channel */
+    public array $lastOpenCommandAt = [];
+
     public function __construct(
         public readonly DeviceConnection $connection,
         public readonly \DateTimeImmutable $connectedAt,

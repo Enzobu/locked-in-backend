@@ -45,9 +45,16 @@ final class AdminLockerActivityQuery
     /**
      * @return Paginator<LockerEvent>
      */
-    public function paginateEvents(?Company $scope, ?int $lockerId, int $offset, ?int $limit): Paginator
+    public function paginateEvents(?Company $scope, ?int $lockerId, int $offset, ?int $limit, ?string $type = null, bool $alertsOnly = false): Paginator
     {
-        $qb = $this->query(LockerEvent::class, 'e', $scope, $lockerId)
+        $qb = $this->query(LockerEvent::class, 'e', $scope, $lockerId);
+        if ($type !== null) {
+            $qb->andWhere('e.type = :type')->setParameter('type', $type);
+        }
+        if ($alertsOnly) {
+            $qb->andWhere('e.type LIKE :alerts')->setParameter('alerts', 'alert\\_%');
+        }
+        $qb
             ->orderBy('e.occurredAt', 'DESC')
             ->addOrderBy('e.id', 'DESC')
             ->setFirstResult($offset)

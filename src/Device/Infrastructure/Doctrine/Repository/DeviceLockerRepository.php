@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Device\Infrastructure\Doctrine\Repository;
 
 use App\Catalog\Domain\Entity\Locker;
+use App\Catalog\Domain\Enum\LockerStatus;
 use App\Device\Domain\Entity\LockerDevice;
 use App\Device\Domain\Exception\InvalidDoorWiring;
 use App\Device\Domain\Repository\DeviceLockerRepositoryInterface;
@@ -28,6 +29,32 @@ final class DeviceLockerRepository implements DeviceLockerRepositoryInterface
             ->setParameter('device', $device)
             ->getQuery()
             ->execute();
+    }
+
+    public function findLockersOf(LockerDevice $device, LockerStatus $status): array
+    {
+        return $this->entityManager->getRepository(Locker::class)->findBy(['device' => $device, 'status' => $status], ['id' => 'ASC']);
+    }
+
+    public function findLockersOfExcept(LockerDevice $device, array $statuses): array
+    {
+        $qb = $this->entityManager->createQueryBuilder()
+            ->select('l')
+            ->from(Locker::class, 'l')
+            ->where('l.device = :device')
+            ->setParameter('device', $device)
+            ->orderBy('l.id', 'ASC');
+        if ($statuses !== []) {
+            $qb->andWhere('l.status NOT IN (:statuses)')
+                ->setParameter('statuses', array_map(static fn (LockerStatus $status): string => $status->value, $statuses));
+        }
+
+        return $qb->getQuery()->getResult();
+    }
+
+    public function saveLockers(): void
+    {
+        $this->entityManager->flush();
     }
 
     public function findLockerOnChannel(LockerDevice $device, int $channel): ?Locker

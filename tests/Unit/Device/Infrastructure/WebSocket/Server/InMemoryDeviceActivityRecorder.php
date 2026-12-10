@@ -14,6 +14,12 @@ final class InMemoryDeviceActivityRecorder implements DeviceActivityRecorder
     /** @var list<array{lockerId: int, type: string, payload: array<string, mixed>}> */
     public array $events = [];
 
+    /** @var list<array{deviceId: string, channel: int, type: string, payload: array<string, mixed>}> */
+    public array $doorEvents = [];
+
+    /** @var list<\DateTimeImmutable> */
+    public array $offlineChecks = [];
+
     public function deviceSeen(string $deviceId, \DateTimeImmutable $seenAt): void
     {
         $this->seen[] = [$deviceId, $seenAt];
@@ -22,6 +28,24 @@ final class InMemoryDeviceActivityRecorder implements DeviceActivityRecorder
     public function lockerEvent(int $lockerId, string $type, array $payload, \DateTimeImmutable $occurredAt): void
     {
         $this->events[] = ['lockerId' => $lockerId, 'type' => $type, 'payload' => $payload];
+    }
+
+    public function doorEvent(string $deviceId, int $channel, string $type, array $payload, \DateTimeImmutable $occurredAt): void
+    {
+        $this->doorEvents[] = ['deviceId' => $deviceId, 'channel' => $channel, 'type' => $type, 'payload' => $payload];
+    }
+
+    public function detectOfflineDevices(\DateTimeImmutable $now): void
+    {
+        $this->offlineChecks[] = $now;
+    }
+
+    /**
+     * @return list<string> "<type> <channel>"
+     */
+    public function doorEventTypes(): array
+    {
+        return array_map(static fn (array $event): string => $event['type'].' '.$event['channel'], $this->doorEvents);
     }
 
     /**

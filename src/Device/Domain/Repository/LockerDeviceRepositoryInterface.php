@@ -14,6 +14,14 @@ interface LockerDeviceRepositoryInterface
     public function findOneByIdentifier(string $identifier): ?LockerDevice;
 
     /**
+     * Devices with credentials that sent nothing since $before (#72): seen
+     * before it, or never seen and registered before it.
+     *
+     * @return list<LockerDevice>
+     */
+    public function findSilentSince(\DateTimeImmutable $before): array;
+
+    /**
      * @throws DeviceIdentifierTaken
      */
     public function save(LockerDevice $device): void;

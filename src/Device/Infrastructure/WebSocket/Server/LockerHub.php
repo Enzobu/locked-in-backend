@@ -19,6 +19,9 @@ use Psr\Log\LoggerInterface;
  *   command_result  {"type":"command_result","status":"opened","correlationId":"…"}
  *   error           {"type":"error","error":"invalid_locker","correlationId":"…"}
  *   pong            {"type":"pong"}                          answer to our ping
+ *   door_opened     {"type":"door_opened","channel":1}       door sensor (#72)
+ *   door_closed     {"type":"door_closed","channel":1}
+ *   heartbeat       {"type":"heartbeat","doors":[{"channel":1,"state":"closed"}]}
  *
  * Server → device: "welcome" after identify, "ping" every pingInterval, the
  * commands from the outbox (message + correlationId), and "error" frames.
@@ -32,6 +35,8 @@ final class LockerHub
     public const CLOSE_CREDENTIALS_CHANGED = 4001;
     // Version of the protocol, sent in "welcome".
     public const PROTOCOL_VERSION = 1;
+    // Highest door channel accepted from a board.
+    private const MAX_CHANNEL = 64;
 
     /** @var array<int, DeviceSession> by connection id */
     private array $sessions = [];
@@ -41,6 +46,8 @@ final class LockerHub
 
     /** @var array<string, array{envelope: CommandEnvelope, deviceId: string}> commands sent and not answered yet, by correlation id */
     private array $pending = [];
+
+    private ?\DateTimeImmutable $lastOfflineCheck = null;
 
     public function __construct(
         private readonly DeviceAuthenticator $authenticator,
@@ -58,8 +65,15 @@ final class LockerHub
         private readonly int $seenThrottle = 60,
         // Seconds an unanswered command is remembered after its expiry, to record a late answer.
         private readonly int $pendingGrace = 30,
+        // Seconds a door may stay open before an alert (#72).
+        private readonly int $doorOpenAlert = 300,
+        // Seconds after an open command during which an opening of that door is expected.
+        private readonly int $commandedWindow = 30,
+        // Seconds between two offline detections (#72).
+        private readonly int $offlineCheckInterval = 60,
     ) {
     }
+
 
     public function onOpen(DeviceConnection $connection): void
     {
@@ -117,6 +131,8 @@ final class LockerHub
 
         match ($message['type']) {
             'command_result', 'error' => $this->handleAnswer($session, $message, $now),
+            'door_opened', 'door_closed' => $this->handleDoorEvent($session, $message, $now),
+            'heartbeat' => $this->handleHeartbeat($session, $message, $now),
             'pong' => null,
             default => $this->logger->debug('Ignored device message.', $this->context($connection, $session->deviceId) + ['type' => $message['type']]),
         };
@@ -155,6 +171,10 @@ final class LockerHub
         }
 
         $this->pending[$envelope->correlationId] = ['envelope' => $envelope, 'deviceId' => $envelope->deviceId];
+        $channel = $envelope->message['channel'] ?? null;
+        if (\is_int($channel) && ($envelope->message['action'] ?? null) === 'open') {
+            $session->lastOpenCommandAt[$channel] = $now;
+        }
         $session->connection->send($envelope->deviceMessage());
         $this->logger->info('Locker command sent.', $context);
         $this->recordEvent($envelope, RecordLockerEventCommand::COMMAND_SENT, ['command' => $envelope->deviceMessage()], $now);
@@ -207,6 +227,15 @@ final class LockerHub
                 $session->connection->send(['type' => 'ping']);
                 $session->lastPingAt = $now;
             }
+        }
+
+        foreach ($this->devices as $session) {
+            $this->checkDoorsLeftOpen($session, $now);
+        }
+
+        if ($this->lastOfflineCheck === null || $nowTs - $this->lastOfflineCheck->getTimestamp() >= $this->offlineCheckInterval) {
+            $this->lastOfflineCheck = $now;
+            $this->activity->detectOfflineDevices($now);
         }
 
         $forgetBefore = (float) $now->format('U.u') - $this->pendingGrace;
@@ -318,6 +347,98 @@ final class LockerHub
         $this->responses->publish($correlationId, $message);
         $this->logger->info('Locker command answered.', $context + ['correlationId' => $correlationId, 'status' => $message['status'] ?? $message['error'] ?? null]);
         $this->recordEvent($pending['envelope'], RecordLockerEventCommand::COMMAND_RESULT, $message, $now);
+    }
+
+    /**
+     * @param array<string, mixed> $message a "door_opened" or "door_closed" message
+     */
+    private function handleDoorEvent(DeviceSession $session, array $message, \DateTimeImmutable $now): void
+    {
+        $channel = $message['channel'] ?? null;
+        if (!\is_int($channel) || $channel < 1 || $channel > self::MAX_CHANNEL) {
+            $session->connection->send(['type' => 'error', 'error' => 'invalid_message']);
+
+            return;
+        }
+
+        $this->applyDoorState($session, $channel, $message['type'] === 'door_opened', $now, 'event');
+    }
+
+    /**
+     * Sent periodically and right after "welcome", with the state of every
+     * door: catches an event lost while disconnected.
+     *
+     * @param array<string, mixed> $message
+     */
+    private function handleHeartbeat(DeviceSession $session, array $message, \DateTimeImmutable $now): void
+    {
+        $doors = $message['doors'] ?? [];
+        if (!\is_array($doors)) {
+            $session->connection->send(['type' => 'error', 'error' => 'invalid_message']);
+
+            return;
+        }
+
+        foreach ($doors as $door) {
+            $channel = \is_array($door) ? ($door['channel'] ?? null) : null;
+            $state = \is_array($door) ? ($door['state'] ?? null) : null;
+            if (!\is_int($channel) || $channel < 1 || $channel > self::MAX_CHANNEL || !\in_array($state, ['open', 'closed'], true)) {
+                $session->connection->send(['type' => 'error', 'error' => 'invalid_message']);
+
+                return;
+            }
+            $this->applyDoorState($session, $channel, $state === 'open', $now, 'heartbeat');
+        }
+    }
+
+    /**
+     * Records a change of door state. The first state learnt from a heartbeat
+     * (after a reconnection) is recorded only for an open door, and never
+     * raises a forced-opening alert: the opening may predate the connection.
+     */
+    private function applyDoorState(DeviceSession $session, int $channel, bool $open, \DateTimeImmutable $now, string $source): void
+    {
+        $known = $session->doors[$channel] ?? null;
+        if ($known !== null && $known['open'] === $open) {
+            return;
+        }
+
+        $session->doors[$channel] = ['open' => $open, 'since' => $now, 'alerted' => false];
+        if ($known === null && $source === 'heartbeat' && !$open) {
+            return;
+        }
+
+        $deviceId = (string) $session->deviceId;
+        if (!$open) {
+            $payload = ['source' => $source];
+            if ($known !== null) {
+                $payload['openSeconds'] = $now->getTimestamp() - $known['since']->getTimestamp();
+            }
+            $this->activity->doorEvent($deviceId, $channel, RecordLockerEventCommand::DOOR_CLOSED, $payload, $now);
+
+            return;
+        }
+
+        $commandAt = $session->lastOpenCommandAt[$channel] ?? null;
+        $commanded = $commandAt !== null && $now->getTimestamp() - $commandAt->getTimestamp() <= $this->commandedWindow;
+        $this->activity->doorEvent($deviceId, $channel, RecordLockerEventCommand::DOOR_OPENED, ['source' => $source, 'commanded' => $commanded], $now);
+
+        if (!$commanded && !($known === null && $source === 'heartbeat')) {
+            $this->logger->error('Locker door opened without a command.', $this->context($session->connection, $deviceId) + ['channel' => $channel]);
+            $this->activity->doorEvent($deviceId, $channel, RecordLockerEventCommand::ALERT_DOOR_FORCED, ['source' => $source], $now);
+        }
+    }
+
+    private function checkDoorsLeftOpen(DeviceSession $session, \DateTimeImmutable $now): void
+    {
+        foreach ($session->doors as $channel => $door) {
+            $openSeconds = $now->getTimestamp() - $door['since']->getTimestamp();
+            if ($door['open'] && !$door['alerted'] && $openSeconds >= $this->doorOpenAlert) {
+                $session->doors[$channel]['alerted'] = true;
+                $this->logger->error('Locker door left open.', $this->context($session->connection, $session->deviceId) + ['channel' => $channel, 'openSeconds' => $openSeconds]);
+                $this->activity->doorEvent((string) $session->deviceId, $channel, RecordLockerEventCommand::ALERT_DOOR_LEFT_OPEN, ['openSeconds' => $openSeconds], $now);
+            }
+        }
     }
 
     private function recordSeen(DeviceSession $session, \DateTimeImmutable $now): void

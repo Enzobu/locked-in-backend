@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Double\Device;
 
 use App\Catalog\Domain\Entity\Locker;
+use App\Catalog\Domain\Enum\LockerStatus;
 use App\Device\Domain\Entity\LockerDevice;
 use App\Device\Domain\Exception\DeviceIdentifierTaken;
 use App\Device\Domain\Exception\InvalidDoorWiring;
@@ -57,6 +58,36 @@ final class InMemoryLockerDeviceRepository implements LockerDeviceRepositoryInte
         }
 
         return null;
+    }
+
+    public function findSilentSince(\DateTimeImmutable $before): array
+    {
+        return array_values(array_filter(
+            $this->devices,
+            static fn (LockerDevice $device): bool => $device->hasCredentials()
+                && ($device->getLastSeenAt() ?? $device->getCreatedAt()) < $before,
+        ));
+    }
+
+    public function findLockersOf(LockerDevice $device, LockerStatus $status): array
+    {
+        return array_values(array_filter(
+            $this->lockers,
+            static fn (Locker $locker): bool => $locker->getDevice() === $device && $locker->getStatus() === $status,
+        ));
+    }
+
+    public function findLockersOfExcept(LockerDevice $device, array $statuses): array
+    {
+        return array_values(array_filter(
+            $this->lockers,
+            static fn (Locker $locker): bool => $locker->getDevice() === $device && !\in_array($locker->getStatus(), $statuses, true),
+        ));
+    }
+
+    public function saveLockers(): void
+    {
+        ++$this->saves;
     }
 
     public function save(LockerDevice $device): void

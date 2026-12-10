@@ -4,6 +4,7 @@ namespace App\Tests\Functional\Admin;
 
 use App\Catalog\Domain\Entity\Locker;
 use App\Device\Domain\Entity\LockerDevice;
+use App\Device\Domain\Entity\LockerEvent;
 use App\Tests\Double\Device\InMemoryLockerGateway;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -160,6 +161,24 @@ final class AdminDeviceApiTest extends AbstractAdminApiTestCase
         self::assertTrue($device->verifySecret($secret));
         self::assertFalse($device->verifySecret('board-a-fixture-secret'));
         self::assertSame([['board-a', 'credentials_revoked'], ['board-a', 'secret_rotated']], $gateway->disconnected);
+    }
+
+    public function testAlertsAreListedAmongTheLockerEvents(): void
+    {
+        $ids = [];
+        foreach (['door_opened', 'alert_door_forced', 'device_offline', 'alert_door_left_open', 'alertness_test'] as $type) {
+            $event = (new LockerEvent())->setLocker($this->lockerA)->setType($type)->setPayload([]);
+            $this->em->persist($event);
+            $this->em->flush();
+            $ids[$type] = $event->getId();
+        }
+
+        self::assertSame(
+            [$ids['alert_door_left_open'], $ids['alert_door_forced']],
+            self::ids($this->as($this->operatorA, 'GET', '/api/admin/locker-events?alerts=true')),
+        );
+        self::assertSame([$ids['device_offline']], self::ids($this->as($this->operatorA, 'GET', '/api/admin/locker-events?type=device_offline')));
+        self::assertSame([], self::ids($this->as($this->operatorB, 'GET', '/api/admin/locker-events?alerts=true')));
     }
 
     private function device(string $identifier, Locker $inBayOf): LockerDevice

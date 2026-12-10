@@ -31,6 +31,19 @@ final class LockerDeviceRepository implements LockerDeviceRepositoryInterface
         return $this->entityManager->getRepository(LockerDevice::class)->findOneBy(['identifier' => $identifier]);
     }
 
+    public function findSilentSince(\DateTimeImmutable $before): array
+    {
+        return $this->entityManager->createQueryBuilder()
+            ->select('d')
+            ->from(LockerDevice::class, 'd')
+            ->where('d.secretHash IS NOT NULL')
+            ->andWhere('d.lastSeenAt < :before OR (d.lastSeenAt IS NULL AND d.createdAt < :before)')
+            ->setParameter('before', $before)
+            ->orderBy('d.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function save(LockerDevice $device): void
     {
         $this->entityManager->persist($device);

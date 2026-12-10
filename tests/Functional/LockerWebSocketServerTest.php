@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Catalog\Domain\Entity\Locker;
+use App\Catalog\Domain\Enum\LockerStatus;
 use App\Device\Application\OpenLocker\OpenLocker;
 use App\Device\Application\OpenLocker\OpenLockerCommand;
 use App\Device\Application\RevokeDeviceCredentials\RevokeDeviceCredentials;
@@ -96,7 +97,8 @@ final class LockerWebSocketServerTest extends AbstractApiTestCase
 
         // The server records the command's journey, and the board's presence
         // on the lockers it drives (at identify time).
-        $events = $this->eventTypes($locker);
+        // (The door event that follows may or may not be recorded yet.)
+        $events = array_values(array_filter($this->eventTypes($locker), static fn (string $type): bool => str_starts_with($type, 'command_')));
         self::assertSame(['command_sent', 'command_result'], $events);
         self::assertNotNull($this->em->find(Locker::class, $locker->getId())?->getLastSeenAt());
     }
@@ -192,6 +194,28 @@ final class LockerWebSocketServerTest extends AbstractApiTestCase
 
         self::assertSame('invalid_signature', $answer['error'] ?? null);
         self::assertSame(LockerCommandOutcome::FAILED, WebSocketLockerGateway::translate('it-board-6', $answer)->outcome);
+    }
+
+    public function testDoorEventsAreRecordedAndAReturningBoardBringsItsLockersBack(): void
+    {
+        $locker = $this->lockerOn('it-board-7');
+        // As DetectOfflineDevices left it while the board was away (#72).
+        $locker->setStatus(LockerStatus::OFFLINE);
+        $this->em->flush();
+
+        $this->device = $this->startDevice('it-board-7', 'opened');
+        $this->waitFor(fn (): bool => \in_array('device_online', $this->eventTypes($locker), true), 'the locker to come back online');
+        $locker = $this->em->find(Locker::class, $locker->getId());
+        self::assertSame(LockerStatus::AVAILABLE, $locker?->getStatus());
+
+        $result = $this->openLocker()(new OpenLockerCommand($locker));
+        self::assertSame(LockerCommandOutcome::OPENED, $result->outcome, (string) $result->error);
+
+        $this->waitFor(fn (): bool => \in_array('door_opened', $this->eventTypes($locker), true), 'the door event to be recorded');
+        $this->em->clear();
+        $door = $this->em->getRepository(LockerEvent::class)->findOneBy(['locker' => $locker->getId(), 'type' => 'door_opened']);
+        self::assertSame(['source' => 'event', 'commanded' => true, 'deviceId' => 'it-board-7', 'channel' => 1], $door?->getPayload());
+        self::assertNotContains('alert_door_forced', $this->eventTypes($locker));
     }
 
     private function openLocker(): OpenLocker

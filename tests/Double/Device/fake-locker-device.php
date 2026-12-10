@@ -11,7 +11,9 @@
  *     in "welcome", correlation id never seen before. A bad command gets
  *     {"type":"error","error":"invalid_signature"|"command_expired"|"command_replayed"};
  *   - answers a valid command with a command_result carrying the configured
- *     status (opened, already_open, failed), its channel and correlationId.
+ *     status (opened, already_open, failed), its channel and correlationId,
+ *     then reports {"type":"door_opened","channel":…} when it opened (#72);
+ *   - sends a heartbeat with the state of its doors after "welcome" (#72).
  *
  * Every frame received is printed on stdout as one JSON line, so a test can
  * check what the device got. Used by LockerWebSocketServerTest, and handy by
@@ -81,6 +83,7 @@ $refusal = static function (array $command) use ($deviceId, $secret, &$clockOffs
             $type = $message['type'] ?? null;
             if ($type === 'welcome' && is_int($message['serverTime'] ?? null)) {
                 $clockOffset = $message['serverTime'] - time();
+                $socket->send(json_encode(['type' => 'heartbeat', 'doors' => [['channel' => 1, 'state' => 'closed'], ['channel' => 2, 'state' => 'closed']]]));
 
                 return;
             }
@@ -96,6 +99,9 @@ $refusal = static function (array $command) use ($deviceId, $secret, &$clockOffs
                 $socket->send(json_encode($error !== null
                     ? ['type' => 'error', 'error' => $error, 'correlationId' => $message['correlationId'] ?? '']
                     : ['type' => 'command_result', 'channel' => $message['channel'], 'status' => $status, 'correlationId' => $message['correlationId']]));
+                if ($error === null && $status === 'opened') {
+                    $socket->send(json_encode(['type' => 'door_opened', 'channel' => $message['channel']]));
+                }
             }
         });
 

@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Device\Infrastructure\WebSocket\Server;
 
+use App\Device\Application\DetectOfflineDevices\DetectOfflineDevices;
 use App\Device\Application\RecordDeviceSeen\RecordDeviceSeen;
+use App\Device\Application\RecordDoorEvent\RecordDoorEvent;
+use App\Device\Application\RecordDoorEvent\RecordDoorEventCommand;
 use App\Device\Application\RecordDeviceSeen\RecordDeviceSeenCommand;
 use App\Device\Application\RecordLockerEvent\RecordLockerEvent;
 use App\Device\Application\RecordLockerEvent\RecordLockerEventCommand;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Runs the Device use cases from the long-running server, through the
@@ -18,7 +22,12 @@ final class DoctrineDeviceActivityRecorder implements DeviceActivityRecorder
     public function __construct(
         private readonly RecordDeviceSeen $recordDeviceSeen,
         private readonly RecordLockerEvent $recordLockerEvent,
+        private readonly RecordDoorEvent $recordDoorEvent,
+        private readonly DetectOfflineDevices $detectOfflineDevices,
         private readonly DatabaseGuard $database,
+        // Seconds without any message after which a board is offline; 0 disables the detection.
+        #[Autowire('%env(int:LOCKER_DEVICE_OFFLINE_AFTER)%')]
+        private readonly int $offlineAfterSeconds = 180,
     ) {
     }
 
@@ -33,5 +42,20 @@ final class DoctrineDeviceActivityRecorder implements DeviceActivityRecorder
             'record the locker event',
             fn () => ($this->recordLockerEvent)(new RecordLockerEventCommand($lockerId, $type, $payload, $occurredAt)),
         );
+    }
+
+    public function doorEvent(string $deviceId, int $channel, string $type, array $payload, \DateTimeImmutable $occurredAt): void
+    {
+        $this->database->run(
+            'record the door event',
+            fn () => ($this->recordDoorEvent)(new RecordDoorEventCommand($deviceId, $channel, $type, $payload, $occurredAt)),
+        );
+    }
+
+    public function detectOfflineDevices(\DateTimeImmutable $now): void
+    {
+        if ($this->offlineAfterSeconds > 0) {
+            $this->database->run('detect the offline devices', fn () => ($this->detectOfflineDevices)($now, $this->offlineAfterSeconds));
+        }
     }
 }

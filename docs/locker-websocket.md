@@ -44,6 +44,8 @@ Messages JSON en trames texte. Le contrat avec le firmware est défini ici (#70)
 | serveur → carte | `{"type":"command","correlationId":"…","action":"open","channel":<porte>,"expiresAt":<unix s>,"signature":"<hex>"}` | Commande d'ouverture de la porte `channel`, signée (voir plus bas). |
 | carte → serveur | `{"type":"command_result","channel":<porte>,"status":"opened"\|"already_open"\|"failed","error":"<code>","correlationId":"…"}` | Réponse, transmise telle quelle à l'API. `error` (facultatif) précise un `failed` (`jammed`…). |
 | carte → serveur | `{"type":"error","error":"<code>","correlationId":"…"}` | Refus d'une commande par la carte, transmis à l'API (issue `FAILED`). Codes attendus : `invalid_message`, `invalid_channel`, `invalid_signature`, `command_expired`, `command_replayed`. |
+| carte → serveur | `{"type":"door_opened","channel":<porte>}` / `{"type":"door_closed","channel":<porte>}` | Changement d'état du capteur de porte (#72), commandé ou non. Un doublon (même état) est ignoré. |
+| carte → serveur | `{"type":"heartbeat","doors":[{"channel":1,"state":"open"\|"closed"},…]}` | État de toutes les portes (#72), juste après `welcome` puis toutes les 30 s. Rattrape un événement perdu pendant une coupure. |
 | serveur → carte | `{"type":"ping"}` toutes les 30 s | La carte répond `{"type":"pong"}`. Sans aucun message pendant 90 s, la connexion est fermée (1001). |
 | serveur → carte | `{"type":"error","error":"not_identified"\|"invalid_message"\|"already_identified"}` | Erreur de protocole. |
 | serveur → carte | `{"type":"error","error":"secret_rotated"\|"credentials_revoked"}` puis fermeture 4001 | Le secret de la carte a changé (#71) : elle doit se ré-identifier avec le nouveau. |
@@ -109,6 +111,9 @@ Règles appliquées par `LockerHub` :
 - **`LockerEvent`** (cas d'usage `RecordLockerEvent`) sur le casier de la commande : `command_sent`, `command_result` (réponse de la carte, y compris `error`), `command_expired`, `command_undeliverable` (appareil absent).
 - **`Locker.lastSeenAt`** (cas d'usage `RecordDeviceSeen`) des casiers pilotés par la carte, à l'identification puis au plus une fois par minute tant qu'elle envoie des messages. Seuls les casiers câblés sur la carte sont concernés ; `LockerDevice.lastSeenAt` est mis à jour en même temps.
 - La **`LockerAction`** reste écrite par `OpenLocker`, côté API.
+- **Portes** (#72, cas d'usage `RecordDoorEvent`, sur le casier câblé à la porte ; une porte sans casier est ignorée) : `door_opened` (`commanded` : une commande d'ouverture a été envoyée vers cette porte dans les 30 s ; `source` : `event` ou `heartbeat`) et `door_closed` (`openSeconds`). Le serveur garde l'état des portes de chaque connexion : le premier `heartbeat` après une connexion n'enregistre qu'une porte ouverte, sans alerte (l'ouverture peut précéder la connexion).
+- **Alertes** (#72) : `alert_door_forced` (porte ouverte sans commande) et `alert_door_left_open` (porte ouverte depuis 5 min, une seule alerte par ouverture). Elles sont aussi journalisées en `error` (canal `locker_ws`), et listées par `GET /api/admin/locker-events?alerts=true` (ou `?type=…`).
+- **Carte hors ligne** (#72, cas d'usage `DetectOfflineDevices`, lancé par le serveur toutes les minutes) : une carte avec secret qui n'a rien envoyé depuis `LOCKER_DEVICE_OFFLINE_AFTER` secondes (180 par défaut ; jamais vue et enregistrée depuis plus longtemps, aussi) passe ses casiers en `OFFLINE` (sauf `OUT_OF_ORDER`), avec un événement `device_offline` (statut précédent). Un casier `OFFLINE` ne se réserve plus. Dès que la carte se manifeste (`RecordDeviceSeen`, à l'identification), ses casiers `OFFLINE` reprennent le statut que leur donnent leurs réservations (`LockerStateService`), avec un événement `device_online`. Si le serveur WebSocket est arrêté, rien n'est détecté : sa sonde `/health` est à surveiller (#80).
 
 Une erreur de base de données est journalisée sans arrêter le serveur ni la livraison des commandes (`DatabaseGuard`, utilisé par `DoctrineDeviceActivityRecorder` et `SecretDeviceAuthenticator` ; une erreur à l'`identify` refuse la carte, qui se reconnecte).
 
@@ -144,6 +149,7 @@ En dev, le serveur tourne en mode debug : avec `--no-debug`, Symfony ne vérifie
 | `LOCKER_WS_REDIS_DSN` | `redis://:${LOCKER_WS_REDIS_PASSWORD}@redis:6379` | Redis de l'API et du serveur. Format `redis://:<mot de passe>@<hôte>:<port>[/<base>]` |
 | `LOCKER_WS_LISTEN` | `0.0.0.0:8080` | Adresse d'écoute du serveur dans son conteneur |
 | `LOCKER_WS_PORT` | `15437` | Port publié sur l'hôte (compose), à changer par worktree |
+| `LOCKER_DEVICE_OFFLINE_AFTER` | `180` | Secondes sans message après lesquelles une carte et ses casiers sont hors ligne (#72) ; `0` désactive la détection |
 | `LOCKER_WS_REQUIRE_TLS` | `0` | `1` en production : refuse un upgrade qui n'est pas arrivé au proxy en TLS (`X-Forwarded-Proto: https`, #71) |
 
 ### Tests
@@ -170,3 +176,5 @@ Ce que l'image et l'hébergement de production devront prévoir :
 - **Secret haché en SHA-256, clé de signature dérivée stockée** (#71). Voir [Authentification et signature](#authentification-et-signature-71). Une fuite de la base donne la clé de signature mais pas le secret : elle ne permet pas de se faire passer pour une carte, et une commande forgée doit encore passer par le serveur (TLS, certificat épinglé par la carte).
 - **Signature par l'API, pas par le serveur WebSocket** (#71) : la commande est signée avant d'entrer dans Redis, donc un accès à Redis ne suffit pas pour ouvrir un casier.
 - **Une chaîne signée à champs fixes plutôt que du JSON canonique** : plus simple et plus sûr à implémenter sur l'ESP32.
+- **Statut du casier dérivé, plus saisi** (#72). `OFFLINE` suit la présence de la carte ; `AVAILABLE`, `RESERVED` et `OCCUPIED` suivent les réservations (`LockerStateService`). Le seul état saisi est la mise hors service : `outOfOrder` (`true`/`false`) dans `POST /api/admin/lockers` et `PATCH /api/admin/lockers/{id}` remplace `status`, qui n'est plus accepté (400). Remettre en service recalcule le statut. Les événements de porte ne changent pas le statut : l'occupation vient de la réservation, la porte n'en dit rien (une porte ouverte peut être un client qui dépose ou reprend ses affaires).
+- **Alertes enregistrées, pas encore notifiées** : elles sont dans le journal du casier et les journaux du serveur ; prévenir un opérateur (email, push) dépend des notifications, hors de ce périmètre.

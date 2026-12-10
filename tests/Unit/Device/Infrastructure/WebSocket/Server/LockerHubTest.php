@@ -38,6 +38,9 @@ final class LockerHubTest extends TestCase
             identifyTimeout: 10,
             seenThrottle: 60,
             pendingGrace: 30,
+            doorOpenAlert: 300,
+            commandedWindow: 30,
+            offlineCheckInterval: 60,
         );
     }
 
@@ -314,6 +317,86 @@ final class LockerHubTest extends TestCase
 
         self::assertSame(LockerHub::CLOSE_GOING_AWAY, $a->closedWith[0]);
         self::assertSame(LockerHub::CLOSE_GOING_AWAY, $b->closedWith[0]);
+    }
+
+    public function testDoorEventsAreRecordedAndAnUncommandedOpeningRaisesAnAlert(): void
+    {
+        $device = $this->connect(1, 'device-a');
+
+        // Opened by our command: expected.
+        $this->hub->dispatch(new CommandEnvelope('cid-1', 'device-a', (float) $this->clock->now()->format('U.u') + 5, ['type' => 'command', 'action' => 'open', 'channel' => 2]));
+        $this->clock->sleep(3);
+        $this->hub->onMessage($device, '{"type":"door_opened","channel":2}');
+        // A repeated event changes nothing.
+        $this->hub->onMessage($device, '{"type":"door_opened","channel":2}');
+        $this->clock->sleep(20);
+        $this->hub->onMessage($device, '{"type":"door_closed","channel":2}');
+
+        // Opened with no command: forced.
+        $this->clock->sleep(60);
+        $this->hub->onMessage($device, '{"type":"door_opened","channel":2}');
+
+        self::assertSame(['door_opened 2', 'door_closed 2', 'door_opened 2', 'alert_door_forced 2'], $this->activity->doorEventTypes());
+        self::assertTrue($this->activity->doorEvents[0]['payload']['commanded']);
+        self::assertSame(20, $this->activity->doorEvents[1]['payload']['openSeconds']);
+        self::assertFalse($this->activity->doorEvents[2]['payload']['commanded']);
+        self::assertSame('device-a', $this->activity->doorEvents[3]['deviceId']);
+    }
+
+    public function testInvalidDoorMessagesAreRefused(): void
+    {
+        $device = $this->connect(1, 'device-a');
+
+        foreach (['{"type":"door_opened"}', '{"type":"door_opened","channel":0}', '{"type":"door_closed","channel":"1"}', '{"type":"heartbeat","doors":[{"channel":1,"state":"ajar"}]}', '{"type":"heartbeat","doors":"open"}'] as $message) {
+            $this->hub->onMessage($device, $message);
+            self::assertSame(['type' => 'error', 'error' => 'invalid_message'], $device->lastSent(), $message);
+        }
+        self::assertSame([], $this->activity->doorEvents);
+    }
+
+    public function testTheHeartbeatCatchesUpWithoutAlertingOnTheFirstState(): void
+    {
+        $device = $this->connect(1, 'device-a');
+
+        // First heartbeat after the connection: only the open door is worth recording, without alert.
+        $this->hub->onMessage($device, '{"type":"heartbeat","doors":[{"channel":1,"state":"closed"},{"channel":2,"state":"open"}]}');
+        self::assertSame(['door_opened 2'], $this->activity->doorEventTypes());
+        self::assertSame('heartbeat', $this->activity->doorEvents[0]['payload']['source']);
+
+        // A change seen by a later heartbeat (event lost) is recorded, and alerts.
+        $this->clock->sleep(30);
+        $this->hub->onMessage($device, '{"type":"heartbeat","doors":[{"channel":1,"state":"open"},{"channel":2,"state":"closed"}]}');
+        self::assertSame(['door_opened 2', 'door_opened 1', 'alert_door_forced 1', 'door_closed 2'], $this->activity->doorEventTypes());
+    }
+
+    public function testADoorLeftOpenRaisesOneAlert(): void
+    {
+        $device = $this->connect(1, 'device-a');
+        $this->hub->onMessage($device, '{"type":"door_opened","channel":1}');
+        $this->activity->doorEvents = [];
+
+        $this->clock->sleep(299);
+        $this->hub->tick();
+        self::assertSame([], $this->activity->doorEvents);
+
+        $this->clock->sleep(1);
+        $this->hub->tick();
+        $this->clock->sleep(100);
+        $this->hub->tick();
+
+        self::assertSame(['alert_door_left_open 1'], $this->activity->doorEventTypes());
+        self::assertSame(300, $this->activity->doorEvents[0]['payload']['openSeconds']);
+    }
+
+    public function testOfflineDevicesAreLookedForOncePerInterval(): void
+    {
+        $this->hub->tick();
+        $this->clock->sleep(59);
+        $this->hub->tick();
+        $this->clock->sleep(1);
+        $this->hub->tick();
+
+        self::assertEquals([new \DateTimeImmutable('2026-12-10 10:00:00'), new \DateTimeImmutable('2026-12-10 10:01:00')], $this->activity->offlineChecks);
     }
 
     private function connect(int $id, string $deviceId): FakeDeviceConnection

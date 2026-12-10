@@ -3,7 +3,6 @@
 namespace App\Catalog\Infrastructure\Api\Dto\Admin;
 
 use App\Catalog\Application\UpdateLocker\UpdateLockerCommand;
-use App\Catalog\Domain\Enum\LockerStatus;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -21,7 +20,8 @@ final class UpdateLockerInput
     #[Assert\PositiveOrZero]
     public ?int $priceCents = null;
 
-    public ?LockerStatus $status = null;
+    // true: out of order; false: back in service (#72). Other statuses are derived.
+    public ?bool $outOfOrder = null;
 
     public function toCommand(): UpdateLockerCommand
     {
@@ -29,7 +29,7 @@ final class UpdateLockerInput
             number: $this->number,
             specificationId: $this->specificationId,
             priceCents: $this->priceCents,
-            status: $this->status,
+            outOfOrder: $this->outOfOrder,
         );
     }
 }

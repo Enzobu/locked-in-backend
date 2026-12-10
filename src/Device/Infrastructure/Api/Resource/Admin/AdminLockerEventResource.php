@@ -13,7 +13,9 @@ use App\Device\Infrastructure\Api\Dto\Admin\ActivityLockerReference;
 use App\Device\Infrastructure\Api\Provider\Admin\AdminLockerActivityProvider;
 
 /**
- * Event reported by a locker (door opened…), as read by the back office, most recent first.
+ * Event reported by a locker or its board (command journey, door opened or
+ * closed, board offline or back, alerts: #72), as read by the back office,
+ * most recent first.
  */
 #[ApiResource(
     shortName: 'AdminLockerEvent',
@@ -24,7 +26,11 @@ use App\Device\Infrastructure\Api\Provider\Admin\AdminLockerActivityProvider;
             provider: AdminLockerActivityProvider::class,
             openapi: new OpenApiOperation(
                 summary: 'List the locker events in scope, most recent first',
-                parameters: [new Parameter(name: 'lockerId', in: 'query', description: 'Only the events of this locker.', required: false, schema: ['type' => 'integer'])],
+                parameters: [
+                    new Parameter(name: 'lockerId', in: 'query', description: 'Only the events of this locker.', required: false, schema: ['type' => 'integer']),
+                    new Parameter(name: 'type', in: 'query', description: 'Only the events of this type (door_opened, device_offline, alert_door_forced…).', required: false, schema: ['type' => 'string']),
+                    new Parameter(name: 'alerts', in: 'query', description: 'true: only the alerts (alert_door_forced, alert_door_left_open).', required: false, schema: ['type' => 'boolean']),
+                ],
                 extensionProperties: ['x-apiplatform-tag' => 'admin'],
             ),
         ),

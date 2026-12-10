@@ -254,11 +254,17 @@ final class AdminCatalogApiTest extends AbstractAdminApiTestCase
             $this->as($this->admin, 'POST', '/api/admin/lockers', ['specificationId' => 999999, 'number' => 43] + $payload)->getStatusCode(),
         );
 
-        $updated = $this->as($this->admin, 'PATCH', '/api/admin/lockers/'.$created->toArray()['id'], ['status' => 'out_of_order']);
+        $updated = $this->as($this->admin, 'PATCH', '/api/admin/lockers/'.$created->toArray()['id'], ['outOfOrder' => true]);
         self::assertSame(Response::HTTP_OK, $updated->getStatusCode());
         self::assertSame('out_of_order', $updated->toArray()['status']);
         self::assertNull($updated->toArray()['door']);
         self::assertSame(42, $updated->toArray()['number']);
+
+        // Back in service: the status derives from its reservations again; the status itself is not writable (#72).
+        $back = $this->as($this->admin, 'PATCH', '/api/admin/lockers/'.$created->toArray()['id'], ['outOfOrder' => false]);
+        self::assertSame('available', $back->toArray()['status']);
+        self::assertSame(Response::HTTP_BAD_REQUEST, $this->as($this->admin, 'PATCH', '/api/admin/lockers/'.$created->toArray()['id'], ['status' => 'occupied'])->getStatusCode());
+        self::assertSame(Response::HTTP_BAD_REQUEST, $this->as($this->admin, 'POST', '/api/admin/lockers', ['number' => 44, 'status' => 'offline'] + $payload)->getStatusCode());
     }
 
     public function testOperatorSetsThePriceOfItsLockersInCents(): void

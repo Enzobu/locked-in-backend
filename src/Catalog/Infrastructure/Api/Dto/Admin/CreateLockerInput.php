@@ -3,7 +3,6 @@
 namespace App\Catalog\Infrastructure\Api\Dto\Admin;
 
 use App\Catalog\Application\CreateLocker\CreateLockerCommand;
-use App\Catalog\Domain\Enum\LockerStatus;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -27,7 +26,8 @@ final class CreateLockerInput
     #[Assert\PositiveOrZero]
     public ?int $priceCents = null;
 
-    public ?LockerStatus $status = null;
+    // The only status set by hand (#72); the others derive from reservations and the device.
+    public ?bool $outOfOrder = null;
 
     public function toCommand(): CreateLockerCommand
     {
@@ -36,7 +36,7 @@ final class CreateLockerInput
             number: (int) $this->number,
             specificationId: (int) $this->specificationId,
             priceCents: (int) $this->priceCents,
-            status: $this->status ?? LockerStatus::AVAILABLE,
+            outOfOrder: $this->outOfOrder ?? false,
         );
     }
 }
