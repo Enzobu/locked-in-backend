@@ -194,39 +194,6 @@ final class AdminAuthenticationTest extends AbstractApiTestCase
         self::assertSame(Response::HTTP_UNAUTHORIZED, $this->authedRequest('GET', '/api/admin/me', $token)->getStatusCode());
     }
 
-    public function testBackOfficeTokenDoesNotOpenTheTwigBackOffice(): void
-    {
-        // The Twig back office keeps its session-based form login (firewall main).
-        $admin = $this->createBackOfficeUser('admin@test.com', 'password', ['ROLE_ADMIN']);
-
-        $response = $this->authedRequest('GET', '/admin', $this->tokenFor($admin));
-
-        self::assertSame(Response::HTTP_FOUND, $response->getStatusCode());
-        self::assertStringEndsWith('/admin/login', $response->getHeaders(false)['location'][0]);
-    }
-
-    public function testTwigBackOfficeFormLoginStillWorks(): void
-    {
-        $this->createBackOfficeUser('admin@test.com', 'password', ['ROLE_ADMIN']);
-        $kernelBrowser = $this->client->getKernelBrowser();
-        $kernelBrowser->followRedirects(false);
-
-        $crawler = $kernelBrowser->request('GET', '/admin/login');
-        self::assertSame(Response::HTTP_OK, $kernelBrowser->getResponse()->getStatusCode());
-
-        $form = $crawler->filter('form')->form([
-            '_username' => 'admin@test.com',
-            '_password' => 'password',
-        ]);
-        $kernelBrowser->submit($form);
-
-        self::assertSame(Response::HTTP_FOUND, $kernelBrowser->getResponse()->getStatusCode());
-        self::assertStringEndsWith('/admin', (string) $kernelBrowser->getResponse()->headers->get('Location'));
-
-        $kernelBrowser->request('GET', '/admin');
-        self::assertSame(Response::HTTP_OK, $kernelBrowser->getResponse()->getStatusCode());
-    }
-
     public function testCorsAllowsTheConfiguredBackOfficeOriginOnly(): void
     {
         $preflight = fn (string $origin) => $this->client->request('OPTIONS', '/api/admin/me', ['headers' => [

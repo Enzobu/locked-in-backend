@@ -11,6 +11,12 @@ The code is organised as a modular monolith (`Identity`, `Catalog`, `Booking`,
 and `Infrastructure` layers. Boundaries are checked by deptrac, run locally before each push.
 See [docs/architecture.md](docs/architecture.md).
 
+The backend serves APIs only: there is no Twig back office or home page
+(`/` returns a 404). Customers use `/api/*`, back-office users the admin API
+under `/api/admin/*` (JWT from `POST /api/admin/login`). The API documentation
+(Swagger UI) is at `/api/docs`. Test accounts are listed in
+[docs/test-accounts.md](docs/test-accounts.md).
+
 ## Several worktrees in parallel
 
 Each checkout can run its own stack (containers and database volume) by
