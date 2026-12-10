@@ -13,10 +13,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Expires unpaid PENDING reservations that have been sitting around for too long
  * and frees their lockers, so a payment that is never completed does not block a
- * locker forever.
+ * locker forever. Their payment is cancelled at the provider first (#74).
  *
- * Meant to be run periodically (cron / Symfony Scheduler), e.g. every 5 minutes:
- *   * /5 * * * *  php bin/console app:reservations:expire
+ * Run every 5 minutes by the scheduler (ReservationMaintenanceSchedule).
  */
 #[AsCommand(
     name: 'app:reservations:expire',

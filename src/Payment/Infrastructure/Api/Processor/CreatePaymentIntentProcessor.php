@@ -7,6 +7,7 @@ use ApiPlatform\State\ProcessorInterface;
 use App\Booking\Domain\Exception\BookingConflict;
 use App\Booking\Domain\Exception\InvalidBookingWindow;
 use App\Booking\Domain\Exception\LockerNotFound;
+use App\Booking\Domain\Exception\OutstandingOvertimeDue;
 use App\Identity\Domain\Entity\Customer;
 use App\Payment\Application\CreatePaymentIntent\CreatePaymentIntent;
 use App\Payment\Domain\Exception\InvalidPaymentAmount;
@@ -19,6 +20,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
@@ -54,6 +56,8 @@ final class CreatePaymentIntentProcessor implements ProcessorInterface
             throw new UnprocessableEntityHttpException($e->getMessage(), $e);
         } catch (BookingConflict $e) {
             throw new ConflictHttpException($e->getMessage(), $e);
+        } catch (OutstandingOvertimeDue $e) {
+            throw new HttpException(Response::HTTP_PAYMENT_REQUIRED, $e->getMessage(), $e);
         }
 
         $request = $context['request'] ?? null;

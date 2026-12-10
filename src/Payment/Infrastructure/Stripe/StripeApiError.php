@@ -11,6 +11,8 @@ final class StripeApiError extends \RuntimeException
         string $message,
         public readonly int $httpStatus,
         public readonly ?string $stripeCode = null,
+        // The payment intent attached to a card error (declined or authentication required).
+        public readonly ?array $paymentIntent = null,
     ) {
         parent::__construct($message);
     }

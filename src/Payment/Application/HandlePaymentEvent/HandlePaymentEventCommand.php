@@ -15,6 +15,8 @@ final readonly class HandlePaymentEventCommand
         // "initial" or "overtime", from the payment metadata; guessed when missing.
         public ?string $flow = null,
         public ?int $reservationId = null,
+        // Payment method used by the payment, charged later for the overtime.
+        public ?string $paymentMethodId = null,
     ) {
     }
 }

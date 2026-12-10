@@ -6,7 +6,9 @@ use App\Booking\Application\CreateReservation\CreateReservation;
 use App\Booking\Application\CreateReservation\CreateReservationCommand;
 use App\Booking\Application\ReservationAvailabilityChecker;
 use App\Booking\Domain\Enum\ReservationStatus;
+use App\Booking\Domain\Exception\InvalidBookingWindow;
 use App\Booking\Domain\Exception\LockerNotFound;
+use App\Booking\Domain\Exception\OutstandingOvertimeDue;
 use App\Booking\Domain\Exception\SlotAlreadyBooked;
 use App\Payment\Domain\Enum\PaymentStatus;
 use App\Tests\Double\BookingFixtures;
@@ -55,7 +57,7 @@ final class CreateReservationTest extends TestCase
     {
         $locker = $this->lockers->add(7, $this->locker());
 
-        $reservation = ($this->createReservation)($this->command(7, '2030-01-01 10:00', '2030-01-01 12:00'));
+        $reservation = ($this->createReservation)($this->command(7, 'tomorrow 10:00', 'tomorrow 12:00'));
 
         self::assertSame(ReservationStatus::PENDING, $reservation->getStatus());
         self::assertSame(PaymentStatus::UNPAID, $reservation->getPaymentStatus());
@@ -71,7 +73,7 @@ final class CreateReservationTest extends TestCase
     {
         $this->lockers->add(7, $this->locker());
 
-        $reservation = ($this->createReservation)($this->command(7, '2030-01-01 10:00', '2030-01-01 12:00', 2400));
+        $reservation = ($this->createReservation)($this->command(7, 'tomorrow 10:00', 'tomorrow 12:00', 2400));
 
         self::assertSame(2400, $reservation->getPlannedAmountCents());
         self::assertSame(PaymentStatus::REQUIRES_PAYMENT_METHOD, $reservation->getPaymentStatus());
@@ -80,12 +82,59 @@ final class CreateReservationTest extends TestCase
     public function testRejectsAnOverlappingSlot(): void
     {
         $this->lockers->add(7, $this->locker());
-        ($this->createReservation)($this->command(7, '2030-01-01 10:00', '2030-01-01 12:00'));
+        ($this->createReservation)($this->command(7, 'tomorrow 10:00', 'tomorrow 12:00'));
 
         try {
-            ($this->createReservation)($this->command(7, '2030-01-01 11:00', '2030-01-01 13:00'));
+            ($this->createReservation)($this->command(7, 'tomorrow 11:00', 'tomorrow 13:00'));
             self::fail('An overlapping slot must be refused.');
         } catch (SlotAlreadyBooked) {
+            self::assertCount(1, $this->reservations->reservations);
+        }
+    }
+
+    public function testRejectsASlotThatStartedInThePast(): void
+    {
+        $this->lockers->add(7, $this->locker());
+
+        $this->expectException(InvalidBookingWindow::class);
+        $this->expectExceptionMessage('startsAt must not be in the past.');
+        ($this->createReservation)($this->command(7, '-1 hour', '+1 hour'));
+    }
+
+    public function testAcceptsASlotStartingNow(): void
+    {
+        $this->lockers->add(7, $this->locker());
+
+        // Sent a few seconds ago by the app: within the tolerance.
+        $reservation = ($this->createReservation)($this->command(7, '-2 minutes', '+2 hours'));
+
+        self::assertSame(ReservationStatus::PENDING, $reservation->getStatus());
+    }
+
+    public function testRejectsASlotTooFarAhead(): void
+    {
+        $this->lockers->add(7, $this->locker());
+
+        $this->expectException(InvalidBookingWindow::class);
+        ($this->createReservation)($this->command(7, '+91 days', '+91 days 2 hours'));
+    }
+
+    public function testRejectsACustomerWithAnUnpaidOvertime(): void
+    {
+        $locker = $this->lockers->add(7, $this->locker());
+        $command = $this->command(7, 'tomorrow 10:00', 'tomorrow 12:00');
+
+        $past = $this->reservation($command->customer, $locker, '-1 day', '-1 day 2 hours');
+        $past->confirmPayment();
+        $past->start();
+        $past->complete(new \DateTimeImmutable('-1 day 3 hours'), 60, 600);
+        $past->recordOvertimePayment(null, PaymentStatus::FAILED);
+        $this->reservations->add($past);
+
+        try {
+            ($this->createReservation)($command);
+            self::fail('A customer with an unpaid overtime cannot book.');
+        } catch (OutstandingOvertimeDue) {
             self::assertCount(1, $this->reservations->reservations);
         }
     }
@@ -93,6 +142,6 @@ final class CreateReservationTest extends TestCase
     public function testRejectsAnUnknownLocker(): void
     {
         $this->expectException(LockerNotFound::class);
-        ($this->createReservation)($this->command(404, '2030-01-01 10:00', '2030-01-01 12:00'));
+        ($this->createReservation)($this->command(404, 'tomorrow 10:00', 'tomorrow 12:00'));
     }
 }

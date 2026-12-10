@@ -20,6 +20,11 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Entity(repositoryClass: ReservationRepository::class)]
 #[ORM\HasLifecycleCallbacks]
+// Overlap check on a locker (#73), then the scheduled jobs: expiry of PENDING
+// reservations by age, automatic completion by end (#74).
+#[ORM\Index(name: 'idx_reservation_locker_window', columns: ['locker_id', 'starts_at', 'ends_at'])]
+#[ORM\Index(name: 'idx_reservation_status_ends_at', columns: ['status', 'ends_at'])]
+#[ORM\Index(name: 'idx_reservation_status_created_at', columns: ['status', 'created_at'])]
 class Reservation
 {
     #[ORM\Id]
@@ -56,6 +61,10 @@ class Reservation
     #[ORM\Column(length: 50, enumType: PaymentStatus::class)]
     private PaymentStatus $paymentStatus = PaymentStatus::UNPAID;
 
+    // Payment method of the initial payment, charged off session for the overtime (#75).
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $paymentMethodId = null;
+
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $actualEndsAt = null;
 
@@ -71,6 +80,13 @@ class Reservation
     #[ORM\Column(length: 50, enumType: PaymentStatus::class)]
     private PaymentStatus $overtimePaymentStatus = PaymentStatus::NONE;
 
+    // Number of overtime charges requested, each with its own idempotency key (#75).
+    #[ORM\Column(options: ['default' => 0])]
+    private int $overtimeChargeAttempts = 0;
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $overtimeChargeAttemptedAt = null;
+
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $cancelledAt = null;
 
@@ -79,6 +95,9 @@ class Reservation
 
     #[ORM\Column(length: 50, enumType: RefundStatus::class, options: ['default' => 'none'])]
     private RefundStatus $refundStatus = RefundStatus::NONE;
+
+    #[ORM\Column(options: ['default' => 0])]
+    private int $refundAmountCents = 0;
 
     #[ORM\Column]
     private ?\DateTimeImmutable $createdAt = null;
@@ -92,6 +111,18 @@ class Reservation
     public const CANCELLABLE_STATUSES = [
         ReservationStatus::PENDING,
         ReservationStatus::CONFIRMED,
+    ];
+
+    /**
+     * Overtime charge statuses that leave the overtime unpaid: the customer must
+     * settle it before booking again (#75).
+     */
+    public const OUTSTANDING_OVERTIME_STATUSES = [
+        PaymentStatus::FAILED,
+        PaymentStatus::REQUIRES_ACTION,
+        PaymentStatus::REQUIRES_PAYMENT_METHOD,
+        PaymentStatus::REQUIRES_CONFIRMATION,
+        PaymentStatus::CANCELED,
     ];
 
     public function __construct()
@@ -206,6 +237,11 @@ class Reservation
         return $this->paymentStatus;
     }
 
+    public function getPaymentMethodId(): ?string
+    {
+        return $this->paymentMethodId;
+    }
+
     public function getActualEndsAt(): ?\DateTimeImmutable
     {
         return $this->actualEndsAt;
@@ -231,6 +267,16 @@ class Reservation
         return $this->overtimePaymentStatus;
     }
 
+    public function getOvertimeChargeAttempts(): int
+    {
+        return $this->overtimeChargeAttempts;
+    }
+
+    public function getOvertimeChargeAttemptedAt(): ?\DateTimeImmutable
+    {
+        return $this->overtimeChargeAttemptedAt;
+    }
+
     public function getCancelledAt(): ?\DateTimeImmutable
     {
         return $this->cancelledAt;
@@ -244,6 +290,11 @@ class Reservation
     public function getRefundStatus(): RefundStatus
     {
         return $this->refundStatus;
+    }
+
+    public function getRefundAmountCents(): int
+    {
+        return $this->refundAmountCents;
     }
 
     public function getUpdatedAt(): ?\DateTimeImmutable
@@ -271,6 +322,18 @@ class Reservation
     {
         return in_array($this->status, ReservationStatus::slotHolding(), true)
             || in_array($this->overtimePaymentStatus, [PaymentStatus::PENDING, PaymentStatus::PROCESSING], true);
+    }
+
+    /**
+     * True when the reservation was closed with an overtime that is still
+     * unpaid (charge declined, authentication required…). The customer cannot
+     * book again until it is settled (#75).
+     */
+    public function hasOutstandingOvertime(): bool
+    {
+        return $this->status === ReservationStatus::COMPLETED
+            && $this->overtimeAmountCents > 0
+            && in_array($this->overtimePaymentStatus, self::OUTSTANDING_OVERTIME_STATUSES, true);
     }
 
     /**
@@ -391,6 +454,29 @@ class Reservation
         $this->paymentStatus = $status;
     }
 
+    public function recordPaymentMethod(?string $paymentMethodId): void
+    {
+        if ($paymentMethodId !== null && $paymentMethodId !== '') {
+            $this->paymentMethodId = $paymentMethodId;
+        }
+    }
+
+    /**
+     * Starts a new overtime charge request and returns its idempotency key:
+     * "overtime-{id}" for the first one, so a replayed close never charges
+     * twice, then "overtime-{id}-{n}" so a retry after a declined charge is a
+     * new request at the provider (which caches the result of a key).
+     */
+    public function startOvertimeChargeAttempt(\DateTimeImmutable $now): string
+    {
+        ++$this->overtimeChargeAttempts;
+        $this->overtimeChargeAttemptedAt = $now;
+
+        $key = 'overtime-'.(string) $this->id;
+
+        return $this->overtimeChargeAttempts === 1 ? $key : $key.'-'.$this->overtimeChargeAttempts;
+    }
+
     /**
      * Records the overtime charge (or its failure, with a null id).
      */
@@ -408,10 +494,32 @@ class Reservation
         $this->overtimePaymentStatus = $status;
     }
 
-    public function recordRefund(RefundStatus $status, ?string $refundId = null): void
+    public function recordRefund(RefundStatus $status, ?string $refundId = null, int $amountCents = 0): void
     {
         $this->refundStatus = $status;
         $this->refundId = $refundId;
+        $this->refundAmountCents = max(0, $amountCents);
+    }
+
+    /**
+     * Refund update reported by the provider (webhook). A null refund id or
+     * amount keeps the known value.
+     */
+    public function updateRefund(RefundStatus $status, ?string $refundId = null, ?int $amountCents = null): void
+    {
+        $this->refundStatus = $status;
+        $this->refundId = $refundId ?? $this->refundId;
+        if ($amountCents !== null) {
+            $this->refundAmountCents = max(0, $amountCents);
+        }
+    }
+
+    /**
+     * True when a refund was requested or made: no second refund must be requested.
+     */
+    public function isRefundRequested(): bool
+    {
+        return in_array($this->refundStatus, [RefundStatus::PENDING, RefundStatus::REQUIRES_ACTION, RefundStatus::SUCCEEDED], true);
     }
 
     #[ORM\PrePersist]

@@ -45,13 +45,15 @@ docker compose exec apache php vendor/bin/phpunit tests/Functional/ReservationGu
 
 | Area | File |
 |------|------|
-| Anti double-booking, min/max duration, unbookable lockers | `Functional/ReservationGuardTest.php` |
-| Cancellation lifecycle + illegal transitions | `Functional/ReservationLifecycleTest.php` |
-| Auto-expiry command | `Functional/ReservationExpirationTest.php` |
-| Stripe webhook (confirm/fail, locker sync, idempotency, signature) | `Functional/StripeWebhookTest.php` |
+| Anti double-booking, booking window (past start, 90 days ahead), min/max duration, unbookable lockers | `Functional/ReservationGuardTest.php` |
+| Double booking under concurrency (parallel processes, locker row lock) | `Functional/ReservationConcurrencyTest.php` |
+| Cancellation (`POST /api/reservations/{id}/cancel`) + illegal transitions | `Functional/ReservationLifecycleTest.php` |
+| Auto-expiry command (payment cancelled at the provider) | `Functional/ReservationExpirationTest.php` |
+| Automatic completion, overtime retries, schedule | `Functional/ReservationMaintenanceTest.php` |
+| Stripe webhook (confirm/fail, locker sync, idempotency, signature, refunds, late payment refunded) | `Functional/StripeWebhookTest.php` |
 | Payment idempotency | `Functional/PaymentIdempotencyTest.php` |
-| Payment intent creation / reuse, close with overtime charge (fake gateway) | `Functional/PaymentFlowTest.php` |
-| Reservation write lockdown (no DELETE, unknown / server-managed fields refused, owner filtering) | `Functional/ReservationWriteLockdownTest.php` |
+| Payment intent creation / reuse, close at server time with overtime charge, unpaid overtime blocking and settled in the app, refund (fake gateway) | `Functional/PaymentFlowTest.php` |
+| Reservation write lockdown (no generic POST / PATCH / PUT / DELETE, owner filtering) | `Functional/ReservationWriteLockdownTest.php` |
 | Password change | `Functional/CustomerPasswordTest.php` |
 | Registration, embedded address, validation, rate limit | `Functional/RegistrationTest.php`, `Functional/RateLimitTest.php` |
 | Profile read / update (`/api/customers/me`, `PATCH /api/customers`) | `Functional/CustomerProfileTest.php` |

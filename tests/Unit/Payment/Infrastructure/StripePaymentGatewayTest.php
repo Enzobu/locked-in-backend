@@ -72,6 +72,70 @@ final class StripePaymentGatewayTest extends TestCase
         self::assertSame(PaymentStatus::PROCESSING, $intent->status);
     }
 
+    public function testChargeOffSessionUsesTheGivenPaymentMethodAndIdempotencyKey(): void
+    {
+        $intent = $this->gateway([[200, ['id' => 'pi_2', 'status' => 'succeeded', 'payment_method' => 'pm_1']]])
+            ->chargeOffSession(new PaymentRequest(900, 'eur', 'cus_1', ['flow' => 'overtime'], 'overtime-5', 'pm_1'));
+
+        parse_str($this->body(), $payload);
+        self::assertSame('pm_1', $payload['payment_method']);
+        self::assertContains('Idempotency-Key: overtime-5', $this->requests[0]['options']['headers']);
+        self::assertSame(PaymentStatus::SUCCEEDED, $intent->status);
+        self::assertSame('pm_1', $intent->paymentMethodId);
+    }
+
+    public function testADeclinedOffSessionChargeIsAFailedPayment(): void
+    {
+        $intent = $this->gateway([[402, ['error' => [
+            'code' => 'card_declined',
+            'message' => 'Your card was declined.',
+            'payment_intent' => ['id' => 'pi_declined', 'status' => 'requires_payment_method'],
+        ]]]])->chargeOffSession(new PaymentRequest(900, 'eur', 'cus_1'));
+
+        self::assertSame('pi_declined', $intent->id);
+        self::assertSame(PaymentStatus::FAILED, $intent->status);
+    }
+
+    public function testAnOffSessionChargeThatNeedsAuthenticationRequiresAction(): void
+    {
+        $intent = $this->gateway([[402, ['error' => [
+            'code' => 'authentication_required',
+            'message' => 'This payment requires authentication.',
+            'payment_intent' => ['id' => 'pi_3ds', 'status' => 'requires_action', 'client_secret' => 'pi_3ds_secret', 'payment_method' => ['id' => 'pm_1']],
+        ]]]])->chargeOffSession(new PaymentRequest(900, 'eur', 'cus_1'));
+
+        self::assertSame('pi_3ds', $intent->id);
+        self::assertSame(PaymentStatus::REQUIRES_ACTION, $intent->status);
+        self::assertSame('pi_3ds_secret', $intent->clientSecret);
+        self::assertSame('pm_1', $intent->paymentMethodId);
+    }
+
+    public function testCancelPaymentCallsTheCancelEndpoint(): void
+    {
+        $intent = $this->gateway([[200, ['id' => 'pi_1', 'status' => 'canceled']]])->cancelPayment('pi_1');
+
+        self::assertSame('POST', $this->requests[0]['method']);
+        self::assertSame('https://api.stripe.com/v1/payment_intents/pi_1/cancel', $this->requests[0]['url']);
+        self::assertSame(PaymentStatus::CANCELED, $intent->status);
+    }
+
+    public function testASucceededPaymentCannotBeCancelled(): void
+    {
+        $this->expectException(PaymentGatewayFailure::class);
+
+        $this->gateway([[400, ['error' => ['code' => 'payment_intent_unexpected_state', 'message' => 'You cannot cancel this PaymentIntent because it has a status of succeeded.']]]])
+            ->cancelPayment('pi_1');
+    }
+
+    public function testRefundsCarryTheirIdempotencyKeyAndAmount(): void
+    {
+        $refund = $this->gateway([[200, ['id' => 're_1', 'status' => 'pending', 'amount' => 2400]]])->refund('pi_1', 'refund-5');
+
+        self::assertContains('Idempotency-Key: refund-5', $this->requests[0]['options']['headers']);
+        self::assertSame(RefundStatus::PENDING, $refund->status);
+        self::assertSame(2400, $refund->amountCents);
+    }
+
     public function testUnknownStatusesAreMappedToUnknown(): void
     {
         $intent = $this->gateway([[200, ['id' => 'pi_3', 'status' => 'something_new']]])->retrievePayment('pi_3');

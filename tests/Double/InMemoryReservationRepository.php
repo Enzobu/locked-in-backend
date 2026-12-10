@@ -7,6 +7,7 @@ use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Repository\ReservationRepositoryInterface;
 use App\Catalog\Domain\Entity\Locker;
 use App\Identity\Domain\Entity\Customer;
+use App\Payment\Domain\Enum\PaymentStatus;
 
 /**
  * In-memory reservations for the use case tests. save() assigns an id, as the database would.
@@ -111,6 +112,44 @@ final class InMemoryReservationRepository implements ReservationRepositoryInterf
             $this->reservations,
             static fn (Reservation $r): bool => $r->getStatus() === ReservationStatus::PENDING && $r->getCreatedAt() <= $threshold,
         )), 0, $limit);
+    }
+
+    public function findEndedConfirmed(\DateTimeImmutable $now, int $limit = 100): array
+    {
+        return array_slice(array_values(array_filter(
+            $this->reservations,
+            static fn (Reservation $r): bool => $r->getStatus() === ReservationStatus::CONFIRMED && $r->getEndsAt() <= $now,
+        )), 0, $limit);
+    }
+
+    public function findOverdueActive(\DateTimeImmutable $endedBefore, int $limit = 100): array
+    {
+        return array_slice(array_values(array_filter(
+            $this->reservations,
+            static fn (Reservation $r): bool => $r->getStatus() === ReservationStatus::ACTIVE && $r->getEndsAt() <= $endedBefore,
+        )), 0, $limit);
+    }
+
+    public function findRetryableOvertimeCharges(\DateTimeImmutable $attemptedBefore, int $maxAttempts, int $limit = 100): array
+    {
+        return array_slice(array_values(array_filter(
+            $this->reservations,
+            static fn (Reservation $r): bool => $r->getStatus() === ReservationStatus::COMPLETED
+                && $r->getOvertimePaymentStatus() === PaymentStatus::FAILED
+                && $r->getOvertimeChargeAttempts() < $maxAttempts
+                && ($r->getOvertimeChargeAttemptedAt() === null || $r->getOvertimeChargeAttemptedAt() <= $attemptedBefore),
+        )), 0, $limit);
+    }
+
+    public function hasOutstandingOvertime(Customer $customer): bool
+    {
+        foreach ($this->findByCustomer($customer) as $r) {
+            if ($r->hasOutstandingOvertime()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function findByCustomer(Customer $customer): array

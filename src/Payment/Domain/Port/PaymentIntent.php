@@ -14,6 +14,8 @@ final readonly class PaymentIntent
         public PaymentStatus $status,
         // Secret the mobile app uses to confirm the payment; null when unknown.
         public ?string $clientSecret = null,
+        // Payment method used (or attached) by the payment; null when unknown.
+        public ?string $paymentMethodId = null,
     ) {
     }
 }

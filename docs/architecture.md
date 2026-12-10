@@ -10,8 +10,8 @@ Le backend est un **monolithe modulaire** avec un découpage hexagonal léger. L
 |---|---|---|
 | `Identity` | Comptes, authentification, JWT, RGPD | `User`, `Customer`, `Address`, `AccountToken` (jetons à usage unique envoyés par email), `RefreshToken` et service `RefreshTokens` (sessions, #67), cas d'usage `RegisterCustomer`, `VerifyCustomerEmail`, `ResendEmailVerification`, `RequestPasswordReset`, `ResetPassword`, `ChangeCustomerPassword`, `UpdateCustomerProfile`, `DeleteCustomerAccount`, `AnonymizeCustomer`, `ExportCustomerData`, `PurgeDeactivatedCustomers`, `SetCustomerPassword`, `CreateBackOfficeUser`, `UpdateBackOfficeUser` et `ChangeAccountActivation`, port `AccountMailerInterface` et son adapter Symfony Mailer, périmètre admin `AdminScope`, ressources API `Customer`, `Password`, `Session` et `BackOfficeUser` (DTO), ressources admin `AdminCustomer`, `AdminUser`, `AdminPassword` et `AdminSession`, commande de purge, user checker, garde du type de compte et de la version de session JWT, handler d'échec de login, limiteur des endpoints publics |
 | `Catalog` | Offre de casiers | `Company`, `LockerBay`, `Locker`, `Specification`, `LockerStatus`, interfaces de persistance (`Company`, `LockerBay`, `Locker`, `Specification`), cas d'usage `CreateCompany`, `UpdateCompany`, `CreateLockerBay`, `UpdateLockerBay`, `ChangeLockerBaySettings`, `CreateLocker` et `UpdateLocker`, ressources API en lecture seule `LockerBay`, `Locker` et `Specification` (DTO), ressources admin `AdminCompany`, `AdminLockerBay` et `AdminLocker` |
-| `Booking` | Réservations | `Reservation` (transitions d'état), `ReservationStatus`, tarification, disponibilité, synchronisation du statut des casiers, cas d'usage `CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`, `OpenReservationLocker`, politique d'accès au casier `LockerAccessPolicy`, ressource API `Reservation` (DTO, dont l'ouverture du casier), commande d'expiration, ressources admin `AdminReservation` et `AdminDashboard` (tableau de bord, lecture multi-modules) |
-| `Payment` | Paiement Stripe | port `PaymentGatewayInterface` et son adapter Stripe, enums `PaymentStatus` et `RefundStatus`, cas d'usage `CreatePaymentIntent` et `HandlePaymentEvent`, ressource API `PaymentIntent` (DTO), limiteur de création de paiement, contrôleur du webhook |
+| `Booking` | Réservations | `Reservation` (transitions d'état), `ReservationStatus`, tarification, disponibilité, synchronisation du statut des casiers, cas d'usage `CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`, `CompleteEndedReservations`, `RetryOvertimeCharges`, `SettleOvertime`, `OpenReservationLocker`, services `ReservationCloser`, `OvertimeCharger` et `PendingPaymentCanceller`, politique d'accès au casier `LockerAccessPolicy`, ressource API `Reservation` (DTO et actions `cancel`, `open`, `close`, `overtime-payment`), commandes et planning des tâches du cycle de vie (`ReservationMaintenanceSchedule`), ressources admin `AdminReservation` et `AdminDashboard` (tableau de bord, lecture multi-modules) |
+| `Payment` | Paiement Stripe | port `PaymentGatewayInterface` et son adapter Stripe, enums `PaymentStatus` et `RefundStatus`, cas d'usage `CreatePaymentIntent`, `HandlePaymentEvent` et `HandleRefundEvent`, ressource API `PaymentIntent` (DTO), limiteur de création de paiement, contrôleur du webhook |
 | `Device` | Pilotage physique des casiers | `LockerDevice` (carte d'une baie, #70), `LockerAction`, `LockerEvent`, `LockerActionStatus`, port `LockerGatewayInterface` (résultat `LockerCommandOutcome`), cas d'usage `OpenLocker`, `RecordRefusedOpening`, `RecordLockerEvent`, `RecordDeviceSeen`, `RegisterLockerDevice`, `WireLockerDoor`, `AuthenticateDevice`, `RotateDeviceSecret` et `RevokeDeviceCredentials` (secrets des cartes, #71), `RecordDoorEvent` et `DetectOfflineDevices` (portes et présence, #72), ressources admin `AdminLockerDevice` (dont rotation et révocation du secret), `AdminLockerDoor` (câblage d'un casier sur une porte), `AdminLockerAction` et `AdminLockerEvent` (lecture), passerelle WebSocket et serveur WebSocket des cartes (`app:locker:ws-server`, voir [locker-websocket.md](locker-websocket.md)). Pas de ressource API : l'ouverture est exposée par `Booking` (#58) |
 | `Shared` | Briques communes (horloge, exceptions, types) | `TransactionManagerInterface` et son implémentation Doctrine, listener `ResponseStatus` (statut HTTP qui dépend du résultat), `PaginatedCollection` (pagination API Platform d'une requête Doctrine, filtres de requête) |
 
@@ -105,7 +105,7 @@ En lecture, un provider (`Infrastructure/Api/Provider`) charge l'entité et renv
 - **Relations vers une entité qui n'est plus une ressource** : une ressource encore exposée en entité qui référence `Customer` masque la propriété (`#[ApiProperty(readable: false, writable: false)]`) ; une entité embarquée comme `Address` ignore ses relations inverses (`#[Ignore]`). Sinon l'entité serait sérialisée en entier (hash du mot de passe compris).
 - **Erreurs** : format standard d'API Platform (`application/problem+json`, champ `detail`, `violations` pour les 422).
 - **Statut qui dépend du résultat** (200 au lieu de 201 pour une réutilisation idempotente, 402 quand un débit échoue) : le processor appelle `Shared\Infrastructure\Api\ResponseStatus::override($request, $status)`, appliqué sur `kernel.response` aux seules réponses en succès.
-- **Champs inconnus refusés** : les DTO d'écriture de `Booking` déclarent `denormalizationContext: ['allow_extra_attributes' => false]`. Un champ géré par le serveur (`status`, `paymentStatus`…) ou inconnu donne un 400 au lieu d'être ignoré (#59).
+- **Champs inconnus refusés** : les DTO d'écriture déclarent `denormalizationContext: ['allow_extra_attributes' => false]`. Un champ géré par le serveur ou inconnu donne un 400 au lieu d'être ignoré (#59). `Reservation` n'a plus aucune écriture générique (ni `POST`, ni `PATCH`, ni `DELETE`) : seulement des actions sans corps (voir [Cycle de vie d'une réservation](#cycle-de-vie-dune-réservation-73-à-76-59)).
 
 ### Tests attendus
 
@@ -116,12 +116,12 @@ En lecture, un provider (`Infrastructure/Api/Provider`) charge l'entité et renv
 
 Mis en place par #105.
 
-- **Pas de setter de statut.** `Reservation` expose des transitions (`cancel()`, `expire()`, `confirmPayment()`, `failPayment()`, `start()`, `complete()`) qui vérifient l'état de départ et lèvent `InvalidReservationTransition` (409) sinon. Les identifiants Stripe et statuts de paiement passent par des méthodes `record*()`.
+- **Pas de setter de statut.** `Reservation` expose des transitions (`cancel()`, `expire()`, `confirmPayment()`, `failPayment()`, `start()`, `complete()`) qui vérifient l'état de départ et lèvent `InvalidReservationTransition` (409) sinon. Les identifiants Stripe et statuts de paiement passent par des méthodes `record*()`. Le cycle complet est décrit dans [Cycle de vie d'une réservation](#cycle-de-vie-dune-réservation-73-à-76-59).
 - **Statuts de paiement typés** : `PaymentStatus` et `RefundStatus` (`Payment/Domain/Enum`), mappés en `enumType`. Une valeur inconnue renvoyée par Stripe devient `unknown`.
 - **Transactions** : un cas d'usage qui doit verrouiller puis écrire (création d'une réservation : verrou du casier, contrôle de chevauchement, enregistrement) passe par `Shared/Application/Transaction/TransactionManagerInterface`, implémentée avec `EntityManager::wrapInTransaction()`.
-- **Appels entre modules** : `CreatePaymentIntent` (`Payment`) appelle le cas d'usage `CreateReservation` (`Booking`) ; `CancelReservation` et `CloseReservation` (`Booking`) utilisent le port `PaymentGatewayInterface` et `PaymentCustomerResolver` de `Payment`. Seuls `Domain` et `Application` sont utilisés (règle 3).
+- **Appels entre modules** : `CreatePaymentIntent` (`Payment`) appelle le cas d'usage `CreateReservation` (`Booking`) ; les cas d'usage de `Booking` qui encaissent, remboursent ou annulent un paiement utilisent le port `PaymentGatewayInterface` et `PaymentCustomerResolver` de `Payment` ; `HandlePaymentEvent` (`Payment`) utilise `LockerStateService` (`Booking`). Seuls `Domain` et `Application` sont utilisés (règle 3).
 - **Propriétaire** : le provider et les processors ne chargent que les réservations du client courant (404 sinon) ; l'ancienne extension Doctrine `ReservationOwnerExtension` est supprimée.
-- **Webhook** : `StripeWebhookController` vérifie la signature, puis délègue au cas d'usage `HandlePaymentEvent`.
+- **Webhook** : `StripeWebhookController` vérifie la signature, puis délègue au cas d'usage `HandlePaymentEvent` (`payment_intent.*`) ou `HandleRefundEvent` (`charge.refunded`, `refund.*`).
 - **Tests** : `tests/Double/InMemoryPaymentGateway` remplace Stripe ; un test fonctionnel l'installe avec `static::getContainer()->set(PaymentGatewayInterface::class, …)`.
 
 ### Lecture des réservations (`Booking`)
@@ -133,6 +133,90 @@ Mis en place par #77, pour que l'application mobile lise une page de réservatio
 - **Code public** : `publicForm` (`RES-{id}`), calculé par `Reservation::getPublicCode()`.
 - **Tri et pagination** : `startsAt` décroissant puis `id` décroissant ; 30 réservations par page, paramètres `page` et `itemsPerPage` (100 au plus), déclarés sur l'opération (`ReservationResource::ITEMS_PER_PAGE`). En JSON, la réponse est un tableau sans métadonnées ; en JSON-LD, `totalItems` et `view` donnent le total et la navigation.
 - **Pas de N+1** : `ReservationRepository::paginateOwnedBy()` et `findOneOwnedBy()` chargent toutes les relations embarquées par jointure (toutes « to-one »). Une page coûte trois requêtes (client authentifié, comptage, page), quelle que soit sa taille ; `ReservationReadModelTest` le vérifie avec le compteur de session MariaDB.
+
+## Cycle de vie d'une réservation (#73 à #76, #59)
+
+```
+                 POST /api/payments/intents
+                            │
+                            ▼
+   expiration (30 min) ◄── PENDING ──► annulation (cancel) ou échec du paiement ──► CANCELLED
+          │                   │ paiement réussi (webhook)
+          ▼                   ▼
+       EXPIRED            CONFIRMED ──► annulation (remboursée avant startsAt) ──► CANCELLED
+                              │ │
+            1re ouverture     │ └── fin du créneau sans ouverture (clôture auto) ──┐
+            (POST …/open)     ▼                                                   ▼
+                            ACTIVE ── clôture (POST …/close) ou clôture auto ──► COMPLETED
+```
+
+### Création (#73, #59)
+
+- **Un seul chemin** : `POST /api/payments/intents` réserve le créneau (`PENDING`) puis crée le paiement. `POST /api/reservations`, `PATCH` et `DELETE` sont supprimés : `POST /api/reservations` permettait de bloquer un casier sans payer jusqu'à l'expiration, et l'application mobile ne l'utilisait plus.
+- **Règles** (`ReservationAvailabilityChecker`, sous verrou du casier) : fin après le début ; début au plus 5 minutes dans le passé (« maintenant » depuis l'app, latence, dérive d'horloge) ; début au plus 90 jours à l'avance ; casier ni `OUT_OF_ORDER` ni `OFFLINE` ; durée dans les bornes de la baie ; aucun chevauchement avec une réservation `PENDING`, `CONFIRMED` ou `ACTIVE`. Fenêtre invalide : 422 ; créneau pris ou casier indisponible : 409.
+- **Concurrence** : `SELECT … FOR UPDATE` sur la ligne du casier pendant le contrôle et l'insertion (`CreateReservation`). `ReservationConcurrencyTest` lance trois réservations du même créneau dans trois processus : une seule passe.
+- **Index** : `(locker_id, starts_at, ends_at)` pour le chevauchement, `(status, ends_at)` et `(status, created_at)` pour les tâches planifiées.
+- **Dépassement impayé** : un client dont un dépassement est dû ne peut plus réserver (402, voir plus bas).
+
+### Annulation (#76)
+
+`POST /api/reservations/{id}/cancel`, sans corps, réponse : la réservation (200).
+
+| État | Effet |
+|---|---|
+| `PENDING` | Le paiement est annulé chez Stripe (`cancelPayment`). S'il avait déjà réussi, la réservation est traitée comme payée (remboursement ci-dessous). |
+| `CONFIRMED`, avant `startsAt` | Remboursement total (`refund-{id}` comme clé d'idempotence), `refundStatus` et `refundAmountCents` renseignés. |
+| `CONFIRMED`, à partir de `startsAt` | Aucun remboursement (`not_applicable`) : le créneau a commencé, le casier était bloqué pour le client. |
+| `ACTIVE` | Refusé (409) : le casier a été ouvert, le client clôture la réservation. |
+| autres | 409. |
+
+Le casier est libéré dans tous les cas. Un paiement qui réussit **après** l'annulation ou l'expiration (le client a payé pendant que le créneau était libéré) est remboursé automatiquement par le webhook. Les remboursements signalés par Stripe (`charge.refunded`, `refund.updated`, `refund.failed`, y compris ceux faits depuis le tableau de bord Stripe) mettent à jour `refundStatus`, `refundId` et `refundAmountCents`.
+
+### Clôture (#75)
+
+`POST /api/reservations/{id}/close`, sans corps (un corps éventuel est ignoré) :
+
+- **Heure serveur uniquement** : la date de fin envoyée par le client n'est plus lue.
+- `ACTIVE` : fin maintenant, dépassement facturé après 5 minutes de grâce, par tranches de 15 minutes (`ReservationPricingService`). `CONFIRMED` (casier jamais ouvert) : fin à `min(maintenant, endsAt)`, jamais de dépassement.
+- **Idempotent** : clôturer une réservation déjà `COMPLETED` la renvoie telle quelle, sans nouveau débit. `CANCELLED`, `EXPIRED` ou `PENDING` : 409.
+- **Débit du dépassement** (`OvertimeCharger`) : hors session, sur le moyen de paiement du paiement initial (`paymentMethodId`, enregistré par le webhook `payment_intent.succeeded`, ou relu chez Stripe pour une réservation plus ancienne), avec la clé d'idempotence `overtime-{id}` puis `overtime-{id}-{n}` pour les tentatives suivantes (Stripe garde le résultat d'une clé, refus compris).
+- **Réponse toujours 200** une fois la réservation clôturée : `overtimePaymentStatus` et `overtimeOutstanding` disent si le dépassement est payé. L'ancien 402 avec la réservation déjà clôturée est supprimé, et aucun message d'erreur Stripe n'est renvoyé.
+- Le casier est libéré (`LockerStateService`).
+
+### Dépassement impayé (#75)
+
+Un dépassement est **dû** (`Reservation::hasOutstandingOvertime()`, `overtimeOutstanding` dans l'API) quand le débit est `failed`, `requires_action`, `requires_payment_method`, `requires_confirmation` ou `canceled`.
+
+- **Relance automatique** des débits refusés (`failed`) : 3 tentatives au plus, espacées de 6 heures (`RetryOvertimeCharges`). Un débit qui demande une authentification (`requires_action`) n'est pas relancé hors session.
+- **Paiement dans l'app** : `POST /api/reservations/{id}/overtime-payment`, sans corps, renvoie `clientSecret` à passer à la feuille de paiement Stripe (le paiement en attente d'authentification est réutilisé, sinon un nouveau est créé). Le webhook marque le dépassement payé. 409 s'il n'y a rien à payer, 503 si Stripe est indisponible.
+- **Blocage** : tant qu'un dépassement est dû, `POST /api/payments/intents` répond **402** (`detail` explique d'utiliser `overtime-payment`).
+- Les événements d'un ancien paiement de dépassement sont ignorés : seul le paiement courant (`overtimePaymentIntentId`) fait foi.
+
+### Tâches planifiées (#74)
+
+Planifiées par `Booking/Infrastructure/Scheduler/ReservationMaintenanceSchedule` (Symfony Scheduler, `stateful` : après un arrêt, la dernière exécution manquée est rattrapée une fois). Chaque tâche est une commande, lançable à la main.
+
+| Commande | Fréquence | Effet |
+|---|---|---|
+| `app:reservations:expire [--older-than=30]` | 5 min | `PENDING` créées depuis plus de 30 minutes : paiement annulé chez Stripe, réservation `EXPIRED`, casier libéré. Un paiement réussi entre-temps confirme la réservation ; un paiement en cours de traitement ou un Stripe injoignable la laisse `PENDING` jusqu'au passage suivant. |
+| `app:reservations:complete-ended [--active-grace=120]` | 5 min | `CONFIRMED` dont le créneau est fini (casier jamais ouvert) : `COMPLETED` sans dépassement. `ACTIVE` finie depuis plus de 2 heures : clôture automatique, dépassement facturé jusqu'à la clôture (au plus environ 2 heures), casier libéré. Le client ne peut plus ouvrir le casier ensuite : le support l'ouvre (#89). |
+| `app:reservations:retry-overtime` | 1 h | Relance des débits de dépassement refusés (voir plus haut). |
+
+**Exploitation** : le worker `php bin/console messenger:consume scheduler_reservations --time-limit=3600` tourne dans le service `scheduler` de `compose.yml` (`restart: unless-stopped` : Docker le relance quand il s'arrête, toutes les heures ou sur erreur). Logs : `docker compose logs scheduler`. Un seul worker doit tourner (pas de verrou partagé). La production (#80) doit lancer le même service.
+
+### Format des erreurs pour le mobile
+
+Toutes les erreurs suivent le format API Platform (`application/problem+json`, message lisible dans `detail`, `violations` pour les 422 de validation).
+
+| Code | Cas |
+|---|---|
+| 400 | Casier inconnu, corps invalide |
+| 402 | Nouvelle réservation refusée : dépassement impayé |
+| 403 | Clôture d'une réservation d'un autre client ; ouverture d'une réservation non payée |
+| 404 | Réservation inconnue ou d'un autre client (annulation, paiement du dépassement, ouverture) |
+| 409 | Créneau pris, casier indisponible, transition interdite, rien à payer |
+| 422 | Fenêtre invalide (ordre, passé, plus de 90 jours, durée hors bornes) |
+| 503 | Stripe indisponible pour le paiement du dépassement |
 
 ## Suppression de compte et export des données (RGPD, #66)
 
@@ -263,7 +347,7 @@ Mis en place par #104. Une ressource sans écriture n'a ni DTO d'entrée, ni pro
 - une relation affichée en résumé (la baie d'un casier, la société d'une baie) est un DTO simple dans `Infrastructure/Api/Dto`. La baie d'un casier porte ses durées minimale et maximale, sa majoration de dépassement et sa société avec son adresse (#77) ; la requête de la collection les charge par jointure. Une relation vers une autre ressource du module peut l'embarquer avec `#[ApiProperty(readableLink: true)]` ;
 - seules les données utiles au client sont exposées : ni la carte ni la porte du casier, pas de SIRET, APE, téléphone ni utilisateurs de la société.
 
-En écriture, `Reservation` référence le casier par la chaîne `/api/lockers/{id}` (ou son id numérique). En lecture, le casier est embarqué (#77, voir [Lecture des réservations](#lecture-des-réservations-booking)).
+En écriture (`POST /api/payments/intents`), le casier est référencé par la chaîne `/api/lockers/{id}` (ou son id numérique). En lecture, le casier est embarqué (#77, voir [Lecture des réservations](#lecture-des-réservations-booking)).
 
 ## API admin (#108)
 
@@ -325,10 +409,9 @@ Le lien entité → repository (`repositoryClass`, 8 entités) n'est pas dans la
 
 Autres écarts non détectables par deptrac :
 
-- La clôture (`POST /api/reservations/{id}/close`) accepte encore une date de fin `actualEndsAt` fournie par le client et ne libère pas le casier : comportement conservé, à traiter par #75 et #74.
 - `Booking` lit et verrouille les casiers via `Domain/Repository/LockerLookupInterface` (implémentation Doctrine dans `Booking/Infrastructure`), plutôt que via `LockerRepositoryInterface` de `Catalog`, pour garder le verrou pessimiste dans la transaction de réservation.
-- Une réservation `ACTIVE` n'est jamais clôturée automatiquement (#74) : tant qu'elle n'est pas clôturée, elle bloque l'ouverture du casier par la réservation suivante (409).
-- `POST /api/reservations` est conservé (utilisé par l'application mobile) alors que #59 propose de ne créer une réservation que via `POST /api/payments/intents`.
+- Une réservation `ACTIVE` non clôturée bloque l'ouverture du casier par la réservation suivante (409) jusqu'à sa clôture automatique, 2 heures après sa fin (#74).
+- L'email de confirmation d'annulation (#76) dépend de l'envoi d'emails (#90).
 - API admin (#108) : #88 (gestion des réservations : recherche, annulation, remboursement, export) et #89 (ouverture à distance, état temps réel, appareil, spécifications, journal d'audit) s'ajouteront sur cette base. La suppression et la création de clients, la suppression de sociétés, baies et casiers, et la saisie manuelle de `lastSeenAt`, possibles dans le Twig, ne sont pas reprises (hors liste de #108).
 
 ## Configuration liée à la structure
@@ -340,6 +423,7 @@ Autres écarts non détectables par deptrac :
 | `config/routes.yaml` | Un import d'attributs par dossier `Infrastructure/Controller` (`Payment`, seul module qui garde un contrôleur : le webhook Stripe) |
 | `config/packages/rate_limiter.yaml` | Limiteurs des endpoints publics du compte, de confirmation par mot de passe, de création de paiement et d'ouverture de casier (voir [Limitation de débit](#limitation-de-débit-62)) |
 | `config/packages/mailer.yaml`, `messenger.yaml`, `translation.yaml` | Envoi des emails, worker et langues (voir [emails.md](emails.md)) |
+| `compose.yml` (service `scheduler`) | Worker des tâches planifiées du cycle de vie des réservations (`scheduler_reservations`) |
 | `config/services.yaml` | Autoconfiguration de `src/` (sauf les objets du serveur WebSocket construits sur la boucle d'événements), alias des ports `LockerGatewayInterface` (faux en mémoire en `when@test`) et `PaymentGatewayInterface` (adapter Stripe) |
 | `config/packages/security.yaml` | Providers sur `App\Identity\Domain\Entity\User` et `Customer`, firewalls client et admin, hiérarchie de rôles (voir [Authentification](#authentification)) |
 

@@ -259,20 +259,17 @@ final class CatalogReadTest extends AbstractApiTestCase
         $locker = $this->createLocker();
         $this->wireLocker($locker, 'device-secret');
 
-        $created = $this->authedRequest('POST', '/api/reservations', $this->token, [
-            'locker' => '/api/lockers/'.$locker->getId(),
-            'startsAt' => $this->iso($this->future(2)),
-            'endsAt' => $this->iso($this->future(2, 12)),
-        ]);
+        $this->useInMemoryPaymentGateway();
+        $created = $this->holdSlot($this->token, '/api/lockers/'.$locker->getId(), $this->future(2), $this->future(2, 12));
         self::assertSame(Response::HTTP_CREATED, $created->getStatusCode());
-        self::assertSame($locker->getId(), $created->toArray()['locker']['id']);
+        $id = $created->toArray()['reservationId'];
 
-        $read = $this->authedRequest('GET', '/api/reservations/'.$created->toArray()['id'], $this->token);
+        $read = $this->authedRequest('GET', '/api/reservations/'.$id, $this->token);
         self::assertSame($locker->getId(), $read->toArray()['locker']['id']);
         self::assertStringNotContainsString('device-secret', $read->getContent());
 
         $this->em->clear();
-        self::assertSame($locker->getId(), $this->em->find(Reservation::class, $created->toArray()['id'])->getLocker()->getId());
+        self::assertSame($locker->getId(), $this->em->find(Reservation::class, $id)->getLocker()->getId());
     }
 
     public function testReservationRejectsAnythingButALockerIri(): void
@@ -288,8 +285,9 @@ final class CatalogReadTest extends AbstractApiTestCase
             [['number' => 99, 'priceCents' => 1], null],
         ];
 
+        $this->useInMemoryPaymentGateway();
         foreach ($cases as [$value, $detail]) {
-            $response = $this->authedRequest('POST', '/api/reservations', $this->token, [
+            $response = $this->authedRequest('POST', '/api/payments/intents', $this->token, [
                 'locker' => $value,
                 'startsAt' => $this->iso($this->future(2)),
                 'endsAt' => $this->iso($this->future(2, 12)),

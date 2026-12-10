@@ -5,7 +5,9 @@ namespace App\Tests\Functional;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Catalog\Domain\Entity\Locker;
+use App\Identity\Domain\Entity\Customer;
 use App\Payment\Domain\Enum\PaymentStatus;
+use App\Payment\Domain\Enum\RefundStatus;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -51,13 +53,24 @@ final class StripeWebhookTest extends AbstractApiTestCase
         ]]];
     }
 
+    /**
+     * A PENDING reservation whose payment "pi_1" was created, as after
+     * POST /api/payments/intents.
+     */
     private function seedPendingReservation(string $token, Locker $locker, \DateTimeImmutable $start, \DateTimeImmutable $end): int
     {
-        return $this->authedRequest('POST', '/api/reservations', $token, [
-            'locker' => '/api/lockers/'.$locker->getId(),
-            'startsAt' => $this->iso($start),
-            'endsAt' => $this->iso($end),
-        ])->toArray()['id'];
+        $customer = $this->em->getRepository(Customer::class)->findOneBy([]);
+        $reservation = (new Reservation())
+            ->setCustomer($customer)
+            ->setLocker($locker)
+            ->setStartsAt($start)
+            ->setEndsAt($end)
+            ->setPlannedAmountCents(2400);
+        $reservation->recordPayment('pi_1', PaymentStatus::REQUIRES_PAYMENT_METHOD);
+        $this->em->persist($reservation);
+        $this->em->flush();
+
+        return (int) $reservation->getId();
     }
 
     private function reservation(int $id): Reservation
@@ -151,6 +164,91 @@ final class StripeWebhookTest extends AbstractApiTestCase
     {
         $this->createCustomer();
         $response = $this->postWebhook($this->event('payment_intent.succeeded', 'pi_x', 'succeeded', 99999999));
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    }
+
+    public function testThePaymentMethodIsRecordedWithTheConfirmation(): void
+    {
+        $this->createCustomer();
+        $id = $this->seedPendingReservation('', $this->createLocker(), $this->future(1, 10), $this->future(1, 12));
+
+        $event = $this->event('payment_intent.succeeded', 'pi_1', 'succeeded', $id);
+        $event['data']['object']['payment_method'] = 'pm_card_visa';
+        $this->postWebhook($event);
+
+        self::assertSame('pm_card_visa', $this->reservation($id)->getPaymentMethodId());
+    }
+
+    /**
+     * #76: the customer paid while the reservation was being cancelled: the
+     * slot is gone, the payment is refunded.
+     */
+    public function testAPaymentSucceedingAfterTheCancellationIsRefunded(): void
+    {
+        $gateway = $this->useInMemoryPaymentGateway();
+        $this->createCustomer();
+        $id = $this->seedPendingReservation('', $this->createLocker(), $this->future(1, 10), $this->future(1, 12));
+        $reservation = $this->reservation($id);
+        $reservation->cancel(new \DateTimeImmutable());
+        $this->em->flush();
+
+        $this->postWebhook($this->event('payment_intent.succeeded', 'pi_1', 'succeeded', $id));
+
+        self::assertSame(['pi_1'], $gateway->callsTo('refund'));
+        $reservation = $this->reservation($id);
+        self::assertSame(ReservationStatus::CANCELLED, $reservation->getStatus());
+        self::assertSame(RefundStatus::SUCCEEDED, $reservation->getRefundStatus());
+    }
+
+    /**
+     * #76: refunds reported by Stripe (charge.refunded, refund.updated,
+     * refund.failed) are recorded on the reservation.
+     */
+    public function testRefundEventsAreRecorded(): void
+    {
+        $this->createCustomer();
+        $id = $this->seedPendingReservation('', $this->createLocker(), $this->future(1, 10), $this->future(1, 12));
+        $reservation = $this->reservation($id);
+        $reservation->confirmPayment();
+        $reservation->cancel(new \DateTimeImmutable());
+        $reservation->recordRefund(RefundStatus::PENDING, 're_1', 2400);
+        $this->em->flush();
+
+        $charge = $this->postWebhook(['type' => 'charge.refunded', 'data' => ['object' => [
+            'id' => 'ch_1',
+            'object' => 'charge',
+            'payment_intent' => 'pi_1',
+            'amount_refunded' => 2400,
+            'refunded' => true,
+            'refunds' => ['data' => [['id' => 're_1', 'status' => 'succeeded']]],
+        ]]]);
+        self::assertSame(Response::HTTP_OK, $charge->getStatusCode());
+        self::assertSame(RefundStatus::SUCCEEDED, $this->reservation($id)->getRefundStatus());
+
+        $this->postWebhook(['type' => 'refund.failed', 'data' => ['object' => [
+            'id' => 're_1',
+            'object' => 'refund',
+            'payment_intent' => 'pi_1',
+            'status' => 'failed',
+            'amount' => 2400,
+        ]]]);
+        $reservation = $this->reservation($id);
+        self::assertSame(RefundStatus::FAILED, $reservation->getRefundStatus());
+        self::assertSame('re_1', $reservation->getRefundId());
+        self::assertSame(2400, $reservation->getRefundAmountCents());
+    }
+
+    public function testARefundEventWithoutPaymentIsRejected(): void
+    {
+        $response = $this->postWebhook(['type' => 'charge.refunded', 'data' => ['object' => ['id' => 'ch_1']]]);
+
+        self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+    }
+
+    public function testARefundOfAnUnknownPaymentIsAcked(): void
+    {
+        $response = $this->postWebhook(['type' => 'refund.updated', 'data' => ['object' => ['id' => 're_x', 'payment_intent' => 'pi_x', 'status' => 'succeeded']]]);
 
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
     }

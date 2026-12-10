@@ -25,13 +25,25 @@ final class ReservationAvailabilityChecker
         LockerStatus::OFFLINE,
     ];
 
+    /**
+     * A slot may start this many minutes in the past: "book now" from the app,
+     * request latency and clock drift between the phone and the server.
+     */
+    public const PAST_START_TOLERANCE_MINUTES = 5;
+
+    /**
+     * How far ahead a slot can be booked.
+     */
+    public const MAX_ADVANCE_DAYS = 90;
+
     public function __construct(
         private readonly ReservationRepositoryInterface $reservations,
     ) {
     }
 
     /**
-     * @throws InvalidBookingWindow on an invalid window (wrong order, duration out of the bay bounds)
+     * @throws InvalidBookingWindow on an invalid window (wrong order, start in the past or too far
+     *                              ahead, duration out of the bay bounds)
      * @throws LockerNotBookable    when the locker is out of order or offline
      * @throws SlotAlreadyBooked    when another reservation holds an overlapping slot
      */
@@ -39,10 +51,19 @@ final class ReservationAvailabilityChecker
         Locker $locker,
         \DateTimeImmutable $startsAt,
         \DateTimeImmutable $endsAt,
+        \DateTimeImmutable $now,
         ?int $excludeReservationId = null,
     ): void {
         if ($endsAt <= $startsAt) {
             throw InvalidBookingWindow::endBeforeStart();
+        }
+
+        if ($startsAt < $now->modify(sprintf('-%d minutes', self::PAST_START_TOLERANCE_MINUTES))) {
+            throw InvalidBookingWindow::startsInThePast();
+        }
+
+        if ($startsAt > $now->modify(sprintf('+%d days', self::MAX_ADVANCE_DAYS))) {
+            throw InvalidBookingWindow::tooFarAhead(self::MAX_ADVANCE_DAYS);
         }
 
         if (in_array($locker->getStatus(), self::UNBOOKABLE_STATUSES, true)) {

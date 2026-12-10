@@ -9,10 +9,13 @@ use App\Catalog\Domain\Enum\LockerStatus;
 use App\Payment\Application\HandlePaymentEvent\HandlePaymentEvent;
 use App\Payment\Application\HandlePaymentEvent\HandlePaymentEventCommand;
 use App\Payment\Domain\Enum\PaymentStatus;
+use App\Payment\Domain\Enum\RefundStatus;
 use App\Tests\Double\BookingFixtures;
+use App\Tests\Double\InMemoryPaymentGateway;
 use App\Tests\Double\InMemoryReservationRepository;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
 
 #[CoversClass(HandlePaymentEvent::class)]
 final class HandlePaymentEventTest extends TestCase
@@ -20,12 +23,14 @@ final class HandlePaymentEventTest extends TestCase
     use BookingFixtures;
 
     private InMemoryReservationRepository $reservations;
+    private InMemoryPaymentGateway $gateway;
     private HandlePaymentEvent $handle;
 
     protected function setUp(): void
     {
         $this->reservations = new InMemoryReservationRepository();
-        $this->handle = new HandlePaymentEvent($this->reservations, new LockerStateService($this->reservations));
+        $this->gateway = new InMemoryPaymentGateway();
+        $this->handle = new HandlePaymentEvent($this->reservations, new LockerStateService($this->reservations), $this->gateway, new NullLogger());
     }
 
     private function pendingReservation(string $startsAt = '+1 day', string $endsAt = '+1 day 2 hours'): Reservation
@@ -36,9 +41,9 @@ final class HandlePaymentEventTest extends TestCase
         return $this->reservations->add($reservation);
     }
 
-    private function event(string $type, string $paymentId, ?string $status, ?string $flow = 'initial', ?int $reservationId = null): bool
+    private function event(string $type, string $paymentId, ?string $status, ?string $flow = 'initial', ?int $reservationId = null, ?string $paymentMethodId = null): bool
     {
-        return ($this->handle)(new HandlePaymentEventCommand($type, $paymentId, $status, $flow, $reservationId));
+        return ($this->handle)(new HandlePaymentEventCommand($type, $paymentId, $status, $flow, $reservationId, $paymentMethodId));
     }
 
     public function testASucceededPaymentConfirmsTheReservationAndReservesTheLocker(): void
@@ -85,7 +90,7 @@ final class HandlePaymentEventTest extends TestCase
         self::assertSame(ReservationStatus::COMPLETED, $reservation->getStatus());
     }
 
-    public function testASuccessNeverResurrectsAnExpiredReservation(): void
+    public function testASuccessNeverResurrectsAnExpiredReservationAndIsRefunded(): void
     {
         $reservation = $this->pendingReservation();
         $reservation->expire();
@@ -93,6 +98,60 @@ final class HandlePaymentEventTest extends TestCase
         $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_initial', 'succeeded');
 
         self::assertSame(ReservationStatus::EXPIRED, $reservation->getStatus());
+        self::assertSame(['pi_initial'], $this->gateway->callsTo('refund'));
+        self::assertSame(RefundStatus::SUCCEEDED, $reservation->getRefundStatus());
+        self::assertSame(PaymentStatus::SUCCEEDED, $reservation->getPaymentStatus());
+    }
+
+    public function testAPaymentMadeAfterTheCancellationIsRefundedOnce(): void
+    {
+        $reservation = $this->pendingReservation();
+        $reservation->cancel(new \DateTimeImmutable());
+
+        $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_initial', 'succeeded');
+        $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_initial', 'succeeded');
+
+        self::assertSame(ReservationStatus::CANCELLED, $reservation->getStatus());
+        self::assertSame(['pi_initial'], $this->gateway->callsTo('refund'));
+        self::assertSame(2400, $reservation->getRefundAmountCents());
+    }
+
+    public function testAPaidReservationCancelledWithoutRefundIsNotRefundedOnReplay(): void
+    {
+        $reservation = $this->pendingReservation('-1 hour', '+1 hour');
+        $reservation->confirmPayment();
+        $reservation->cancel(new \DateTimeImmutable());
+        $reservation->recordRefund(RefundStatus::NOT_APPLICABLE);
+
+        $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_initial', 'succeeded');
+
+        self::assertSame([], $this->gateway->callsTo('refund'));
+        self::assertSame(RefundStatus::NOT_APPLICABLE, $reservation->getRefundStatus());
+    }
+
+    public function testThePaymentMethodIsRecordedForTheOvertime(): void
+    {
+        $reservation = $this->pendingReservation();
+
+        $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_initial', 'succeeded', paymentMethodId: 'pm_card');
+
+        self::assertSame('pm_card', $reservation->getPaymentMethodId());
+    }
+
+    public function testAnEventOfAnOlderOvertimePaymentIsIgnored(): void
+    {
+        $reservation = $this->pendingReservation();
+        $reservation->confirmPayment();
+        $reservation->start();
+        $reservation->complete(new \DateTimeImmutable(), 40, 900);
+        $reservation->recordOvertimePayment('pi_overtime_2', PaymentStatus::REQUIRES_PAYMENT_METHOD);
+
+        $this->event(HandlePaymentEvent::PAYMENT_FAILED, 'pi_overtime_1', 'requires_payment_method', flow: 'overtime', reservationId: $reservation->getId());
+        self::assertSame(PaymentStatus::REQUIRES_PAYMENT_METHOD, $reservation->getOvertimePaymentStatus());
+
+        $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_overtime_2', 'succeeded', flow: 'overtime', reservationId: $reservation->getId());
+        self::assertSame(PaymentStatus::SUCCEEDED, $reservation->getOvertimePaymentStatus());
+        self::assertFalse($reservation->hasOutstandingOvertime());
     }
 
     public function testAFailedPaymentCancelsTheReservationAndFreesTheLocker(): void

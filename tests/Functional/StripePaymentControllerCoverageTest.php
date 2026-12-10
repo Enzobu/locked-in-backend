@@ -117,19 +117,17 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
             $this->authedRequest('POST', '/api/reservations/'.$reservation->getId().'/close', $this->tokenFor($other), [])->getStatusCode()
         );
 
-        self::assertSame(
-            Response::HTTP_BAD_REQUEST,
-            $this->authedRequest('POST', '/api/reservations/'.$reservation->getId().'/close', $this->tokenFor($customer), [
-                'actualEndsAt' => 'not-a-date',
-            ])->getStatusCode()
-        );
-
+        // A body is ignored: the reservation ends at the server time (#75).
+        $before = new \DateTimeImmutable('-1 second');
         $response = $this->authedRequest('POST', '/api/reservations/'.$reservation->getId().'/close', $this->tokenFor($customer), [
             'actualEndsAt' => (new \DateTimeImmutable('+30 minutes'))->format(\DateTimeInterface::ATOM),
         ]);
 
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
         self::assertSame(ReservationStatus::COMPLETED->value, $response->toArray()['status']);
+        $actualEndsAt = new \DateTimeImmutable($response->toArray()['actualEndsAt']);
+        self::assertGreaterThanOrEqual($before, $actualEndsAt);
+        self::assertLessThanOrEqual(new \DateTimeImmutable('+1 second'), $actualEndsAt);
     }
 
     public function testCloseReservationReportsOvertimePaymentFailure(): void
@@ -148,11 +146,14 @@ final class StripePaymentControllerCoverageTest extends AbstractApiTestCase
         $this->em->persist($reservation);
         $this->em->flush();
 
-        $response = $this->authedRequest('POST', '/api/reservations/'.$reservation->getId().'/close', $this->tokenFor($customer), [
-            'actualEndsAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
-        ]);
+        $response = $this->authedRequest('POST', '/api/reservations/'.$reservation->getId().'/close', $this->tokenFor($customer));
 
-        self::assertSame(Response::HTTP_PAYMENT_REQUIRED, $response->getStatusCode());
-        self::assertSame('failed', $response->toArray(false)['status']);
+        // The reservation is completed: 200, with the unpaid overtime reported (#75).
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $body = $response->toArray();
+        self::assertSame('completed', $body['status']);
+        self::assertSame('failed', $body['overtimePaymentStatus']);
+        self::assertTrue($body['overtimeOutstanding']);
+        self::assertStringNotContainsString('Stripe', $response->getContent());
     }
 }

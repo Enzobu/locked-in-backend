@@ -55,9 +55,9 @@ final class ApiWriteSurfaceTest extends AbstractApiTestCase
         '_api_/admin/users/{id}_patch' => 'admin API',
         'api_admin_users_deactivate' => 'admin API',
         'api_admin_users_reactivate' => 'admin API',
-        '_api_/reservations{._format}_post' => 'PENDING hold, server-managed fields refused',
-        '_api_/reservations/{id}{._format}_patch' => 'cancellation of an owned reservation only',
+        'api_reservations_cancel' => 'cancellation of an owned reservation only (#76)',
         'api_reservations_close' => 'closing of an owned reservation only',
+        'api_reservations_overtime_payment' => 'payment of the unpaid overtime of an owned reservation only (#75)',
         'api_payments_create_intent' => 'payment of a new reservation',
         'api_stripe_webhook' => 'Stripe events, signature checked',
     ];

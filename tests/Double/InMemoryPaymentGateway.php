@@ -26,6 +26,18 @@ final class InMemoryPaymentGateway implements PaymentGatewayInterface
 
     public PaymentStatus $offSessionStatus = PaymentStatus::SUCCEEDED;
 
+    /**
+     * Status reported by the provider when a payment cannot be cancelled (it
+     * succeeded or is being processed); null lets every cancellation succeed.
+     */
+    public ?PaymentStatus $uncancellableStatus = null;
+
+    // Amount reported by the provider for each refund.
+    public int $refundAmountCents = 2400;
+
+    /** @var array<string, Refund> refunds by idempotency key */
+    private array $refunds = [];
+
     private int $sequence = 0;
 
     public function createCustomer(string $email, string $name): string
@@ -60,15 +72,38 @@ final class InMemoryPaymentGateway implements PaymentGatewayInterface
         $this->record('chargeOffSession', $request);
         $id = 'pi_'.(++$this->sequence);
 
-        return $this->payments[$id] = new PaymentIntent($id, $this->offSessionStatus);
+        return $this->payments[$id] = new PaymentIntent($id, $this->offSessionStatus, $id.'_secret', $request->paymentMethodId);
     }
 
-    public function refund(string $paymentId): Refund
+    public function cancelPayment(string $paymentId): PaymentIntent
+    {
+        $this->record('cancelPayment', $paymentId);
+
+        if ($this->uncancellableStatus !== null) {
+            $this->payments[$paymentId] = new PaymentIntent($paymentId, $this->uncancellableStatus, $paymentId.'_secret', 'pm_card');
+
+            throw new PaymentGatewayFailure('This PaymentIntent could not be canceled.');
+        }
+
+        return $this->payments[$paymentId] = new PaymentIntent($paymentId, PaymentStatus::CANCELED);
+    }
+
+    public function refund(string $paymentId, ?string $idempotencyKey = null): Refund
     {
         $this->record('refund', $paymentId);
 
-        return new Refund('re_'.(++$this->sequence), RefundStatus::SUCCEEDED);
+        if ($idempotencyKey !== null && isset($this->refunds[$idempotencyKey])) {
+            return $this->refunds[$idempotencyKey];
+        }
+
+        $refund = new Refund('re_'.(++$this->sequence), RefundStatus::SUCCEEDED, $this->refundAmountCents);
+        if ($idempotencyKey !== null) {
+            $this->refunds[$idempotencyKey] = $refund;
+        }
+
+        return $refund;
     }
+
 
     /**
      * @return list<mixed> arguments of the calls to $method

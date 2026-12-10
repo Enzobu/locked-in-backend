@@ -7,6 +7,7 @@ use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Exception\InvalidBookingWindow;
 use App\Booking\Domain\Exception\LockerNotBookable;
 use App\Booking\Domain\Exception\LockerNotFound;
+use App\Booking\Domain\Exception\OutstandingOvertimeDue;
 use App\Booking\Domain\Exception\SlotAlreadyBooked;
 use App\Booking\Domain\Repository\LockerLookupInterface;
 use App\Booking\Domain\Repository\ReservationRepositoryInterface;
@@ -29,6 +30,7 @@ final class CreateReservation
 
     /**
      * @throws LockerNotFound
+     * @throws OutstandingOvertimeDue when an overtime of the customer is still unpaid
      * @throws InvalidBookingWindow
      * @throws LockerNotBookable
      * @throws SlotAlreadyBooked
@@ -36,6 +38,12 @@ final class CreateReservation
     public function __invoke(CreateReservationCommand $command): Reservation
     {
         $locker = $this->lockers->findLocker($command->lockerId) ?? throw new LockerNotFound();
+
+        if ($this->reservations->hasOutstandingOvertime($command->customer)) {
+            throw new OutstandingOvertimeDue();
+        }
+
+        $now = new \DateTimeImmutable();
 
         $reservation = (new Reservation())
             ->setCustomer($command->customer)
@@ -46,9 +54,9 @@ final class CreateReservation
             ->setPlannedAmountCents($command->plannedAmountCents);
         $reservation->recordPayment(null, $command->paymentStatus);
 
-        $this->transactions->transactional(function () use ($locker, $command, $reservation): void {
+        $this->transactions->transactional(function () use ($locker, $command, $reservation, $now): void {
             $this->lockers->lockForBooking($locker);
-            $this->availabilityChecker->assertBookable($locker, $command->startsAt, $command->endsAt);
+            $this->availabilityChecker->assertBookable($locker, $command->startsAt, $command->endsAt, $now);
             $this->reservations->save($reservation);
         });
 

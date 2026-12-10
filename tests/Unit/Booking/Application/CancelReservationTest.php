@@ -5,6 +5,7 @@ namespace App\Tests\Unit\Booking\Application;
 use App\Booking\Application\CancelReservation\CancelReservation;
 use App\Booking\Application\CancelReservation\CancelReservationCommand;
 use App\Booking\Application\LockerStateService;
+use App\Booking\Application\PendingPaymentCanceller;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Exception\InvalidReservationTransition;
@@ -21,6 +22,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 #[CoversClass(CancelReservation::class)]
+#[CoversClass(PendingPaymentCanceller::class)]
 final class CancelReservationTest extends TestCase
 {
     use BookingFixtures;
@@ -37,6 +39,7 @@ final class CancelReservationTest extends TestCase
         $this->cancelReservation = new CancelReservation(
             $this->reservations,
             $this->gateway,
+            new PendingPaymentCanceller($this->gateway, new NullLogger()),
             new LockerStateService($this->reservations),
             new NullLogger(),
         );
@@ -78,6 +81,7 @@ final class CancelReservationTest extends TestCase
 
         self::assertSame(['pi_paid'], $this->gateway->callsTo('refund'));
         self::assertSame(RefundStatus::SUCCEEDED, $reservation->getRefundStatus());
+        self::assertSame(2400, $reservation->getRefundAmountCents());
         self::assertNotNull($reservation->getRefundId());
         self::assertSame(LockerStatus::AVAILABLE, $reservation->getLocker()?->getStatus());
         self::assertGreaterThan(0, $this->reservations->saveCount);
@@ -90,7 +94,50 @@ final class CancelReservationTest extends TestCase
         $this->cancel($reservation);
 
         self::assertSame(RefundStatus::NOT_APPLICABLE, $reservation->getRefundStatus());
+        self::assertSame(0, $reservation->getRefundAmountCents());
         self::assertSame([], $this->gateway->callsTo('refund'));
+    }
+
+    public function testThePaymentOfAPendingReservationIsCancelled(): void
+    {
+        $reservation = $this->reservation($this->owner, $this->locker(), '+1 day', '+1 day 2 hours');
+        $reservation->recordPayment('pi_pending', PaymentStatus::REQUIRES_PAYMENT_METHOD);
+        $this->reservations->add($reservation);
+
+        $this->cancel($reservation);
+
+        self::assertSame(['pi_pending'], $this->gateway->callsTo('cancelPayment'));
+        self::assertSame(ReservationStatus::CANCELLED, $reservation->getStatus());
+        self::assertSame(RefundStatus::NONE, $reservation->getRefundStatus());
+        self::assertSame([], $this->gateway->callsTo('refund'));
+    }
+
+    public function testAPendingReservationPaidJustBeforeTheCancellationIsRefunded(): void
+    {
+        $reservation = $this->reservation($this->owner, $this->locker(), '+1 day', '+1 day 2 hours');
+        $reservation->recordPayment('pi_pending', PaymentStatus::REQUIRES_PAYMENT_METHOD);
+        $this->reservations->add($reservation);
+        $this->gateway->uncancellableStatus = PaymentStatus::SUCCEEDED;
+
+        $this->cancel($reservation);
+
+        self::assertSame(ReservationStatus::CANCELLED, $reservation->getStatus());
+        self::assertSame(['pi_pending'], $this->gateway->callsTo('refund'));
+        self::assertSame(RefundStatus::SUCCEEDED, $reservation->getRefundStatus());
+        self::assertSame('pm_card', $reservation->getPaymentMethodId());
+    }
+
+    public function testCancellingTwiceRequestsOneRefundAtTheProvider(): void
+    {
+        $reservation = $this->paidReservation('+1 day', '+1 day 2 hours');
+        $this->cancel($reservation);
+
+        $this->expectException(InvalidReservationTransition::class);
+        try {
+            $this->cancel($reservation);
+        } finally {
+            self::assertCount(1, $this->gateway->callsTo('refund'));
+        }
     }
 
     public function testAFailedRefundIsRecordedAndTheCancellationGoesThrough(): void
