@@ -50,7 +50,6 @@ final class CreateReservation
             ->setLocker($locker)
             ->setStartsAt($command->startsAt)
             ->setEndsAt($command->endsAt)
-            ->setCurrency('eur')
             ->setPlannedAmountCents($command->plannedAmountCents);
         $reservation->recordPayment(null, $command->paymentStatus);
 

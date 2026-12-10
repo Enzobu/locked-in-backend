@@ -2,6 +2,7 @@
 
 namespace App\Booking\Domain\Entity;
 
+use App\Shared\Domain\Money\Currency;
 use App\Booking\Domain\Enum\ReservationReminder;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Exception\InvalidReservationTransition;
@@ -59,7 +60,7 @@ class Reservation
     private int $plannedAmountCents = 0;
 
     #[ORM\Column(length: 3)]
-    private string $currency = 'eur';
+    private string $currency = Currency::DEFAULT->value;
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $paymentIntentId = null;

@@ -45,8 +45,6 @@ use Psr\Log\LoggerInterface;
  */
 final class CreatePaymentIntent
 {
-    private const CURRENCY = 'eur';
-
     public function __construct(
         private readonly LockerLookupInterface $lockers,
         private readonly ReservationRepositoryInterface $reservations,
@@ -119,7 +117,7 @@ final class CreatePaymentIntent
         try {
             $intent = $this->paymentGateway->createPayment(new PaymentRequest(
                 amountCents: $reservation->getPlannedAmountCents(),
-                currency: self::CURRENCY,
+                currency: $reservation->getCurrency(),
                 customerId: $this->paymentCustomers->resolve($command->customer),
                 metadata: [
                     'reservation_id' => (string) $reservation->getId(),
