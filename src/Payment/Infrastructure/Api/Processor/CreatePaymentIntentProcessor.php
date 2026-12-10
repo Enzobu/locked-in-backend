@@ -21,6 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
@@ -31,6 +32,8 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  */
 final class CreatePaymentIntentProcessor implements ProcessorInterface
 {
+    private const RETRY_AFTER_SECONDS = 30;
+
     public function __construct(
         private readonly CreatePaymentIntent $createPaymentIntent,
         private readonly Security $security,
@@ -50,8 +53,15 @@ final class CreatePaymentIntentProcessor implements ProcessorInterface
         try {
             $command = $data->toCommand($customer) ?? throw new LockerNotFound();
             $result = ($this->createPaymentIntent)($command);
-        } catch (LockerNotFound|InvalidPaymentAmount|PaymentInitiationFailed $e) {
+        } catch (LockerNotFound|InvalidPaymentAmount $e) {
             throw new BadRequestHttpException($e->getMessage(), $e);
+        } catch (PaymentInitiationFailed $e) {
+            // Generic message: the provider's error is in the logs only (#83).
+            if ($e->isProviderUnavailable()) {
+                throw new ServiceUnavailableHttpException(self::RETRY_AFTER_SECONDS, 'The payment service is temporarily unavailable. Please retry.', $e);
+            }
+
+            throw new HttpException(Response::HTTP_BAD_GATEWAY, 'The payment could not be created.', $e);
         } catch (InvalidBookingWindow $e) {
             throw new UnprocessableEntityHttpException($e->getMessage(), $e);
         } catch (BookingConflict $e) {

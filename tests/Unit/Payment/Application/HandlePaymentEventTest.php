@@ -44,9 +44,9 @@ final class HandlePaymentEventTest extends TestCase
         return $this->reservations->add($reservation);
     }
 
-    private function event(string $type, string $paymentId, ?string $status, ?string $flow = 'initial', ?int $reservationId = null, ?string $paymentMethodId = null): bool
+    private function event(string $type, string $paymentId, ?string $status, ?string $flow = 'initial', ?int $reservationId = null, ?string $paymentMethodId = null, ?int $amountCents = null, ?string $currency = null): bool
     {
-        return ($this->handle)(new HandlePaymentEventCommand($type, $paymentId, $status, $flow, $reservationId, $paymentMethodId));
+        return ($this->handle)(new HandlePaymentEventCommand($type, $paymentId, $status, $flow, $reservationId, $paymentMethodId, $amountCents, $currency));
     }
 
     public function testASucceededPaymentConfirmsTheReservationAndReservesTheLocker(): void
@@ -167,16 +167,91 @@ final class HandlePaymentEventTest extends TestCase
         self::assertFalse($reservation->hasOutstandingOvertime());
     }
 
-    public function testAFailedPaymentCancelsTheReservationAndFreesTheLocker(): void
+    /**
+     * #82: a declined card can be retried on the same payment, the slot stays held.
+     */
+    public function testAFailedPaymentAttemptKeepsTheSlotHeld(): void
+    {
+        $reservation = $this->pendingReservation();
+
+        $this->event(HandlePaymentEvent::PAYMENT_FAILED, 'pi_initial', 'requires_payment_method');
+
+        self::assertSame(ReservationStatus::PENDING, $reservation->getStatus());
+        self::assertSame(PaymentStatus::REQUIRES_PAYMENT_METHOD, $reservation->getPaymentStatus());
+
+        $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_initial', 'succeeded', amountCents: 2400, currency: 'eur');
+        self::assertSame(ReservationStatus::CONFIRMED, $reservation->getStatus());
+    }
+
+    public function testALateFailedAttemptDoesNotUndoASucceededPayment(): void
+    {
+        $reservation = $this->pendingReservation();
+        $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_initial', 'succeeded');
+
+        // Stripe does not guarantee the order of events.
+        $this->event(HandlePaymentEvent::PAYMENT_FAILED, 'pi_initial', 'requires_payment_method');
+
+        self::assertSame(ReservationStatus::CONFIRMED, $reservation->getStatus());
+        self::assertSame(PaymentStatus::SUCCEEDED, $reservation->getPaymentStatus());
+    }
+
+    public function testACancelledPaymentCancelsTheReservationAndFreesTheLocker(): void
     {
         $reservation = $this->pendingReservation();
         $reservation->getLocker()?->setStatus(LockerStatus::RESERVED);
 
-        $this->event(HandlePaymentEvent::PAYMENT_FAILED, 'pi_initial', 'requires_payment_method');
+        $this->event(HandlePaymentEvent::PAYMENT_CANCELED, 'pi_initial', 'canceled');
 
         self::assertSame(ReservationStatus::CANCELLED, $reservation->getStatus());
-        self::assertSame(PaymentStatus::REQUIRES_PAYMENT_METHOD, $reservation->getPaymentStatus());
+        self::assertSame(PaymentStatus::CANCELED, $reservation->getPaymentStatus());
         self::assertSame(LockerStatus::AVAILABLE, $reservation->getLocker()?->getStatus());
+    }
+
+    public function testASuccessWithTheExpectedAmountConfirms(): void
+    {
+        $reservation = $this->pendingReservation();
+
+        $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_initial', 'succeeded', amountCents: 2400, currency: 'EUR');
+
+        self::assertSame(ReservationStatus::CONFIRMED, $reservation->getStatus());
+    }
+
+    public function testASuccessWithAnotherAmountIsRefundedAndDoesNotConfirm(): void
+    {
+        $reservation = $this->pendingReservation();
+
+        $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_initial', 'succeeded', amountCents: 100, currency: 'eur');
+
+        self::assertSame(ReservationStatus::CANCELLED, $reservation->getStatus());
+        self::assertSame(['pi_initial'], $this->gateway->callsTo('refund'));
+        self::assertSame(RefundStatus::SUCCEEDED, $reservation->getRefundStatus());
+        self::assertSame(LockerStatus::AVAILABLE, $reservation->getLocker()?->getStatus());
+    }
+
+    public function testASuccessInAnotherCurrencyDoesNotConfirm(): void
+    {
+        $reservation = $this->pendingReservation();
+
+        $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_initial', 'succeeded', amountCents: 2400, currency: 'usd');
+
+        self::assertSame(ReservationStatus::CANCELLED, $reservation->getStatus());
+        self::assertSame(['pi_initial'], $this->gateway->callsTo('refund'));
+    }
+
+    public function testAnOvertimeSuccessWithAnotherAmountIsNotMarkedPaid(): void
+    {
+        $reservation = $this->pendingReservation();
+        $reservation->confirmPayment();
+        $reservation->complete(new \DateTimeImmutable(), 40, 900);
+        $reservation->recordOvertimePayment('pi_overtime', PaymentStatus::REQUIRES_ACTION);
+
+        $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_overtime', 'succeeded', flow: 'overtime', amountCents: 50, currency: 'eur');
+
+        self::assertSame(PaymentStatus::REQUIRES_ACTION, $reservation->getOvertimePaymentStatus());
+        self::assertTrue($reservation->hasOutstandingOvertime());
+
+        $this->event(HandlePaymentEvent::PAYMENT_SUCCEEDED, 'pi_overtime', 'succeeded', flow: 'overtime', amountCents: 900, currency: 'eur');
+        self::assertFalse($reservation->hasOutstandingOvertime());
     }
 
     public function testAnOvertimeEventOnlyUpdatesTheOvertimeStatus(): void

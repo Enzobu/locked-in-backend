@@ -9,7 +9,7 @@ use App\Payment\Domain\Port\PaymentGatewayInterface;
 
 /**
  * Returns the customer's id at the payment provider, creating the provider
- * customer on first use.
+ * customer on first use. PaymentCustomerProfileSync keeps it up to date.
  */
 final class PaymentCustomerResolver
 {
@@ -29,9 +29,16 @@ final class PaymentCustomerResolver
             return $existing;
         }
 
+        $email = (string) $customer->getEmail();
+        $name = trim((string) $customer->getFirstname().' '.(string) $customer->getLastname());
+
+        // Two concurrent first payments create one provider customer. The key
+        // includes the details sent: the provider refuses a key reused with
+        // other parameters (the customer changed their email in between).
         $id = $this->paymentGateway->createCustomer(
-            (string) $customer->getEmail(),
-            trim((string) $customer->getFirstname().' '.(string) $customer->getLastname()),
+            $email,
+            $name,
+            sprintf('customer-%d-%s', (int) $customer->getId(), substr(hash('sha256', $email."\n".$name), 0, 16)),
         );
 
         $customer->setStripeCustomerId($id);

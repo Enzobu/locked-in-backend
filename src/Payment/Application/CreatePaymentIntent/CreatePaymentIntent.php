@@ -16,6 +16,7 @@ use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Exception\InvalidPaymentAmount;
 use App\Payment\Domain\Exception\PaymentGatewayFailure;
 use App\Payment\Domain\Exception\PaymentInitiationFailed;
+use App\Payment\Domain\PaymentAmountPolicy;
 use App\Payment\Domain\Port\PaymentGatewayInterface;
 use App\Payment\Domain\Port\PaymentRequest;
 use Psr\Log\LoggerInterface;
@@ -24,8 +25,14 @@ use Psr\Log\LoggerInterface;
  * Books a slot and creates the payment the customer confirms in the app.
  *
  * The slot is held (PENDING reservation) before the provider is called, so
- * two customers cannot pay for the same slot. A duplicate request for the
- * same customer, locker and window reuses the existing PENDING reservation.
+ * two customers cannot pay for the same slot. If the provider fails, the
+ * reservation is cancelled at once and the slot released (#83): a retry
+ * books it again. A duplicate request for the same customer, locker and
+ * window reuses the existing PENDING reservation and its payment.
+ *
+ * The payment is created with the idempotency key "pi-resv-{id}": a replayed
+ * request (network retry, or a reservation whose payment id was never saved)
+ * gets the same payment back from the provider.
  */
 final class CreatePaymentIntent
 {
@@ -47,7 +54,7 @@ final class CreatePaymentIntent
      * @throws InvalidPaymentAmount
      * @throws InvalidBookingWindow
      * @throws BookingConflict         when the locker cannot be booked for the window
-     * @throws PaymentInitiationFailed when the provider rejects the payment (the slot stays held)
+     * @throws PaymentInitiationFailed when the provider fails (the slot is released)
      */
     public function __invoke(CreatePaymentIntentCommand $command): CreatePaymentIntentResult
     {
@@ -55,7 +62,13 @@ final class CreatePaymentIntent
 
         $existing = $this->reservations->findReusablePending($command->customer, $locker, $command->startsAt, $command->endsAt);
         if ($existing instanceof Reservation) {
-            return new CreatePaymentIntentResult($existing, $this->clientSecretOf($existing), reused: true);
+            $paymentId = $existing->getPaymentIntentId();
+            if ($paymentId === null || $paymentId === '') {
+                // Held, but its payment id was never saved: the same key returns the same payment.
+                return new CreatePaymentIntentResult($existing, $this->createPayment($existing, $command), reused: true);
+            }
+
+            return new CreatePaymentIntentResult($existing, $this->clientSecretOf($paymentId), reused: true);
         }
 
         $amountCents = $this->pricing->computePlannedAmountCents($locker, $command->startsAt, $command->endsAt);
@@ -68,28 +81,46 @@ final class CreatePaymentIntent
             lockerId: $command->lockerId,
             startsAt: $command->startsAt,
             endsAt: $command->endsAt,
-            plannedAmountCents: $amountCents,
+            plannedAmountCents: PaymentAmountPolicy::chargeableAmount($amountCents),
             paymentStatus: PaymentStatus::REQUIRES_PAYMENT_METHOD,
         ));
 
+        return new CreatePaymentIntentResult($reservation, $this->createPayment($reservation, $command));
+    }
+
+    /**
+     * Creates the payment of a held reservation and records it.
+     *
+     * @return string|null the client secret
+     *
+     * @throws PaymentInitiationFailed
+     */
+    private function createPayment(Reservation $reservation, CreatePaymentIntentCommand $command): ?string
+    {
         try {
             $intent = $this->paymentGateway->createPayment(new PaymentRequest(
-                amountCents: $amountCents,
+                amountCents: $reservation->getPlannedAmountCents(),
                 currency: self::CURRENCY,
                 customerId: $this->paymentCustomers->resolve($command->customer),
                 metadata: [
                     'reservation_id' => (string) $reservation->getId(),
                     'flow' => 'initial',
                     'customer_id' => (string) $command->customer->getId(),
-                    'locker_id' => (string) $locker->getId(),
+                    'locker_id' => (string) $reservation->getLocker()?->getId(),
                 ],
                 idempotencyKey: 'pi-resv-'.$reservation->getId(),
+                savePaymentMethod: true,
             ));
         } catch (PaymentGatewayFailure $e) {
             $this->logger->error('Payment intent creation failed for reservation {id}: {error}', [
                 'id' => $reservation->getId(),
                 'error' => $e->getMessage(),
+                'provider_code' => $e->providerCode,
             ]);
+
+            // Nothing was paid: the slot is released at once instead of waiting for the expiry.
+            $reservation->failPayment(PaymentStatus::FAILED, new \DateTimeImmutable());
+            $this->reservations->save($reservation);
 
             throw new PaymentInitiationFailed($e);
         }
@@ -97,19 +128,16 @@ final class CreatePaymentIntent
         $reservation->recordPayment($intent->id, $intent->status);
         $this->reservations->save($reservation);
 
-        return new CreatePaymentIntentResult($reservation, $intent->clientSecret);
+        return $intent->clientSecret;
     }
 
-    private function clientSecretOf(Reservation $reservation): ?string
+    private function clientSecretOf(string $paymentId): ?string
     {
-        $paymentId = $reservation->getPaymentIntentId();
-        if ($paymentId === null || $paymentId === '') {
-            return null;
-        }
-
         try {
             return $this->paymentGateway->retrievePayment($paymentId)->clientSecret;
-        } catch (PaymentGatewayFailure) {
+        } catch (PaymentGatewayFailure $e) {
+            $this->logger->warning('Payment {payment} could not be read: {error}', ['payment' => $paymentId, 'error' => $e->getMessage()]);
+
             return null;
         }
     }

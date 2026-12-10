@@ -101,6 +101,26 @@ final class CloseReservationTest extends TestCase
         self::assertSame([], $this->notifications->mailer->types());
     }
 
+    /**
+     * #83: Stripe cannot charge less than 0.50 EUR; a smaller overtime is waived.
+     */
+    public function testAnOvertimeUnderTheMinimumChargeIsWaived(): void
+    {
+        $reservation = $this->reservation($this->owner, $this->locker(100), '-3 hours', '-20 minutes');
+        $reservation->recordPayment('pi_initial', PaymentStatus::REQUIRES_PAYMENT_METHOD);
+        $reservation->confirmPayment();
+        $reservation->start();
+        $this->reservations->add($reservation);
+
+        $this->close($reservation);
+
+        self::assertSame(ReservationStatus::COMPLETED, $reservation->getStatus());
+        self::assertGreaterThan(0, $reservation->getOvertimeMinutes());
+        self::assertSame(0, $reservation->getOvertimeAmountCents());
+        self::assertSame(PaymentStatus::NONE, $reservation->getOvertimePaymentStatus());
+        self::assertSame([], $this->gateway->callsTo('chargeOffSession'));
+    }
+
     public function testTheReservationEndsAtTheServerTime(): void
     {
         $reservation = $this->activeReservation('-1 hour');

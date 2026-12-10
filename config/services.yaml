@@ -21,9 +21,11 @@ services:
             # Built by LockerWebSocketDaemon on the event loop, not by the container.
             - '../src/Device/Infrastructure/WebSocket/Server/{DeviceSession,LockerHub,Rfc6455Connection,WebSocketServer,RedisOutboxConsumer,RedisResponseSink}.php'
 
-    App\Payment\Infrastructure\Stripe\StripeClient:
+    App\Payment\Infrastructure\Stripe\StripeClientProvider:
         arguments:
             $secretKey: '%env(STRIPE_SECRET_KEY)%'
+    App\Payment\Infrastructure\Stripe\StripeWebhookVerifier:
+        arguments:
             $webhookSecret: '%env(STRIPE_WEBHOOK_SECRET)%'
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones

@@ -289,6 +289,32 @@ abstract class AbstractApiTestCase extends ApiTestCase
     }
 
     /**
+     * Posts a Stripe event to the webhook, signed with the test secret as
+     * Stripe does. A new event id is generated unless one is given.
+     *
+     * @param array<string, mixed> $object the event's data.object
+     * @param int|null              $signedAt timestamp of the signature; now when null
+     */
+    protected function postStripeEvent(string $type, array $object, ?string $eventId = null, ?int $signedAt = null, bool $validSignature = true): \Symfony\Contracts\HttpClient\ResponseInterface
+    {
+        $payload = json_encode([
+            'id' => $eventId ?? 'evt_'.bin2hex(random_bytes(8)),
+            'object' => 'event',
+            'type' => $type,
+            'data' => ['object' => $object],
+        ], JSON_THROW_ON_ERROR);
+        $timestamp = $signedAt ?? time();
+        $signature = $validSignature
+            ? hash_hmac('sha256', $timestamp.'.'.$payload, $_ENV['STRIPE_WEBHOOK_SECRET'] ?? 'whsec_dev_dummy_secret')
+            : 'deadbeef';
+
+        return $this->client->request('POST', '/api/stripe/webhook', [
+            'headers' => ['Content-Type' => 'application/json', 'Stripe-Signature' => sprintf('t=%d,v1=%s', $timestamp, $signature)],
+            'body' => $payload,
+        ]);
+    }
+
+    /**
      * Replaces Stripe with the in-memory payment gateway for the rest of the test.
      */
     protected function useInMemoryPaymentGateway(): InMemoryPaymentGateway

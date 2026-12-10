@@ -29,14 +29,7 @@ final class PaymentFlowTest extends AbstractApiTestCase
      */
     private function webhook(string $type, array $object): int
     {
-        $payload = json_encode(['type' => $type, 'data' => ['object' => $object]], JSON_THROW_ON_ERROR);
-        $timestamp = time();
-        $signature = hash_hmac('sha256', $timestamp.'.'.$payload, $_ENV['STRIPE_WEBHOOK_SECRET'] ?? 'whsec_dev_dummy_secret');
-
-        return $this->client->request('POST', '/api/stripe/webhook', [
-            'headers' => ['Content-Type' => 'application/json', 'Stripe-Signature' => sprintf('t=%d,v1=%s', $timestamp, $signature)],
-            'body' => $payload,
-        ])->getStatusCode();
+        return $this->postStripeEvent($type, $object)->getStatusCode();
     }
 
     /**

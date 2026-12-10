@@ -9,21 +9,42 @@ use App\Payment\Domain\Port\PaymentGatewayInterface;
 use App\Payment\Domain\Port\PaymentIntent;
 use App\Payment\Domain\Port\PaymentRequest;
 use App\Payment\Domain\Port\Refund;
+use Stripe\Exception\ApiConnectionException;
+use Stripe\Exception\ApiErrorException;
+use Stripe\Exception\AuthenticationException;
+use Stripe\Exception\CardException;
+use Stripe\Exception\ExceptionInterface;
+use Stripe\Exception\PermissionException;
+use Stripe\Exception\RateLimitException;
+use Stripe\StripeObject;
 
 /**
- * Stripe implementation of the payment port. Builds the Stripe payloads and
- * turns every client error into PaymentGatewayFailure.
+ * Stripe implementation of the payment port, on the official SDK
+ * (stripe/stripe-php, #83). Builds the Stripe payloads and turns every SDK
+ * error into PaymentGatewayFailure, telling an unavailable provider apart
+ * from a rejected request.
+ *
+ * Idempotency keys: the caller's for the creations (customer, payment,
+ * off-session charge, refund), "cancel-{payment}" for a cancellation. The
+ * SDK's HTTP client adds a key of its own to any other POST it retries.
  */
 final class StripePaymentGateway implements PaymentGatewayInterface
 {
+    // Only cards (Apple Pay and Google Pay are cards): a delayed method (SEPA
+    // debit, bank transfer…) would leave the slot unpaid for days (#83).
+    private const PAYMENT_METHOD_TYPES = ['card'];
+
     public function __construct(
-        private readonly StripeClient $stripeClient,
+        private readonly StripeClientProvider $stripe,
     ) {
     }
 
-    public function createCustomer(string $email, string $name): string
+    public function createCustomer(string $email, string $name, ?string $idempotencyKey = null): string
     {
-        $customer = $this->call(fn (): array => $this->stripeClient->createCustomer($email, $name));
+        $customer = $this->call(fn (): StripeObject => $this->stripe->client()->customers->create(
+            ['email' => $email, 'name' => $name],
+            self::options($idempotencyKey),
+        ));
 
         $id = $customer['id'] ?? null;
         if (!is_string($id) || $id === '') {
@@ -33,19 +54,22 @@ final class StripePaymentGateway implements PaymentGatewayInterface
         return $id;
     }
 
+    public function updateCustomer(string $customerId, string $email, string $name, string $phone): void
+    {
+        $this->call(fn (): StripeObject => $this->stripe->client()->customers->update($customerId, ['email' => $email, 'name' => $name, 'phone' => $phone]));
+    }
+
     public function deleteCustomer(string $customerId): void
     {
         try {
-            $this->stripeClient->deleteCustomer($customerId);
-        } catch (StripeApiError $e) {
+            $this->call(fn (): StripeObject => $this->stripe->client()->customers->delete($customerId));
+        } catch (PaymentGatewayFailure $e) {
             // Already deleted (or never existed): nothing left to erase.
-            if ($e->stripeCode === 'resource_missing') {
+            if ($e->providerCode === 'resource_missing') {
                 return;
             }
 
-            throw new PaymentGatewayFailure($e->getMessage(), 0, $e);
-        } catch (\Throwable $e) {
-            throw new PaymentGatewayFailure($e->getMessage(), 0, $e);
+            throw $e;
         }
     }
 
@@ -55,20 +79,23 @@ final class StripePaymentGateway implements PaymentGatewayInterface
             'amount' => $request->amountCents,
             'currency' => $request->currency,
             'customer' => $request->customerId,
-            'automatic_payment_methods[enabled]' => 'true',
-            'setup_future_usage' => 'off_session',
-        ] + $this->metadata($request);
+            'payment_method_types' => self::PAYMENT_METHOD_TYPES,
+            'metadata' => $request->metadata,
+        ];
+        if ($request->savePaymentMethod) {
+            $payload['setup_future_usage'] = 'off_session';
+        }
 
-        $intent = $this->call(fn (): array => $this->stripeClient->createPaymentIntent($payload, $request->idempotencyKey));
+        $intent = $this->call(fn (): StripeObject => $this->stripe->client()->paymentIntents->create($payload, self::options($request->idempotencyKey)));
 
-        return $this->toPaymentIntent($intent, PaymentStatus::REQUIRES_PAYMENT_METHOD);
+        return $this->toPaymentIntent($intent->toArray(), PaymentStatus::REQUIRES_PAYMENT_METHOD);
     }
 
     public function retrievePayment(string $paymentId): PaymentIntent
     {
-        $intent = $this->call(fn (): array => $this->stripeClient->retrievePaymentIntent($paymentId));
+        $intent = $this->call(fn (): StripeObject => $this->stripe->client()->paymentIntents->retrieve($paymentId));
 
-        return $this->toPaymentIntent($intent, PaymentStatus::UNKNOWN);
+        return $this->toPaymentIntent($intent->toArray(), PaymentStatus::UNKNOWN);
     }
 
     public function chargeOffSession(PaymentRequest $request): PaymentIntent
@@ -77,47 +104,53 @@ final class StripePaymentGateway implements PaymentGatewayInterface
             'amount' => $request->amountCents,
             'currency' => $request->currency,
             'customer' => $request->customerId,
-            'confirm' => 'true',
-            'off_session' => 'true',
-        ] + $this->metadata($request);
+            'payment_method_types' => self::PAYMENT_METHOD_TYPES,
+            'confirm' => true,
+            'off_session' => true,
+            'metadata' => $request->metadata,
+        ];
         if ($request->paymentMethodId !== null && $request->paymentMethodId !== '') {
             $payload['payment_method'] = $request->paymentMethodId;
         }
 
         try {
-            $intent = $this->stripeClient->createPaymentIntent($payload, $request->idempotencyKey);
-        } catch (StripeApiError $e) {
+            $intent = $this->stripe->client()->paymentIntents->create($payload, self::options($request->idempotencyKey));
+        } catch (CardException $e) {
             // A declined card or a required authentication is an outcome of the
             // charge, reported with the payment intent Stripe created.
-            if ($e->paymentIntent !== null) {
-                $declined = $this->toPaymentIntent($e->paymentIntent, PaymentStatus::FAILED);
+            $declined = $e->getError()?->payment_intent;
+            if ($declined instanceof StripeObject) {
+                $payment = $this->toPaymentIntent($declined->toArray(), PaymentStatus::FAILED);
 
                 return new PaymentIntent(
-                    $declined->id,
-                    $declined->status === PaymentStatus::REQUIRES_ACTION ? PaymentStatus::REQUIRES_ACTION : PaymentStatus::FAILED,
-                    $declined->clientSecret,
-                    $declined->paymentMethodId,
+                    $payment->id,
+                    $payment->status === PaymentStatus::REQUIRES_ACTION ? PaymentStatus::REQUIRES_ACTION : PaymentStatus::FAILED,
+                    $payment->clientSecret,
+                    $payment->paymentMethodId,
                 );
             }
 
-            throw new PaymentGatewayFailure($e->getMessage(), 0, $e);
-        } catch (\Throwable $e) {
-            throw new PaymentGatewayFailure($e->getMessage(), 0, $e);
+            throw self::failure($e);
+        } catch (ExceptionInterface $e) {
+            throw self::failure($e);
         }
 
-        return $this->toPaymentIntent($intent, PaymentStatus::PROCESSING);
+        return $this->toPaymentIntent($intent->toArray(), PaymentStatus::PROCESSING);
     }
 
     public function cancelPayment(string $paymentId): PaymentIntent
     {
-        $intent = $this->call(fn (): array => $this->stripeClient->cancelPaymentIntent($paymentId));
+        $intent = $this->call(fn (): StripeObject => $this->stripe->client()->paymentIntents->cancel($paymentId, null, self::options('cancel-'.$paymentId)));
 
-        return $this->toPaymentIntent($intent, PaymentStatus::CANCELED);
+        return $this->toPaymentIntent($intent->toArray(), PaymentStatus::CANCELED);
     }
 
     public function refund(string $paymentId, ?string $idempotencyKey = null): Refund
     {
-        $refund = $this->call(fn (): array => $this->stripeClient->createRefund($paymentId, null, $idempotencyKey));
+        $refund = $this->call(fn (): StripeObject => $this->stripe->client()->refunds->create(
+            ['payment_intent' => $paymentId],
+            self::options($idempotencyKey),
+        ));
 
         $id = $refund['id'] ?? null;
         $status = $refund['status'] ?? null;
@@ -131,16 +164,11 @@ final class StripePaymentGateway implements PaymentGatewayInterface
     }
 
     /**
-     * @return array<string, string>
+     * @return array{idempotency_key?: string}
      */
-    private function metadata(PaymentRequest $request): array
+    private static function options(?string $idempotencyKey): array
     {
-        $metadata = [];
-        foreach ($request->metadata as $key => $value) {
-            $metadata[sprintf('metadata[%s]', $key)] = $value;
-        }
-
-        return $metadata;
+        return $idempotencyKey !== null && $idempotencyKey !== '' ? ['idempotency_key' => $idempotencyKey] : [];
     }
 
     /**
@@ -165,16 +193,35 @@ final class StripePaymentGateway implements PaymentGatewayInterface
     }
 
     /**
-     * @param callable(): array<mixed> $request
-     *
-     * @return array<mixed>
+     * @param callable(): StripeObject $request
      */
-    private function call(callable $request): array
+    private function call(callable $request): StripeObject
     {
         try {
             return $request();
-        } catch (\Throwable $e) {
-            throw new PaymentGatewayFailure($e->getMessage(), 0, $e);
+        } catch (ExceptionInterface $e) {
+            throw self::failure($e);
         }
+    }
+
+    /**
+     * Unavailable: network error, rate limit, error on Stripe's side, or a
+     * key Stripe refuses (configuration). Otherwise the request was rejected.
+     */
+    private static function failure(ExceptionInterface $e): PaymentGatewayFailure
+    {
+        $unavailable = $e instanceof ApiConnectionException
+            || $e instanceof RateLimitException
+            || $e instanceof AuthenticationException
+            || $e instanceof PermissionException
+            || ($e instanceof ApiErrorException && ($e->getHttpStatus() === null || $e->getHttpStatus() >= 500));
+        $code = $e instanceof ApiErrorException ? $e->getStripeCode() : null;
+
+        return new PaymentGatewayFailure(
+            $e->getMessage(),
+            providerUnavailable: $unavailable,
+            previous: $e,
+            providerCode: is_string($code) ? $code : null,
+        );
     }
 }

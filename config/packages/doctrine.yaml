@@ -35,6 +35,12 @@ doctrine:
                 dir: '%kernel.project_dir%/src/Booking/Domain/Entity'
                 prefix: 'App\Booking\Domain\Entity'
                 alias: Booking
+            Payment:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Payment/Domain/Entity'
+                prefix: 'App\Payment\Domain\Entity'
+                alias: Payment
             Device:
                 type: attribute
                 is_bundle: false

@@ -16,6 +16,7 @@ final class PaymentIdempotencyTest extends AbstractApiTestCase
 {
     public function testDuplicateIntentReusesTheHold(): void
     {
+        $gateway = $this->useInMemoryPaymentGateway();
         $customer = $this->createCustomer();
         $locker = $this->createLocker();
         $token = $this->tokenFor($customer);
@@ -27,11 +28,13 @@ final class PaymentIdempotencyTest extends AbstractApiTestCase
         ];
 
         $first = $this->authedRequest('POST', '/api/payments/intents', $token, $payload);
-        self::assertSame(Response::HTTP_BAD_REQUEST, $first->getStatusCode());
+        self::assertSame(Response::HTTP_CREATED, $first->getStatusCode());
 
         $second = $this->authedRequest('POST', '/api/payments/intents', $token, $payload);
         self::assertSame(Response::HTTP_OK, $second->getStatusCode());
         self::assertTrue($second->toArray()['idempotentReuse'] ?? false);
+        self::assertSame($first->toArray()['clientSecret'], $second->toArray()['clientSecret']);
+        self::assertCount(1, $gateway->callsTo('createPayment'));
 
         $this->em->clear();
         $count = (int) $this->em->getRepository(Reservation::class)
