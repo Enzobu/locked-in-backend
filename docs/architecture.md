@@ -11,7 +11,7 @@ Le backend est un **monolithe modulaire** avec un découpage hexagonal léger. L
 | `Identity` | Comptes, authentification, JWT, RGPD | `User`, `Customer`, `Address`, `AccountToken` (jetons à usage unique envoyés par email), `RefreshToken` et service `RefreshTokens` (sessions, #67), cas d'usage `RegisterCustomer`, `VerifyCustomerEmail`, `ResendEmailVerification`, `RequestPasswordReset`, `ResetPassword`, `ChangeCustomerPassword`, `UpdateCustomerProfile`, `ConfirmCustomerEmailChange`, `AdminChangeCustomerEmail`, `DeleteCustomerAccount`, `AnonymizeCustomer`, `ExportCustomerData`, `PurgeDeactivatedCustomers`, `SetCustomerPassword`, `CreateBackOfficeUser`, `UpdateBackOfficeUser` et `ChangeAccountActivation`, port `AccountMailerInterface` et son adapter Symfony Mailer, port `PaymentCustomerProfileSyncInterface` (implémenté par `PaymentCustomerProfileSync` dans `Payment`), périmètre admin `AdminScope`, ressources API `Customer`, `Password`, `Session` et `BackOfficeUser` (DTO), ressources admin `AdminCustomer`, `AdminUser`, `AdminPassword` et `AdminSession`, commande de purge, user checker, garde du type de compte et de la version de session JWT, handler d'échec de login, limiteur des endpoints publics |
 | `Catalog` | Offre de casiers | `Company`, `LockerBay` (et son adresse `LockerBayAddress`), `Locker`, `Specification`, `LockerStatus`, port `LockerAvailabilityInterface` (disponibilité lue chez `Booking`, #94), interfaces de persistance (`Company`, `LockerBay`, `Locker`, `Specification`), cas d'usage `CreateCompany`, `UpdateCompany`, `CreateLockerBay`, `UpdateLockerBay`, `ChangeLockerBaySettings`, `CreateLocker` et `UpdateLocker`, ressources API en lecture seule `LockerBay` (recherche et stock, #94), `LockerBayAvailability`, `Locker` et `Specification` (DTO), requête agrégée `LockerBayCatalogQuery`, ressources admin `AdminCompany`, `AdminLockerBay` et `AdminLocker` |
 | `Booking` | Réservations | `Reservation` (transitions d'état), `ReservationStatus`, tarification, disponibilité (`ReservationAvailabilityChecker`, et `CatalogLockerAvailability` qui implémente le port de `Catalog`), synchronisation du statut des casiers, cas d'usage `CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`, `CompleteEndedReservations`, `RetryOvertimeCharges`, `SettleOvertime`, `OpenReservationLocker`, services `ReservationCloser`, `OvertimeCharger` et `PendingPaymentCanceller`, notifications du client `ReservationNotifier` et cas d'usage `SendReservationReminders` (rappels de fin, #93), ports `BookingMailerInterface` (emails, #90) et `BookingPushNotifierInterface` (push, #93) avec leurs adapters, politique d'accès au casier `LockerAccessPolicy`, ressource API `Reservation` (DTO et actions `cancel`, `open`, `close`, `overtime-payment`), commandes et planning des tâches du cycle de vie (`ReservationMaintenanceSchedule`), ressources admin `AdminReservation` et `AdminDashboard` (tableau de bord, lecture multi-modules) |
-| `Payment` | Paiement Stripe | port `PaymentGatewayInterface` et son adapter Stripe, `PaymentCustomerProfileSync` (implémente le port `Identity` de synchronisation du profil via le port de paiement), enums `PaymentStatus` et `RefundStatus`, cas d'usage `CreatePaymentIntent`, `HandlePaymentEvent` et `HandleRefundEvent`, ressource API `PaymentIntent` (DTO), limiteur de création de paiement, contrôleur du webhook |
+| `Payment` | Paiement Stripe | port `PaymentGatewayInterface` et son adapter sur `stripe/stripe-php`, `PaymentCustomerProfileSync` (implémente le port `Identity` de synchronisation du profil via le port de paiement, #78), enums `PaymentStatus`, `RefundStatus` et `DisputeStatus`, politique de montant minimum `PaymentAmountPolicy`, entité `ProcessedPaymentEvent` (déduplication du webhook), cas d'usage `CreatePaymentIntent`, `HandlePaymentEvent`, `HandleRefundEvent` et `HandleDisputeEvent`, ressource API `PaymentIntent` (DTO), limiteur de création de paiement, contrôleur du webhook (voir [Paiement Stripe](#paiement-stripe-83-82)) |
 | `Device` | Pilotage physique des casiers | `LockerDevice` (carte d'une baie, #70), `LockerAction`, `LockerEvent`, `LockerActionStatus`, port `LockerGatewayInterface` (résultat `LockerCommandOutcome`), cas d'usage `OpenLocker`, `RecordRefusedOpening`, `RecordLockerEvent`, `RecordDeviceSeen`, `RegisterLockerDevice`, `WireLockerDoor`, `AuthenticateDevice`, `RotateDeviceSecret` et `RevokeDeviceCredentials` (secrets des cartes, #71), `RecordDoorEvent` et `DetectOfflineDevices` (portes et présence, #72), ressources admin `AdminLockerDevice` (dont rotation et révocation du secret), `AdminLockerDoor` (câblage d'un casier sur une porte), `AdminLockerAction` et `AdminLockerEvent` (lecture), passerelle WebSocket et serveur WebSocket des cartes (`app:locker:ws-server`, voir [locker-websocket.md](locker-websocket.md)). Pas de ressource API : l'ouverture est exposée par `Booking` (#58) |
 | `Notification` | Notifications push (#93) | `PushDevice` (jeton FCM d'un appareil du client), `NotificationPreferences` (catégories acceptées), port `PushGatewayInterface` et son adapter Firebase Cloud Messaging (`FcmPushGateway`), cas d'usage `RegisterPushDevice`, `UnregisterPushDevice`, `UpdateNotificationPreferences` et `SendPushNotification` (mise en file, livraison par `DeliverPushNotification`), ressources API `PushDevice` et `NotificationPreferences`. Le contenu des notifications vient des modules métier (`Booking`), voir [notifications.md](notifications.md) |
 | `Shared` | Briques communes (horloge, exceptions, types) | `TransactionManagerInterface` et son implémentation Doctrine, listener `ResponseStatus` (statut HTTP qui dépend du résultat), `PaginatedCollection` (pagination API Platform d'une requête Doctrine, filtres de requête), route de santé `GET /health` (`HealthController`, #80) |
@@ -122,8 +122,8 @@ Mis en place par #105.
 - **Transactions** : un cas d'usage qui doit verrouiller puis écrire (création d'une réservation : verrou du casier, contrôle de chevauchement, enregistrement) passe par `Shared/Application/Transaction/TransactionManagerInterface`, implémentée avec `EntityManager::wrapInTransaction()`.
 - **Appels entre modules** : `CreatePaymentIntent` (`Payment`) appelle le cas d'usage `CreateReservation` (`Booking`) ; les cas d'usage de `Booking` qui encaissent, remboursent ou annulent un paiement utilisent le port `PaymentGatewayInterface` et `PaymentCustomerResolver` de `Payment` ; `HandlePaymentEvent` (`Payment`) utilise `LockerStateService` (`Booking`). Seuls `Domain` et `Application` sont utilisés (règle 3).
 - **Propriétaire** : le provider et les processors ne chargent que les réservations du client courant (404 sinon) ; l'ancienne extension Doctrine `ReservationOwnerExtension` est supprimée.
-- **Webhook** : `StripeWebhookController` vérifie la signature, puis délègue au cas d'usage `HandlePaymentEvent` (`payment_intent.*`) ou `HandleRefundEvent` (`charge.refunded`, `refund.*`).
-- **Tests** : `tests/Double/InMemoryPaymentGateway` remplace Stripe ; un test fonctionnel l'installe avec `static::getContainer()->set(PaymentGatewayInterface::class, …)`.
+- **Webhook** : `StripeWebhookController` vérifie la signature, déduplique l'événement, puis délègue au cas d'usage `HandlePaymentEvent` (`payment_intent.*`), `HandleRefundEvent` (`charge.refunded`, `refund.*`) ou `HandleDisputeEvent` (`charge.dispute.*`). Détails dans [Paiement Stripe](#paiement-stripe-83-82).
+- **Tests** : `tests/Double/InMemoryPaymentGateway` remplace Stripe ; un test fonctionnel l'installe avec `static::getContainer()->set(PaymentGatewayInterface::class, …)`. L'adapter Stripe lui-même est testé avec `tests/Double/Payment/FakeStripeHttpClient`, qui remplace la couche HTTP du SDK. `postStripeEvent()` (`AbstractApiTestCase`) envoie au webhook un événement signé comme le fait Stripe.
 
 ### Lecture des réservations (`Booking`)
 
@@ -141,7 +141,7 @@ Mis en place par #77, pour que l'application mobile lise une page de réservatio
                  POST /api/payments/intents
                             │
                             ▼
-   expiration (30 min) ◄── PENDING ──► annulation (cancel) ou échec du paiement ──► CANCELLED
+   expiration (30 min) ◄── PENDING ──► annulation (cancel) ou paiement annulé ──► CANCELLED
           │                   │ paiement réussi (webhook)
           ▼                   ▼
        EXPIRED            CONFIRMED ──► annulation (remboursée avant startsAt) ──► CANCELLED
@@ -158,6 +158,8 @@ Mis en place par #77, pour que l'application mobile lise une page de réservatio
 - **Concurrence** : `SELECT … FOR UPDATE` sur la ligne du casier pendant le contrôle et l'insertion (`CreateReservation`). `ReservationConcurrencyTest` lance trois réservations du même créneau dans trois processus : une seule passe.
 - **Index** : `(locker_id, starts_at, ends_at)` pour le chevauchement, `(status, ends_at)` et `(status, created_at)` pour les tâches planifiées.
 - **Dépassement impayé** : un client dont un dépassement est dû ne peut plus réserver (402, voir plus bas).
+- **CGU et consentement** (#92) : il faut avoir accepté la version en vigueur des documents légaux (403 sinon) et envoyer `offSessionConsent: true` (422 sinon), voir [CGU, CGV et consentement](#cgu-cgv-et-consentement-92).
+- **Échec de Stripe** (#83) : la réservation est annulée aussitôt et le créneau libéré ; 503 (avec `Retry-After`) si Stripe est indisponible, 502 s'il a refusé la demande. Le message de Stripe n'est jamais renvoyé.
 
 ### Annulation (#76)
 
@@ -180,7 +182,7 @@ Le casier est libéré dans tous les cas, et le client reçoit l'email `reservat
 - **Heure serveur uniquement** : la date de fin envoyée par le client n'est plus lue.
 - `ACTIVE` : fin maintenant, dépassement facturé après 5 minutes de grâce, par tranches de 15 minutes (`ReservationPricingService`). `CONFIRMED` (casier jamais ouvert) : fin à `min(maintenant, endsAt)`, jamais de dépassement.
 - **Idempotent** : clôturer une réservation déjà `COMPLETED` la renvoie telle quelle, sans nouveau débit. `CANCELLED`, `EXPIRED` ou `PENDING` : 409.
-- **Débit du dépassement** (`OvertimeCharger`) : hors session, sur le moyen de paiement du paiement initial (`paymentMethodId`, enregistré par le webhook `payment_intent.succeeded`, ou relu chez Stripe pour une réservation plus ancienne), avec la clé d'idempotence `overtime-{id}` puis `overtime-{id}-{n}` pour les tentatives suivantes (Stripe garde le résultat d'une clé, refus compris).
+- **Débit du dépassement** (`OvertimeCharger`) : seulement si le client y a consenti à la réservation (#92, sinon le dépassement est dû et se paie dans l'app) ; un dépassement de moins de 0,50 € n'est pas facturé (#83). Hors session, sur le moyen de paiement du paiement initial (`paymentMethodId`, enregistré par le webhook `payment_intent.succeeded`, ou relu chez Stripe pour une réservation plus ancienne), avec la clé d'idempotence `overtime-{id}` puis `overtime-{id}-{n}` pour les tentatives suivantes (Stripe garde le résultat d'une clé, refus compris).
 - **Réponse toujours 200** une fois la réservation clôturée : `overtimePaymentStatus` et `overtimeOutstanding` disent si le dépassement est payé. L'ancien 402 avec la réservation déjà clôturée est supprimé, et aucun message d'erreur Stripe n'est renvoyé.
 - Le casier est libéré (`LockerStateService`).
 
@@ -214,11 +216,59 @@ Toutes les erreurs suivent le format API Platform (`application/problem+json`, m
 |---|---|
 | 400 | Casier inconnu, corps invalide |
 | 402 | Nouvelle réservation refusée : dépassement impayé |
-| 403 | Clôture d'une réservation d'un autre client ; ouverture d'une réservation non payée |
+| 403 | Clôture d'une réservation d'un autre client ; ouverture d'une réservation non payée ; nouvelle réservation avant l'acceptation des documents légaux en vigueur |
 | 404 | Réservation inconnue ou d'un autre client (annulation, paiement du dépassement, ouverture) |
 | 409 | Créneau pris, casier indisponible, transition interdite, rien à payer |
-| 422 | Fenêtre invalide (ordre, passé, plus de 90 jours, durée hors bornes) |
-| 503 | Stripe indisponible pour le paiement du dépassement |
+| 422 | Fenêtre invalide (ordre, passé, plus de 90 jours, durée hors bornes) ; `offSessionConsent` absent ou faux |
+| 502 | Stripe a refusé la création du paiement (le créneau est libéré) |
+| 503 | Stripe indisponible (création du paiement, paiement du dépassement) |
+
+## Paiement Stripe (#83, #82)
+
+### Adapter (`stripe/stripe-php`, #83)
+
+- **SDK officiel** : `StripePaymentGateway` implémente le port `PaymentGatewayInterface` avec `stripe/stripe-php`. Le client SDK est construit au premier appel par `StripeClientProvider` (l'application démarre sans clé : tests, CI).
+- **Version d'API épinglée** : `StripeClientProvider::API_VERSION` (`2026-11-18.endive`), envoyée dans `Stripe-Version`. Un test échoue quand le SDK passe à une autre version : relire les payloads et la version du point de terminaison du webhook, puis déplacer l'épingle. **Le point de terminaison du webhook doit utiliser la même version** (tableau de bord Stripe).
+- **Réseau** : 5 s pour la connexion, 20 s par requête, 2 nouvelles tentatives (erreurs réseau, 409, 429, 5xx) faites par le SDK.
+- **Idempotence** : chaque création porte une clé. Client `customer-{id}-{empreinte de l'email et du nom}` (Stripe refuse une clé réutilisée avec d'autres paramètres), paiement initial `pi-resv-{id}`, dépassement `overtime-{id}` puis `overtime-{id}-{n}`, paiement du dépassement dans l'app idem, remboursement `refund-{id}`, annulation `cancel-{paiement}`. Le client HTTP du SDK ajoute sa propre clé à tout autre POST qu'il retente.
+- **Erreurs** : toute erreur du SDK devient `PaymentGatewayFailure`, avec `providerUnavailable` (réseau, 429, 5xx, clé refusée ou absente) et `providerCode` (code Stripe). Le message technique va dans les logs, jamais au client. Un refus de carte au débit hors session est un résultat (`failed` ou `requires_action`), pas une erreur.
+- **Moyens de paiement** : `payment_method_types: ['card']` (Apple Pay et Google Pay sont des cartes). Plus de `automatic_payment_methods` : un moyen différé (prélèvement SEPA, virement) laisserait un créneau impayé pendant des jours alors que l'app le considère payé.
+- **Enregistrement de la carte** : `setup_future_usage=off_session` n'est envoyé qu'avec le consentement du client (`PaymentRequest::$savePaymentMethod`, #92).
+- **Montant minimum** (`PaymentAmountPolicy`, 0,50 €, le minimum de Stripe en euros) : une réservation moins chère est facturée 0,50 € (montant renvoyé dans `amountCents` et affiché par la feuille de paiement) ; un dépassement de moins de 0,50 € n'est pas facturé.
+- **Création du paiement** (`CreatePaymentIntent`) : le créneau est réservé, puis le paiement créé. Si Stripe échoue, la réservation est annulée aussitôt (`failPayment`) et le créneau libéré : plus de réservation `PENDING` orpheline jusqu'à l'expiration. Une réservation `PENDING` identique est réutilisée ; si son identifiant de paiement n'a jamais été enregistré (arrêt entre l'appel à Stripe et l'enregistrement), le paiement est redemandé avec la même clé et Stripe renvoie le même.
+- **Profil** (#78) : `PaymentCustomerProfileSync` implémente le port `Identity` `PaymentCustomerProfileSyncInterface` avec `PaymentGatewayInterface::updateCustomer()` (email, nom, téléphone ; une valeur vide efface le champ chez Stripe). Un échec est journalisé sans être propagé.
+
+### Webhook (#82)
+
+`POST /api/stripe/webhook`, `StripeWebhookController` :
+
+1. **Authentification** (`StripeWebhookVerifier`, SDK) : HMAC-SHA256 de `{t}.{corps}` avec le secret du point de terminaison, comparé en temps constant à **chaque** signature `v1` de l'en-tête (Stripe signe avec l'ancien et le nouveau secret pendant leur rotation). L'horodatage `t` doit être à moins de **5 minutes** de l'heure du serveur : un événement capturé n'est pas rejouable. Échec : 400 `Invalid webhook signature.`, détail dans les logs.
+2. **Format** : `id`, `type` et `data.object` obligatoires (400 sinon). Les types non traités sont acquittés (200, `ignored: true`) sans être enregistrés.
+3. **Déduplication** (`PaymentEventDeduplicator`) : l'identifiant de l'événement est inséré dans `processed_payment_event` (clé primaire, `INSERT IGNORE`) **dans la même transaction** que son traitement. Un événement déjà traité est acquitté (`duplicate: true`) sans effet ; deux livraisons simultanées s'attendent sur la clé. Si le traitement échoue, rien n'est enregistré et la réponse est 500 : Stripe livre l'événement à nouveau.
+4. **Traitement** :
+   - `payment_intent.succeeded` : montant reçu (`amount_received`) et devise comparés à la réservation. Paiement initial différent : la réservation n'est pas confirmée, elle est annulée et le paiement remboursé ; dépassement différent : il n'est pas marqué payé. Les deux sont journalisés en `critical`. Sinon, transitions gardées comme avant (un paiement tardif ne ressuscite pas une réservation annulée ou expirée, il est remboursé).
+   - `payment_intent.payment_failed` : un échec de carte est rattrapable sur le même paiement. La réservation reste `PENDING` (statut de paiement mis à jour) jusqu'au paiement, à l'annulation ou à l'expiration. Un échec arrivé après la réussite (Stripe ne garantit pas l'ordre) est ignoré.
+   - `payment_intent.canceled` : la réservation non commencée est annulée.
+   - `charge.refunded`, `refund.*` : remboursements (#76).
+   - `charge.dispute.*` : litige (rétrofacturation) enregistré sur la réservation (`disputeStatus`, `disputeId`) et journalisé en `warning`. La réponse se fait depuis le tableau de bord Stripe.
+5. **Index** : `payment_intent_id` et `overtime_payment_intent_id` (recherche de la réservation d'un paiement).
+
+## CGU, CGV et consentement (#92)
+
+- **Documents** (`LegalDocument`) : conditions générales d'utilisation (`terms_of_service`), conditions générales de vente (`terms_of_sale`, qui décrivent le débit du dépassement sur la carte enregistrée) et politique de confidentialité (`privacy_policy`).
+- **Versions en vigueur** : paramètre `app.legal_documents` de `config/services.yaml`, une version (date de publication) et une URL par document (`LEGAL_DOCUMENTS_BASE_URL` + chemin). **Publier une nouvelle version** : changer la date dans `app.legal_documents` ; chaque client devra l'accepter avant sa prochaine réservation.
+- **Preuve** : table `legal_acceptance` (client, document, version, date), en ajout seul. L'historique est gardé, y compris après l'anonymisation du compte : c'est la preuve du consentement derrière les débits passés.
+
+| Endpoint | Rôle |
+|---|---|
+| `GET /api/legal/documents` | Public. Version et URL de chaque document en vigueur |
+| `POST /api/register` | `acceptedLegalVersions` obligatoire : `{"terms_of_service": "2026-12-11", "terms_of_sale": "2026-12-11", "privacy_policy": "2026-12-11"}`. 422 si un document manque ou n'est pas dans sa version en vigueur (l'app doit recharger les documents). Les acceptations sont enregistrées avec le compte |
+| `GET /api/customers/me/legal-acceptances` | Pour chaque document : version en vigueur, version acceptée, date, `upToDate` ; `upToDate` global |
+| `POST /api/customers/me/legal-acceptances` | `{"acceptedVersions": {…}}` : accepte les versions en vigueur (422 sinon), renvoie l'état |
+| `POST /api/payments/intents` | 403 tant qu'un document n'est pas accepté dans sa version en vigueur ; `offSessionConsent: true` obligatoire (422 sinon) |
+
+- **Consentement au débit du dépassement** : demandé à chaque réservation (`offSessionConsent`), enregistré sur la réservation (`offSessionConsentAt`, `offSessionConsentTermsVersion` : la version des CGV en vigueur). Sans lui, la carte n'est pas enregistrée pour un usage hors session et `OvertimeCharger` ne débite pas : le dépassement est dû et se paie dans l'app (`overtime-payment`).
+- **Pas de blocage à la connexion** : seule la réservation est bloquée. L'app lit `GET /api/customers/me/legal-acceptances` au démarrage et affiche les nouvelles versions à accepter.
 
 ## Suppression de compte et export des données (RGPD, #66)
 
@@ -328,7 +378,7 @@ Contrat pour les clients (app mobile, front du back office) :
   - **Unicité : 409, pas 422.** 422 reste réservé au format de la requête (erreurs par champ du validateur) ; une adresse déjà prise dépend de l'état du serveur, c'est un conflit (même choix que l'API admin). Le contrôle est refait à la confirmation (une inscription a pu prendre l'adresse entre-temps : 409 et le changement en attente est annulé), et l'index unique tranche les requêtes concurrentes. Le 409 révèle qu'une adresse a un compte, mais seulement à un client connecté qui a donné son mot de passe, et limité : risque accepté.
   - **Par un admin** (`PATCH /api/admin/customers/{id}`, cas du client qui a perdu sa boîte) : l'email est remplacé tout de suite mais redevient non vérifié ; la nouvelle adresse reçoit un lien `verify_email` et le client ne peut plus se connecter avant de l'avoir utilisé. Sessions révoquées, ancienne adresse prévenue.
 - **Téléphone** (#78) : facultatif, format international E.164 (`+33612345678`). Espaces, points, tirets, parenthèses et préfixe `00` sont acceptés et retirés ; un numéro national (`06…`) est refusé (422), faute de pays par défaut fiable. Une chaîne vide efface le numéro. Exposé par `GET /api/customers/me`, l'export RGPD et l'API admin (lecture).
-- **Synchronisation Stripe** (#78) : un changement de nom, de téléphone ou d'email (une fois confirmé) est recopié sur le client Stripe par le port `PaymentCustomerProfileSyncInterface`, si le client en a déjà un (sinon il est créé avec le profil courant au premier paiement). Au mieux : le profil local fait foi, l'appel suit l'enregistrement et un échec Stripe est journalisé sans faire échouer la requête ; le changement suivant renvoie tout le profil.
+- **Synchronisation Stripe** (#78) : un changement de nom, de téléphone ou d'email (une fois confirmé) est recopié sur le client Stripe par le port `PaymentCustomerProfileSyncInterface` (implémenté par `PaymentCustomerProfileSync`, voir [Paiement Stripe](#paiement-stripe-83-82)), si le client en a déjà un (sinon il est créé avec le profil courant au premier paiement). Au mieux : le profil local fait foi, l'appel suit l'enregistrement et un échec Stripe est journalisé sans faire échouer la requête ; le changement suivant renvoie tout le profil.
 - **`birthDate` facultative** (#60) : le service n'en a pas besoin et une date déclarée ne prouve rien, donc pas de contrôle d'âge (la majorité relève des CGU). Si elle est fournie : date passée, après le 1er janvier 1900.
 - **Langue des emails** : `locale` (`fr`, `en`, `de`, `it`) à l'inscription (sinon `Accept-Language`, sinon `fr`) et dans `PATCH /api/customers`, exposée par `GET /api/customers/me`. Les messages d'erreur de l'API restent en anglais (`default_locale: en`).
 
@@ -479,18 +529,18 @@ Autres écarts non détectables par deptrac :
 
 | Fichier | Rôle |
 |---|---|
-| `config/packages/doctrine.yaml` | Un mapping par module (`Identity`, `Catalog`, `Booking`, `Device`) pointant sur `src/<Module>/Domain/Entity` |
+| `config/packages/doctrine.yaml` | Un mapping par module (`Identity`, `Catalog`, `Booking`, `Payment`, `Device`) pointant sur `src/<Module>/Domain/Entity` |
 | `config/packages/api_platform.yaml` | `mapping.paths` : uniquement les dossiers `Infrastructure/Api/Resource` des modules qui exposent une API (`Device` n'en a plus) |
 | `config/routes.yaml` | Un import d'attributs par dossier `Infrastructure/Controller` (`Payment`, seul module qui garde un contrôleur : le webhook Stripe) |
 | `config/packages/rate_limiter.yaml` | Limiteurs des endpoints publics du compte, de confirmation par mot de passe, de création de paiement et d'ouverture de casier (voir [Limitation de débit](#limitation-de-débit-62)) |
 | `config/packages/mailer.yaml`, `messenger.yaml`, `translation.yaml` | Envoi des emails, worker et langues (voir [emails.md](emails.md)) |
 | `compose.yml` (service `scheduler`) | Worker des tâches planifiées du cycle de vie des réservations (`scheduler_reservations`) |
-| `config/services.yaml` | Autoconfiguration de `src/` (sauf les objets du serveur WebSocket construits sur la boucle d'événements), alias des ports `LockerGatewayInterface` (faux en mémoire en `when@test`) et `PaymentGatewayInterface` (adapter Stripe) |
+| `config/services.yaml` | Autoconfiguration de `src/` (sauf les objets du serveur WebSocket construits sur la boucle d'événements), alias des ports `LockerGatewayInterface` (faux en mémoire en `when@test`) et `PaymentGatewayInterface` (adapter Stripe), clés Stripe (`StripeClientProvider`, `StripeWebhookVerifier`), versions des documents légaux (`app.legal_documents`, #92) |
 | `config/packages/security.yaml` | Providers sur `App\Identity\Domain\Entity\User` et `Customer`, firewalls client et admin, hiérarchie de rôles (voir [Authentification](#authentification)) |
 
 ## Ajouter du code
 
-- Une nouvelle entité va dans `src/<Module>/Domain/Entity`. Si elle appartient à un module qui n'a pas encore d'entité (`Payment`, `Shared`), ajouter le mapping Doctrine correspondant.
+- Une nouvelle entité va dans `src/<Module>/Domain/Entity`. Si elle appartient à un module qui n'a pas encore d'entité (`Shared`), ajouter le mapping Doctrine correspondant.
 - Un nouveau cas d'usage va dans `src/<Module>/Application/<CasDUsage>/`, une classe par cas d'usage avec sa commande, sans type HTTP.
 - Un nouvel endpoint suit le [modèle de référence](#modèle-dapi-référence--identity) : ressource DTO, DTO d'entrée validé, provider ou processor qui appelle le cas d'usage.
 - Un appel à un système externe passe par une interface dans `Domain/Port` et une implémentation dans `Infrastructure`.

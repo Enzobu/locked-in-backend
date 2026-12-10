@@ -45,8 +45,10 @@ versionné à la racine et qui a été supprimé).
   même changement. Elle ne doit que diminuer : le nouveau code ne doit pas y
   ajouter d'entrée. Après avoir corrigé des erreurs, `make phpstan-baseline` la
   régénère. Principales familles : nullabilité des propriétés d'entités
-  (`doctrine.columnType`), appels Faker dans les fixtures, types de tableaux du
-  client Stripe.
+  (`doctrine.columnType`), appels Faker dans les fixtures (les entrées du
+  client Stripe maison ont disparu avec lui, #83).
+- **Mémoire** : `phpunit.dist.xml` relève `memory_limit` à 512M : la suite
+  dépasse les 128M par défaut du CLI depuis l'ajout du SDK Stripe (#83).
 
 ## `composer audit` et version de PHP (#68)
 

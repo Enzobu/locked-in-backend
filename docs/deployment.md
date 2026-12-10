@@ -202,5 +202,6 @@ message en cours sur `SIGTERM` avant de s'arrêter.
 - Créer les VM de staging et de production, les DNS et les fichiers d'environnement.
 - Sauvegardes de la base (par exemple `mariadb-dump` quotidien depuis l'hôte, copié hors de la VM) et test de restauration.
 - Supervision externe de `https://<domaine>/health` et alertes.
-- Webhook Stripe : déclarer `https://<domaine>/api/stripe/webhook` dans le tableau de bord Stripe et reporter son secret dans `STRIPE_WEBHOOK_SECRET`.
+- Webhook Stripe : déclarer `https://<domaine>/api/stripe/webhook` dans le tableau de bord Stripe et reporter son secret dans `STRIPE_WEBHOOK_SECRET`, **avec la version d'API `2026-11-18.endive`** (celle épinglée par `StripeClientProvider::API_VERSION`, #83) et au moins les événements `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `charge.refunded`, `refund.updated`, `refund.failed` et `charge.dispute.*` (#82). L'horloge du serveur doit être juste (NTP) : un événement signé à plus de 5 minutes d'écart est refusé.
+- Documents légaux (#92) : `LEGAL_DOCUMENTS_BASE_URL` pointe sur les pages publiées des CGU, CGV et politique de confidentialité (`/terms-of-service`, `/terms-of-sale`, `/privacy-policy`). Une nouvelle version se publie en changeant sa date dans `app.legal_documents` (`config/services.yaml`), puis en déployant.
 - Transport d'email réel (`MAILER_DSN`, fournisseur et DNS SPF/DKIM, voir `docs/emails.md`).

@@ -167,7 +167,7 @@ palier avec ses tests :
 | Statut casier synchronisé (OCCUPIED/RESERVED/AVAILABLE) | ✅ | `LockerStateService` |
 | Expiration auto des holds non payés | ✅ | commande `app:reservations:expire` |
 | Webhook Stripe robuste (confirm/échec, idempotent, signature) | ✅ | `ApiStripePaymentController::webhook` via lifecycle |
-| Idempotence paiement (réutilisation hold + Idempotency-Key) | ✅ | `findReusablePending`, `StripeClient` |
+| Idempotence paiement (réutilisation hold + Idempotency-Key) | ✅ | `findReusablePending`, `StripePaymentGateway` (`stripe/stripe-php`, #83) |
 | Changement de mot de passe | ✅ | `POST /api/customers/me/password` |
 | Anti-contournement du garde via `PATCH` (reschedule re-validé) | ✅ | `ReservationPatchProcessor` |
 | Rate limiting login + register (429) | ✅ | `login_throttling`, limiteur `registration`, `ApiAuthenticationFailureHandler` |
