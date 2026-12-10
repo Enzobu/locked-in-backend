@@ -2,17 +2,7 @@
 
 namespace App\Identity\Domain\Entity;
 
-use ApiPlatform\Metadata\ApiResource;
-use ApiPlatform\Metadata\Delete;
-use ApiPlatform\Metadata\Get;
-use ApiPlatform\Metadata\GetCollection;
-use ApiPlatform\Metadata\Patch;
-use ApiPlatform\Metadata\Post;
-use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use App\Booking\Domain\Entity\Reservation;
-use App\Identity\Infrastructure\Controller\ApiCustomerMeController;
-use App\Identity\Infrastructure\Controller\ApiCustomerUpdateController;
-use App\Identity\Infrastructure\Controller\ApiRegisterController;
 use App\Identity\Infrastructure\Doctrine\Repository\CustomerRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -21,47 +11,6 @@ use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
 #[ORM\Entity(repositoryClass: CustomerRepository::class)]
-#[ApiResource(operations: [
-    new Get(
-        uriTemplate: '/customers/me',
-        controller: ApiCustomerMeController::class,
-        name: 'api_customer_me',
-        read: false,
-        output: false,
-        openapi: new OpenApiOperation(
-            summary: 'Get current authenticated customer profile',
-            description: 'Returns the profile of the customer associated with the JWT token.',
-        ),
-    ),
-    new Get(),
-    new GetCollection(),
-    new Post(),
-    new Patch(
-        uriTemplate: '/customers',
-        controller: ApiCustomerUpdateController::class,
-        read: false,
-        deserialize: false,
-        security: "is_granted('ROLE_CUSTOMER')",
-        output: false,
-        openapi: new OpenApiOperation(
-            summary: 'Update current authenticated customer profile',
-            description: 'Updates the customer linked to the JWT token without requiring a customer id in the URL.',
-        ),
-    ),
-    new Delete(),
-    new Post(
-        uriTemplate: '/register',
-        controller: ApiRegisterController::class,
-        name: 'api_customer_register',
-        read: false,
-        deserialize: false,
-        output: false,
-        openapi: new OpenApiOperation(
-            summary: 'Register a customer',
-            description: 'Public registration endpoint for customer application users.',
-        ),
-    ),
-])]
 #[ORM\UniqueConstraint(name: 'UNIQ_CUSTOMER_EMAIL', fields: ['email'])]
 #[ORM\HasLifecycleCallbacks]
 class Customer implements UserInterface, PasswordAuthenticatedUserInterface

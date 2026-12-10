@@ -2,6 +2,7 @@
 
 namespace App\Device\Domain\Entity;
 
+use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use App\Booking\Domain\Entity\Reservation;
 use App\Catalog\Domain\Entity\Locker;
@@ -35,7 +36,9 @@ class LockerAction
     #[ORM\ManyToOne]
     private ?User $requestedByUser = null;
 
+    // Customer is no longer an API resource (#103): it has no IRI and must not be embedded.
     #[ORM\ManyToOne]
+    #[ApiProperty(readable: false, writable: false)]
     private ?Customer $requestedByCustomer = null;
 
     #[ORM\Column]

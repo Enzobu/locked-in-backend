@@ -45,7 +45,8 @@ class Reservation
 
     #[ORM\ManyToOne(inversedBy: 'reservations')]
     #[ORM\JoinColumn(nullable: false)]
-    #[ApiProperty(writable: false)]
+    // Customer is no longer an API resource (#103): it has no IRI and must not be embedded.
+    #[ApiProperty(readable: false, writable: false)]
     private ?Customer $customer = null;
 
     #[ORM\ManyToOne(inversedBy: 'reservations')]

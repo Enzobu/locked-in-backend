@@ -2,16 +2,15 @@
 
 namespace App\Identity\Domain\Entity;
 
-use ApiPlatform\Metadata\ApiResource;
 use App\Catalog\Domain\Entity\Company;
 use App\Identity\Infrastructure\Doctrine\Repository\AddressRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Symfony\Component\Serializer\Annotation\Ignore;
 
 #[ORM\Entity(repositoryClass: AddressRepository::class)]
-#[ApiResource]
 class Address
 {
     #[ORM\Id]
@@ -40,13 +39,17 @@ class Address
     #[Groups(['locker_bay:read'])]
     private ?string $complement = null;
 
+    // Address is embedded in other resources (Company, LockerBay): never expose
+    // its owner or the reverse side of the Company relation.
     #[ORM\ManyToOne(inversedBy: 'addresses')]
+    #[Ignore]
     private ?Customer $customer = null;
 
     /**
      * @var Collection<int, Company>
      */
     #[ORM\OneToMany(targetEntity: Company::class, mappedBy: 'address')]
+    #[Ignore]
     private Collection $companies;
 
     public function __construct()
