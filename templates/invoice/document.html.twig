@@ -1,0 +1,98 @@
+{# Invoice or credit note (#91), rendered as a PDF by InvoicePdfRenderer. French only. #}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ title }}</title>
+    <style>
+        @page { margin: 18mm 16mm; }
+        body { font-family: 'DejaVu Sans', sans-serif; font-size: 9.5pt; color: #1f2937; }
+        h1 { font-size: 18pt; margin: 0 0 4mm; }
+        .muted { color: #6b7280; }
+        .parties { width: 100%; margin: 6mm 0 8mm; border-collapse: collapse; }
+        .parties td { width: 50%; vertical-align: top; padding: 0; }
+        .label { font-size: 8pt; text-transform: uppercase; letter-spacing: .05em; color: #6b7280; margin-bottom: 1.5mm; }
+        table.lines { width: 100%; border-collapse: collapse; margin-top: 4mm; }
+        table.lines th { text-align: left; font-size: 8pt; color: #6b7280; border-bottom: 1px solid #d1d5db; padding: 2mm 1.5mm; }
+        table.lines td { border-bottom: 1px solid #e5e7eb; padding: 2.5mm 1.5mm; vertical-align: top; }
+        .num { text-align: right; white-space: nowrap; }
+        table.totals { margin-top: 5mm; margin-left: auto; border-collapse: collapse; }
+        table.totals td { padding: 1.2mm 1.5mm; }
+        table.totals tr.total td { font-weight: bold; border-top: 1px solid #1f2937; font-size: 11pt; }
+        .notes { margin-top: 9mm; font-size: 8.5pt; }
+        .notes p { margin: 0 0 1.5mm; }
+        .footer { position: fixed; bottom: -8mm; left: 0; right: 0; font-size: 7.5pt; color: #6b7280; text-align: center; }
+    </style>
+</head>
+<body>
+    <h1>{{ isCreditNote ? 'Avoir' : 'Facture' }} n° {{ number }}</h1>
+    <div>Date d'émission : {{ issuedAt }}</div>
+    {% if isCreditNote %}
+        <div>Avoir sur la facture n° {{ creditedNumber }} du {{ creditedIssuedAt }}</div>
+    {% endif %}
+    <div class="muted">Réservation {{ reservationCode }}</div>
+
+    <table class="parties">
+        <tr>
+            <td>
+                <div class="label">Vendeur</div>
+                <strong>{{ seller.name }}</strong><br>
+                {% if seller.legalStatus %}{{ seller.legalStatus }}<br>{% endif %}
+                {{ seller.address }}<br>
+                SIREN {{ seller.siren }}{% if seller.registration %} – {{ seller.registration }}{% endif %}<br>
+                N° TVA intracommunautaire : {{ seller.vatNumber }}
+                {% if seller.email %}<br>{{ seller.email }}{% endif %}
+            </td>
+            <td>
+                <div class="label">Client</div>
+                <strong>{{ buyer.name }}</strong><br>
+                {% if buyer.address is defined %}{{ buyer.address }}<br>{% endif %}
+                {{ buyer.email }}
+            </td>
+        </tr>
+    </table>
+
+    <table class="lines">
+        <thead>
+            <tr>
+                <th>Désignation</th>
+                <th class="num">Qté</th>
+                <th class="num">Prix unitaire HT</th>
+                <th class="num">TVA</th>
+                <th class="num">Total HT</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>
+                    {{ description }}<br>
+                    <span class="muted">{{ isCreditNote ? 'Prestation créditée' : 'Prestation' }} du {{ serviceStartsAt }} au {{ serviceEndsAt }}</span>
+                </td>
+                <td class="num">1</td>
+                <td class="num">{{ excludingTax }}</td>
+                <td class="num">{{ vatRate }} %</td>
+                <td class="num">{{ excludingTax }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <table class="totals">
+        <tr><td>Total HT</td><td class="num">{{ excludingTax }}</td></tr>
+        <tr><td>TVA {{ vatRate }} %</td><td class="num">{{ vat }}</td></tr>
+        <tr class="total"><td>{{ isCreditNote ? 'Total remboursé TTC' : 'Total TTC' }}</td><td class="num">{{ includingTax }}</td></tr>
+    </table>
+
+    <div class="notes">
+        <p>Catégorie de l'opération : prestation de services.</p>
+        {% if isCreditNote %}
+            <p>Montant remboursé sur le moyen de paiement utilisé lors de la réservation.</p>
+        {% else %}
+            <p>Facture acquittée : réglée par carte bancaire lors de la réservation. Aucun escompte pour paiement anticipé.</p>
+        {% endif %}
+    </div>
+
+    <div class="footer">
+        {{ seller.name }}{% if seller.legalStatus %} – {{ seller.legalStatus }}{% endif %} – {{ seller.address }} – SIREN {{ seller.siren }} – TVA {{ seller.vatNumber }}
+    </div>
+</body>
+</html>

@@ -108,3 +108,15 @@ incident_reported:
     type_door_wont_close: 'la porta non si chiude'
     type_locker_damaged: 'armadietto danneggiato'
     type_other: 'altro problema'
+invoice:
+    number: 'Numero'
+    issued_at: 'Data di emissione'
+    attached: "Il documento è allegato a questa email in formato PDF. Lo trovi anche nell'app."
+invoice_issued:
+    subject: 'La tua fattura %number%'
+    intro: 'Grazie per la tua prenotazione %code%. Ecco la tua fattura.'
+    amount: 'Importo pagato IVA inclusa'
+credit_note_issued:
+    subject: 'La tua nota di credito %number%'
+    intro: 'La tua prenotazione %code% è stata rimborsata. Ecco la nota di credito corrispondente, che annulla in tutto o in parte la fattura %invoice%.'
+    amount: 'Importo rimborsato IVA inclusa'

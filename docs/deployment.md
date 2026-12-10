@@ -53,6 +53,10 @@ mot de passe (`DATABASE_URL`, `LOCKER_WS_REDIS_DSN`) sont construits par
 coordonnées du support, données au client par `GET /api/support` ; `SUPPORT_EMAIL`
 reçoit aussi les alertes d'incident (#99).
 
+Les mentions du vendeur sur les factures (`INVOICE_SELLER_*`, #91) sont
+obligatoires : `compose.prod.yml` refuse de démarrer sans elles. Voir
+[invoicing.md](invoicing.md#configuration).
+
 ### Route de santé
 
 `GET /health` (publique, hors pare-feu) : `200 {"status":"ok"}` si PHP tourne et
@@ -164,6 +168,8 @@ déployer **le même commit** en production.
 | toutes les 5 min | `app:reservations:complete-ended` (réservations terminées) | `scheduler` |
 | toutes les heures | `app:reservations:retry-overtime` (dépassements refusés) | `scheduler` |
 | tous les jours | `app:payments:purge-processed-events` (déduplication du webhook Stripe, 30 jours) | `scheduler` |
+| toutes les heures | `app:invoices:sync` (factures et avoirs manquants, emails non partis, #91) | `scheduler` |
+| tous les jours | `app:payouts:run` (reversements Stripe Connect aux sociétés, #98) | `scheduler` |
 | tous les jours à 3 h UTC | `app:customers:purge-deactivated` (RGPD) | `cron` (`docker/prod/crontab`) |
 
 Le planning `reservations` est la source de vérité pour les réservations ; il
@@ -231,4 +237,6 @@ message en cours sur `SIGTERM` avant de s'arrêter.
   (#95).
 - Webhook Stripe : déclarer `https://<domaine>/api/stripe/webhook` dans le tableau de bord Stripe et reporter son secret dans `STRIPE_WEBHOOK_SECRET`, **avec la version d'API `2026-11-18.endive`** (celle épinglée par `StripeClientProvider::API_VERSION`, #83) et au moins les événements `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `charge.refunded`, `refund.updated`, `refund.failed` et `charge.dispute.*` (#82). L'horloge du serveur doit être juste (NTP) : un événement signé à plus de 5 minutes d'écart est refusé.
 - Documents légaux (#92) : `LEGAL_DOCUMENTS_BASE_URL` pointe sur les pages publiées des CGU, CGV et politique de confidentialité (`/terms-of-service`, `/terms-of-sale`, `/privacy-policy`). Une nouvelle version se publie en changeant sa date dans `app.legal_documents` (`config/services.yaml`), puis en déployant.
+- Stripe Connect (#98) : activer Connect sur le compte Stripe de la plateforme (comptes Express, contrat `recipient`), renseigner le nom et l'icône affichés dans l'onboarding, et valider en mode test la création d'un compte et un virement (voir [invoicing.md](invoicing.md#limites-connues-et-suite)).
+- Mentions légales du vendeur (`INVOICE_SELLER_*`) : SIREN, RCS, numéro de TVA et adresse réels avant la première facture.
 - Transport d'email réel (`MAILER_DSN`, fournisseur et DNS SPF/DKIM, voir `docs/emails.md`).

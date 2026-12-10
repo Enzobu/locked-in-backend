@@ -58,7 +58,7 @@ final class ReservationReadModelTest extends AbstractApiTestCase
         self::assertCount(1, $collection);
         $item = $collection[0];
         self::assertSame(
-            ['id', 'publicForm', 'startsAt', 'endsAt', 'locker', 'status', 'plannedAmountCents', 'currency', 'paymentStatus', 'overtimeMinutes', 'overtimeAmountCents', 'overtimePaymentStatus', 'refundStatus', 'refundAmountCents', 'overtimeOutstanding', 'createdAt', 'updatedAt'],
+            ['id', 'publicForm', 'startsAt', 'endsAt', 'locker', 'status', 'plannedAmountCents', 'plannedAmountExcludingTaxCents', 'plannedVatAmountCents', 'vatRateBasisPoints', 'currency', 'paymentStatus', 'overtimeMinutes', 'overtimeAmountCents', 'overtimePaymentStatus', 'refundStatus', 'refundAmountCents', 'overtimeOutstanding', 'createdAt', 'updatedAt'],
             array_keys($item),
         );
         self::assertSame($reservation->getId(), $item['id']);

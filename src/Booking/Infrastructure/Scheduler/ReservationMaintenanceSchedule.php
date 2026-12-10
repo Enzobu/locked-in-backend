@@ -10,8 +10,8 @@ use Symfony\Component\Scheduler\ScheduleProviderInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 
 /**
- * Reservation lifecycle jobs (#74, #75), reminders (#93) and the purge of the
- * payment webhook deduplication (#82), run by the worker
+ * Reservation lifecycle jobs (#74, #75), reminders (#93), the purge of the
+ * payment webhook deduplication (#82) and the invoicing safety net (#91) and the payouts (#98), run by the worker
  * `messenger:consume scheduler_reservations` (service `scheduler` of
  * compose.yml). Each job is a console command, which can also be run by hand.
  *
@@ -41,6 +41,10 @@ final class ReservationMaintenanceSchedule implements ScheduleProviderInterface
                 RecurringMessage::every('1 hour', new RunCommandMessage('app:reservations:retry-overtime')),
                 // Deduplication table of the payment webhook (#82): events older than 30 days forgotten.
                 RecurringMessage::every('1 day', new RunCommandMessage('app:payments:purge-processed-events')),
+                // Invoices and credit notes missed by the webhook, failed invoice emails (#91).
+                RecurringMessage::every('1 hour', new RunCommandMessage('app:invoices:sync')),
+                // Monthly payouts of the companies (#98): created for the last month, then retried until transferred.
+                RecurringMessage::every('1 day', new RunCommandMessage('app:payouts:run')),
             );
     }
 }

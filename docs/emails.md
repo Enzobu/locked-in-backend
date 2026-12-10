@@ -58,12 +58,16 @@ L'interface est sur `http://localhost:${MAILPIT_UI_PORT:-15438}`. Mailpit est op
 | `incident_resolved` (résolution de l'incident, note du support) | `POST /api/admin/incidents/{id}/resolve`, recours en libre-service | Booking |
 | `incident_reported` (alerte, en français, aux comptes back office de la société et à `SUPPORT_EMAIL`, avec le diagnostic et un lien vers le back office) | `POST /api/reservations/{id}/incidents` | Booking |
 | `late_payment_refunded` (remboursement d'un paiement arrivé après l'annulation ou l'expiration) | webhook, remboursement automatique réussi ou en cours | Booking |
+| `invoice_issued` (facture, PDF en pièce jointe) | facture émise : paiement de la réservation ou du dépassement (webhook ou `app:invoices:sync`), renvoi par le back office (`POST /api/admin/invoices/{id}/send`) | Payment |
+| `credit_note_issued` (avoir, PDF en pièce jointe) | remboursement réussi | Payment |
 
 Les emails des réservations suivent le modèle d'`Identity` : port `Booking/Domain/Port/BookingMailerInterface`, adapter `Booking/Infrastructure/Mailer/BookingMailer`. Ils sont demandés par `Booking/Application/Notification/ReservationNotifier`, appelé par les cas d'usage une fois le changement enregistré :
 
 - un échec d'envoi est journalisé et ne fait jamais échouer l'opération (webhook, annulation, tâche planifiée) ;
 - un client anonymisé ne reçoit rien ;
 - ces emails sont transactionnels : ils sont toujours envoyés, les préférences de notification ne concernent que le push.
+
+Les emails des factures (#91) suivent le même modèle : port `Payment/Domain/Port/InvoiceMailerInterface`, adapter `Payment/Infrastructure/Mailer/InvoiceMailer`. Le corps est dans la langue du client ; le PDF joint est toujours en français (document comptable). Un envoi raté est retenté par `app:invoices:sync` (`emailedAt` vide). Voir [invoicing.md](invoicing.md).
 
 ## Plafonds
 

@@ -108,3 +108,15 @@ incident_reported:
     type_door_wont_close: 'the door does not close'
     type_locker_damaged: 'damaged locker'
     type_other: 'other problem'
+invoice:
+    number: 'Number'
+    issued_at: 'Issue date'
+    attached: 'The document is attached to this email as a PDF. You can also find it in the app.'
+invoice_issued:
+    subject: 'Your invoice %number%'
+    intro: 'Thank you for your reservation %code%. Here is your invoice.'
+    amount: 'Amount paid incl. VAT'
+credit_note_issued:
+    subject: 'Your credit note %number%'
+    intro: 'Your reservation %code% has been refunded. Here is the matching credit note, which cancels all or part of invoice %invoice%.'
+    amount: 'Amount refunded incl. VAT'

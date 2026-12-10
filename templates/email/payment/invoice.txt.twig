@@ -1,0 +1,12 @@
+{% extends 'email/layout.txt.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+{{ (kind ~ '.intro')|trans({'%code%': document.reservationCode, '%invoice%': document.creditedNumber}) }}
+
+{{ 'invoice.number'|trans }}: {{ document.number }}
+{{ 'invoice.issued_at'|trans }}: {{ document.issuedAt }}
+{{ 'booking.reservation'|trans }}: {{ document.reservationCode }}
+{{ (kind ~ '.amount')|trans }}: {{ document.amount }}
+
+{{ 'invoice.attached'|trans }}
+{% endblock %}
