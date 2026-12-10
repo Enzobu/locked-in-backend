@@ -13,7 +13,8 @@ use App\Payment\Infrastructure\Api\Dto\Admin\ChangeCommissionInput;
 use App\Payment\Infrastructure\Api\Dto\Admin\OnboardingLinkOutput;
 use App\Payment\Infrastructure\Api\Resource\Admin\AdminPayoutAccountResource;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\HttpKernel\Exception\BadGatewayHttpException;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 
 /**
@@ -54,7 +55,7 @@ final class PayoutAccountProcessor implements ProcessorInterface
 
             throw $e->providerUnavailable
                 ? new ServiceUnavailableHttpException(30, 'The payment provider is unavailable, try again later.', $e)
-                : new BadGatewayHttpException('The payment provider refused the request.', $e);
+                : new HttpException(Response::HTTP_BAD_GATEWAY, 'The payment provider refused the request.', $e);
         }
     }
 }

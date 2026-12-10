@@ -267,6 +267,30 @@ final class InvoiceTest extends AbstractApiTestCase
         self::assertSame([], $this->invoiceEmails('invoice_issued'));
     }
 
+    public function testBothEmailsRenderInEveryLanguage(): void
+    {
+        foreach (Customer::LOCALES as $i => $locale) {
+            $customer = $this->em->find(Customer::class, $this->customer->getId());
+            $customer->setLocale($locale);
+            $this->em->flush();
+            $id = $this->pendingReservation('pi_'.$locale, $i + 1);
+
+            $this->paymentSucceeded('pi_'.$locale, $id);
+            $this->chargeRefunded('pi_'.$locale, 2400, 're_'.$locale);
+
+            foreach (['invoice_issued', 'credit_note_issued'] as $type) {
+                $email = $this->invoiceEmail($type);
+                self::assertSame($locale, $email->getLocale(), $type);
+                foreach ([(string) $email->getSubject(), (string) $email->getHtmlBody(), (string) $email->getTextBody()] as $content) {
+                    self::assertDoesNotMatchRegularExpression('/\b(invoice|invoice_issued|credit_note_issued|common)\.[a-z_]+\b/', $content, $locale.' '.$type);
+                    self::assertDoesNotMatchRegularExpression('/%[a-z_]+%/', $content, $locale.' '.$type);
+                }
+                self::assertMatchesRegularExpression('/(FA|AV)-\d{4}-\d{6}/', (string) $email->getSubject(), $locale.' '.$type);
+                $this->pdfAttachment($email);
+            }
+        }
+    }
+
     // --- Helpers ---------------------------------------------------------------
 
     private function reservationEntity(string $paymentId, int $daysFromNow = 1): Reservation

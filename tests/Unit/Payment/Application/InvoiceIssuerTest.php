@@ -68,7 +68,8 @@ final class InvoiceIssuerTest extends TestCase
      */
     public static function notSold(): iterable
     {
-        yield 'pending, not paid' => [static function (Reservation $reservation): void {}];
+        yield 'pending, not paid' => [static function (Reservation $reservation): void {
+        }];
         yield 'paid after the cancellation, refunded' => [static function (Reservation $reservation): void {
             $reservation->cancel(new \DateTimeImmutable());
             $reservation->recordPayment('pi_1', PaymentStatus::SUCCEEDED);

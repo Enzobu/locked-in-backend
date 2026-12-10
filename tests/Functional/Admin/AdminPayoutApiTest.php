@@ -90,6 +90,16 @@ final class AdminPayoutApiTest extends AbstractAdminApiTestCase
         self::assertSame(Response::HTTP_SERVICE_UNAVAILABLE, $response->getStatusCode());
     }
 
+    public function testARequestRefusedByStripeIsA502(): void
+    {
+        $this->gateway->failing = true;
+
+        $response = $this->as($this->admin, 'POST', '/api/admin/payout-accounts/'.$this->companyA->getId().'/onboarding-link');
+
+        self::assertSame(Response::HTTP_BAD_GATEWAY, $response->getStatusCode());
+        self::assertStringNotContainsString('Insufficient', $response->getContent(false));
+    }
+
     public function testOnlyAnAdminSetsTheCommission(): void
     {
         $url = '/api/admin/payout-accounts/'.$this->companyA->getId().'/commission';

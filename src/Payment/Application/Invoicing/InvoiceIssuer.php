@@ -273,5 +273,4 @@ final class InvoiceIssuer
 
         return $address !== '' ? sprintf('%s (%s)', (string) $name, $address) : (string) $name;
     }
-
 }
