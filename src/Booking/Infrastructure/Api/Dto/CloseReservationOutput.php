@@ -7,7 +7,10 @@ use App\Booking\Domain\Enum\ReservationStatus;
 use App\Payment\Domain\Enum\PaymentStatus;
 
 /**
- * Response of POST /api/reservations/{id}/close.
+ * Response of POST /api/reservations/{id}/close, always 200 once the
+ * reservation is completed (#75). When the overtime could not be charged,
+ * overtimeOutstanding is true: the app offers to pay it with
+ * POST /api/reservations/{id}/overtime-payment.
  */
 final class CloseReservationOutput
 {
@@ -18,7 +21,8 @@ final class CloseReservationOutput
         public readonly int $overtimeMinutes,
         public readonly int $overtimeAmountCents,
         public readonly PaymentStatus $overtimePaymentStatus,
-        public readonly ?string $overtimePaymentIntentId,
+        // True while the overtime is unpaid: no new reservation until it is settled.
+        public readonly bool $overtimeOutstanding,
     ) {
     }
 
@@ -31,7 +35,7 @@ final class CloseReservationOutput
             overtimeMinutes: $reservation->getOvertimeMinutes(),
             overtimeAmountCents: $reservation->getOvertimeAmountCents(),
             overtimePaymentStatus: $reservation->getOvertimePaymentStatus(),
-            overtimePaymentIntentId: $reservation->getOvertimePaymentIntentId(),
+            overtimeOutstanding: $reservation->hasOutstandingOvertime(),
         );
     }
 }

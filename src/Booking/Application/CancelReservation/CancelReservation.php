@@ -3,27 +3,34 @@
 namespace App\Booking\Application\CancelReservation;
 
 use App\Booking\Application\LockerStateService;
+use App\Booking\Application\PendingPaymentCanceller;
 use App\Booking\Domain\Entity\Reservation;
+use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Exception\InvalidReservationTransition;
 use App\Booking\Domain\Exception\ReservationNotFound;
 use App\Booking\Domain\Repository\ReservationRepositoryInterface;
+use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Enum\RefundStatus;
 use App\Payment\Domain\Exception\PaymentGatewayFailure;
 use App\Payment\Domain\Port\PaymentGatewayInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Customer cancellation: refunds the customer when the cancellation policy
- * allows it, then frees the locker.
+ * Customer cancellation (#76): refunds the customer when the cancellation
+ * policy allows it, then frees the locker.
  *
- * Cancellation policy: full refund when a paid reservation is cancelled
- * before its slot starts, no refund afterwards.
+ * Cancellation policy:
+ * - PENDING (not paid): the payment is cancelled at the provider, nothing to refund;
+ * - CONFIRMED, before startsAt: full refund;
+ * - CONFIRMED, from startsAt (slot started, locker never opened): no refund;
+ * - ACTIVE (locker opened): cannot be cancelled, the customer closes it.
  */
 final class CancelReservation
 {
     public function __construct(
         private readonly ReservationRepositoryInterface $reservations,
         private readonly PaymentGatewayInterface $paymentGateway,
+        private readonly PendingPaymentCanceller $paymentCanceller,
         private readonly LockerStateService $lockerState,
         private readonly LoggerInterface $logger,
     ) {
@@ -45,6 +52,13 @@ final class CancelReservation
         // Checked before refunding so an illegal cancellation never triggers a refund.
         if (!in_array($reservation->getStatus(), Reservation::CANCELLABLE_STATUSES, true)) {
             throw InvalidReservationTransition::cannot('cancelled', $reservation->getStatus());
+        }
+
+        // A payment that succeeded just before the cancellation is refunded
+        // like any paid reservation; a later success is refunded by the webhook.
+        if ($reservation->getStatus() === ReservationStatus::PENDING
+            && $this->paymentCanceller->cancel($reservation) === PaymentStatus::SUCCEEDED) {
+            $reservation->confirmPayment();
         }
 
         $this->refundIfApplicable($reservation, $now);
@@ -70,8 +84,12 @@ final class CancelReservation
         }
 
         try {
-            $refund = $this->paymentGateway->refund((string) $reservation->getPaymentIntentId());
-            $reservation->recordRefund($refund->status, $refund->id);
+            $refund = $this->paymentGateway->refund((string) $reservation->getPaymentIntentId(), 'refund-'.$reservation->getId());
+            $reservation->recordRefund(
+                $refund->status,
+                $refund->id,
+                $refund->amountCents > 0 ? $refund->amountCents : $reservation->getPlannedAmountCents(),
+            );
         } catch (PaymentGatewayFailure $e) {
             $this->logger->error('Refund failed for reservation {id}: {error}', [
                 'id' => $reservation->getId(),

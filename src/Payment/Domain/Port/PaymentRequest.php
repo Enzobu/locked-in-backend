@@ -16,6 +16,8 @@ final readonly class PaymentRequest
         public string $customerId,
         public array $metadata = [],
         public ?string $idempotencyKey = null,
+        // Saved payment method to charge off session; the customer's default one when null.
+        public ?string $paymentMethodId = null,
     ) {
     }
 }

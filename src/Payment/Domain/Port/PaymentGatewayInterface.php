@@ -42,16 +42,29 @@ interface PaymentGatewayInterface
     public function retrievePayment(string $paymentId): PaymentIntent;
 
     /**
-     * Charges the customer's saved payment method without the customer being present.
+     * Charges the customer's saved payment method without the customer being
+     * present. A declined charge, or one that needs the customer to
+     * authenticate, is an outcome: the payment is returned with the FAILED or
+     * REQUIRES_ACTION status.
      *
      * @throws PaymentGatewayFailure
      */
     public function chargeOffSession(PaymentRequest $request): PaymentIntent;
 
     /**
-     * Fully refunds a payment.
+     * Cancels a payment that has not succeeded yet, so it can no longer be
+     * confirmed by the customer. Fails when the payment already succeeded or
+     * is being processed: read its status with retrievePayment().
      *
      * @throws PaymentGatewayFailure
      */
-    public function refund(string $paymentId): Refund;
+    public function cancelPayment(string $paymentId): PaymentIntent;
+
+    /**
+     * Fully refunds a payment. A replayed request with the same idempotency
+     * key returns the first refund instead of refunding twice.
+     *
+     * @throws PaymentGatewayFailure
+     */
+    public function refund(string $paymentId, ?string $idempotencyKey = null): Refund;
 }

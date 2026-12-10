@@ -128,6 +128,25 @@ services:
       - locked-in_network
     restart: unless-stopped
 
+  # Reservation lifecycle jobs (#74): expiry of unpaid reservations, automatic
+  # completion, overtime retries (ReservationMaintenanceSchedule). The worker
+  # exits every hour (and on error) and Docker restarts it with fresh code.
+  # Logs: `docker compose logs scheduler`.
+  scheduler:
+    build:
+      context: .
+      dockerfile: ./Dockerfile
+    command: ["php", "bin/console", "messenger:consume", "scheduler_reservations", "--time-limit=3600", "-vv"]
+    init: true
+    stop_signal: SIGTERM
+    volumes:
+      - .:/var/www/
+    depends_on:
+      - database
+    networks:
+      - locked-in_network
+    restart: unless-stopped
+
   # Optional: catches every email sent in dev, web UI on MAILPIT_UI_PORT.
   # `docker compose --profile mail up -d`, then MAILER_DSN=smtp://mailpit:1025
   # in .env.local. Not started without the profile.

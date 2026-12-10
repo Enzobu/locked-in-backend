@@ -54,6 +54,36 @@ interface ReservationRepositoryInterface
     public function findExpirablePending(\DateTimeImmutable $threshold, int $limit = 100): array;
 
     /**
+     * CONFIRMED reservations whose slot ended at or before $now: never opened,
+     * they are completed automatically.
+     *
+     * @return list<Reservation>
+     */
+    public function findEndedConfirmed(\DateTimeImmutable $now, int $limit = 100): array;
+
+    /**
+     * ACTIVE reservations whose slot ended at or before $endedBefore: still not
+     * closed by the customer, they are closed automatically.
+     *
+     * @return list<Reservation>
+     */
+    public function findOverdueActive(\DateTimeImmutable $endedBefore, int $limit = 100): array;
+
+    /**
+     * COMPLETED reservations whose off-session overtime charge failed, with
+     * fewer than $maxAttempts attempts, the last one at or before $attemptedBefore.
+     *
+     * @return list<Reservation>
+     */
+    public function findRetryableOvertimeCharges(\DateTimeImmutable $attemptedBefore, int $maxAttempts, int $limit = 100): array;
+
+    /**
+     * True when one of the customer's reservations has an unpaid overtime
+     * (see Reservation::hasOutstandingOvertime()).
+     */
+    public function hasOutstandingOvertime(Customer $customer): bool;
+
+    /**
      * Every reservation of the customer, oldest first.
      *
      * @return list<Reservation>

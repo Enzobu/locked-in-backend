@@ -6,17 +6,21 @@ use App\Catalog\Domain\Enum\LockerStatus;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Booking guard: anti double-booking, min/max duration, unbookable lockers.
+ * Booking guard (#73): anti double-booking, booking window (no start in the
+ * past, 90 days ahead at most), min/max duration, unbookable lockers. A slot
+ * is booked with POST /api/payments/intents, the only creation path (#59).
  */
 final class ReservationGuardTest extends AbstractApiTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->useInMemoryPaymentGateway();
+    }
+
     private function book(string $token, int $lockerId, \DateTimeImmutable $start, \DateTimeImmutable $end): int
     {
-        return $this->authedRequest('POST', '/api/reservations', $token, [
-            'locker' => '/api/lockers/'.$lockerId,
-            'startsAt' => $this->iso($start),
-            'endsAt' => $this->iso($end),
-        ])->getStatusCode();
+        return $this->holdSlot($token, $lockerId, $start, $end)->getStatusCode();
     }
 
     public function testValidBookingIsAccepted(): void
@@ -87,40 +91,62 @@ final class ReservationGuardTest extends AbstractApiTestCase
         self::assertSame(Response::HTTP_CONFLICT, $status);
     }
 
-    private function reschedule(string $token, int $reservationId, \DateTimeImmutable $start, \DateTimeImmutable $end): int
-    {
-        return $this->authedRequest(
-            'PATCH',
-            '/api/reservations/'.$reservationId,
-            $token,
-            ['startsAt' => $this->iso($start), 'endsAt' => $this->iso($end)],
-            'application/merge-patch+json',
-        )->getStatusCode();
-    }
-
-    /**
-     * The window of a reservation cannot be changed by PATCH any more (#59: a
-     * paid reservation could be extended for free). Before #105 a reschedule
-     * was accepted when the new window was free.
-     */
-    public function testReschedulingIsRefused(): void
+    public function testAStartInThePastIsRejected(): void
     {
         $customer = $this->createCustomer();
         $locker = $this->createLocker();
         $token = $this->tokenFor($customer);
 
-        $a = $this->authedRequest('POST', '/api/reservations', $token, [
-            'locker' => '/api/lockers/'.$locker->getId(),
-            'startsAt' => $this->iso($this->future(1, 10)),
-            'endsAt' => $this->iso($this->future(1, 12)),
-        ])->toArray();
+        $response = $this->holdSlot($token, $locker->getId(), new \DateTimeImmutable('-1 hour'), new \DateTimeImmutable('+1 hour'));
 
-        self::assertSame(
-            Response::HTTP_BAD_REQUEST,
-            $this->reschedule($token, $a['id'], $this->future(1, 14), $this->future(1, 16)),
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $response->getStatusCode());
+        self::assertSame('startsAt must not be in the past.', $response->toArray(false)['detail']);
+    }
+
+    public function testASlotStartingNowIsAccepted(): void
+    {
+        $customer = $this->createCustomer();
+        $locker = $this->createLocker();
+        $token = $this->tokenFor($customer);
+
+        $status = $this->book($token, $locker->getId(), new \DateTimeImmutable('-1 minute'), new \DateTimeImmutable('+2 hours'));
+
+        self::assertSame(Response::HTTP_CREATED, $status);
+    }
+
+    public function testASlotTooFarAheadIsRejected(): void
+    {
+        $customer = $this->createCustomer();
+        $locker = $this->createLocker();
+        $token = $this->tokenFor($customer);
+
+        $status = $this->book($token, $locker->getId(), $this->future(91, 10), $this->future(91, 12));
+
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $status);
+    }
+
+    /**
+     * The window of a reservation cannot be changed (#59: a paid reservation
+     * could be extended for free): there is no generic write on a reservation.
+     */
+    public function testReschedulingIsImpossible(): void
+    {
+        $customer = $this->createCustomer();
+        $locker = $this->createLocker();
+        $token = $this->tokenFor($customer);
+
+        $id = $this->holdSlot($token, $locker->getId(), $this->future(1, 10), $this->future(1, 12))->toArray()['reservationId'];
+
+        $patch = $this->authedRequest(
+            'PATCH',
+            '/api/reservations/'.$id,
+            $token,
+            ['startsAt' => $this->iso($this->future(1, 14)), 'endsAt' => $this->iso($this->future(1, 16))],
+            'application/merge-patch+json',
         );
+        self::assertSame(Response::HTTP_METHOD_NOT_ALLOWED, $patch->getStatusCode());
 
-        $after = $this->authedRequest('GET', '/api/reservations/'.$a['id'], $token)->toArray();
+        $after = $this->authedRequest('GET', '/api/reservations/'.$id, $token)->toArray();
         self::assertSame($this->iso($this->future(1, 10)), $after['startsAt']);
         self::assertSame($this->iso($this->future(1, 12)), $after['endsAt']);
     }

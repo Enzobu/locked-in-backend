@@ -4,15 +4,21 @@ namespace App\Tests\Unit\Booking\Application;
 
 use App\Booking\Application\CloseReservation\CloseReservation;
 use App\Booking\Application\CloseReservation\CloseReservationCommand;
+use App\Booking\Application\CloseReservation\CloseReservationResult;
+use App\Booking\Application\LockerStateService;
+use App\Booking\Application\OvertimeCharger;
+use App\Booking\Application\ReservationCloser;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Exception\InvalidReservationTransition;
 use App\Booking\Domain\Exception\ReservationAccessDenied;
 use App\Booking\Domain\Exception\ReservationNotFound;
 use App\Booking\Domain\Service\ReservationPricingService;
+use App\Catalog\Domain\Enum\LockerStatus;
 use App\Identity\Domain\Entity\Customer;
 use App\Payment\Application\PaymentCustomerResolver;
 use App\Payment\Domain\Enum\PaymentStatus;
+use App\Payment\Domain\Port\PaymentIntent;
 use App\Payment\Domain\Port\PaymentRequest;
 use App\Tests\Double\BookingFixtures;
 use App\Tests\Double\InMemoryPaymentGateway;
@@ -23,6 +29,8 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 #[CoversClass(CloseReservation::class)]
+#[CoversClass(ReservationCloser::class)]
+#[CoversClass(OvertimeCharger::class)]
 final class CloseReservationTest extends TestCase
 {
     use BookingFixtures;
@@ -40,63 +48,84 @@ final class CloseReservationTest extends TestCase
         $this->customers = new InMemoryCustomerRepository();
         $this->closeReservation = new CloseReservation(
             $this->reservations,
-            new ReservationPricingService(),
-            $this->gateway,
-            new PaymentCustomerResolver($this->gateway, $this->customers),
-            new NullLogger(),
+            self::closer($this->reservations, $this->gateway, $this->customers),
         );
         $this->owner = $this->customer();
     }
 
-    /**
-     * A paid reservation ending at 12:00, 1200 cents per hour.
-     */
-    private function activeReservation(): Reservation
+    public static function closer(InMemoryReservationRepository $reservations, InMemoryPaymentGateway $gateway, InMemoryCustomerRepository $customers): ReservationCloser
     {
-        $reservation = $this->reservation($this->owner, $this->locker(1200), '2030-01-01 10:00', '2030-01-01 12:00');
+        return new ReservationCloser(
+            new ReservationPricingService(),
+            new OvertimeCharger($gateway, new PaymentCustomerResolver($gateway, $customers), new NullLogger()),
+            new LockerStateService($reservations),
+        );
+    }
+
+    /**
+     * A paid reservation opened by the customer, 1200 cents per hour.
+     */
+    private function activeReservation(string $endsAt): Reservation
+    {
+        $reservation = $this->reservation($this->owner, $this->locker(1200), '-3 hours', $endsAt);
+        $reservation->recordPayment('pi_initial', PaymentStatus::REQUIRES_PAYMENT_METHOD);
         $reservation->confirmPayment();
+        $reservation->recordPaymentMethod('pm_card');
         $reservation->start();
+        $reservation->getLocker()?->setStatus(LockerStatus::OCCUPIED);
 
         return $this->reservations->add($reservation);
     }
 
-    private function close(Reservation $reservation, string $endedAt, ?Customer $by = null): \App\Booking\Application\CloseReservation\CloseReservationResult
+    private function close(Reservation $reservation, ?Customer $by = null): CloseReservationResult
     {
-        return ($this->closeReservation)(new CloseReservationCommand((int) $reservation->getId(), $by ?? $this->owner, new \DateTimeImmutable($endedAt)));
+        return ($this->closeReservation)(new CloseReservationCommand((int) $reservation->getId(), $by ?? $this->owner));
     }
 
-    public function testClosingOnTimeChargesNothing(): void
+    public function testClosingOnTimeChargesNothingAndFreesTheLocker(): void
     {
-        $reservation = $this->activeReservation();
+        $reservation = $this->activeReservation('-3 minutes');
 
-        $result = $this->close($reservation, '2030-01-01 12:03');
+        $result = $this->close($reservation);
 
-        self::assertFalse($result->overtimeChargeFailed);
+        self::assertFalse($result->alreadyClosed);
         self::assertSame(ReservationStatus::COMPLETED, $reservation->getStatus());
-        self::assertSame(3, $reservation->getOvertimeMinutes());
         self::assertSame(0, $reservation->getOvertimeAmountCents());
         self::assertSame(PaymentStatus::NONE, $reservation->getOvertimePaymentStatus());
         self::assertSame([], $this->gateway->calls);
-        self::assertSame(1, $this->reservations->saveCount);
+        self::assertSame(LockerStatus::AVAILABLE, $reservation->getLocker()?->getStatus());
     }
 
-    public function testOvertimeIsChargedOffSession(): void
+    public function testTheReservationEndsAtTheServerTime(): void
     {
-        $reservation = $this->activeReservation();
+        $reservation = $this->activeReservation('-1 hour');
+        $before = new \DateTimeImmutable();
 
-        // 40 minutes late: 35 billable minutes = 3 steps of 15 minutes at 300 cents.
-        $result = $this->close($reservation, '2030-01-01 12:40');
+        $this->close($reservation);
 
-        self::assertFalse($result->overtimeChargeFailed);
+        self::assertGreaterThanOrEqual($before, $reservation->getActualEndsAt());
+        self::assertLessThanOrEqual(new \DateTimeImmutable(), $reservation->getActualEndsAt());
+    }
+
+    public function testOvertimeIsChargedOffSessionOnTheCardOfTheInitialPayment(): void
+    {
+        // About 40 minutes late: 35 billable minutes = 3 steps of 15 minutes at 300 cents.
+        $reservation = $this->activeReservation('-40 minutes');
+
+        $this->close($reservation);
+
         self::assertSame(900, $reservation->getOvertimeAmountCents());
         self::assertSame(PaymentStatus::SUCCEEDED, $reservation->getOvertimePaymentStatus());
         self::assertNotNull($reservation->getOvertimePaymentIntentId());
+        self::assertFalse($reservation->hasOutstandingOvertime());
 
         /** @var PaymentRequest $charge */
         [$charge] = $this->gateway->callsTo('chargeOffSession');
         self::assertSame(900, $charge->amountCents);
         self::assertSame('eur', $charge->currency);
         self::assertSame('cus_1', $charge->customerId);
+        self::assertSame('pm_card', $charge->paymentMethodId);
+        self::assertSame('overtime-'.$reservation->getId(), $charge->idempotencyKey);
         self::assertSame('overtime', $charge->metadata['flow']);
         self::assertSame((string) $reservation->getId(), $charge->metadata['reservation_id']);
         // The provider customer is created once and stored on the customer.
@@ -104,34 +133,90 @@ final class CloseReservationTest extends TestCase
         self::assertSame(1, $this->customers->saveCount);
     }
 
-    public function testAFailedChargeStillCompletesTheReservation(): void
+    public function testThePaymentMethodIsReadFromTheProviderWhenItWasNotRecorded(): void
     {
-        $reservation = $this->activeReservation();
+        $reservation = $this->reservation($this->owner, $this->locker(1200), '-3 hours', '-40 minutes');
+        $reservation->recordPayment('pi_initial', PaymentStatus::REQUIRES_PAYMENT_METHOD);
+        $reservation->confirmPayment();
+        $reservation->start();
+        $this->reservations->add($reservation);
+        $this->gateway->payments['pi_initial'] = new PaymentIntent('pi_initial', PaymentStatus::SUCCEEDED, null, 'pm_from_stripe');
+
+        $this->close($reservation);
+
+        /** @var PaymentRequest $charge */
+        [$charge] = $this->gateway->callsTo('chargeOffSession');
+        self::assertSame('pm_from_stripe', $charge->paymentMethodId);
+        self::assertSame('pm_from_stripe', $reservation->getPaymentMethodId());
+    }
+
+    public function testClosingTwiceNeverChargesTwice(): void
+    {
+        $reservation = $this->activeReservation('-40 minutes');
+
+        $this->close($reservation);
+        $second = $this->close($reservation);
+
+        self::assertTrue($second->alreadyClosed);
+        self::assertCount(1, $this->gateway->callsTo('chargeOffSession'));
+        self::assertSame(1, $reservation->getOvertimeChargeAttempts());
+    }
+
+    public function testAConfirmedReservationNeverOpenedIsClosedWithoutOvertime(): void
+    {
+        $reservation = $this->reservation($this->owner, $this->locker(1200), '-3 hours', '-1 hour');
+        $reservation->recordPayment('pi_initial', PaymentStatus::REQUIRES_PAYMENT_METHOD);
+        $reservation->confirmPayment();
+        $this->reservations->add($reservation);
+
+        $this->close($reservation);
+
+        self::assertSame(ReservationStatus::COMPLETED, $reservation->getStatus());
+        self::assertEquals($reservation->getEndsAt(), $reservation->getActualEndsAt());
+        self::assertSame(0, $reservation->getOvertimeAmountCents());
+        self::assertSame([], $this->gateway->calls);
+    }
+
+    public function testADeclinedChargeCompletesTheReservationAndLeavesTheOvertimeOutstanding(): void
+    {
+        $reservation = $this->activeReservation('-40 minutes');
         $this->gateway->failing = true;
 
-        $result = $this->close($reservation, '2030-01-01 12:40');
+        $this->close($reservation);
 
-        self::assertTrue($result->overtimeChargeFailed);
         self::assertSame(ReservationStatus::COMPLETED, $reservation->getStatus());
         self::assertSame(PaymentStatus::FAILED, $reservation->getOvertimePaymentStatus());
         self::assertNull($reservation->getOvertimePaymentIntentId());
+        self::assertTrue($reservation->hasOutstandingOvertime());
+        self::assertSame(LockerStatus::AVAILABLE, $reservation->getLocker()?->getStatus());
+    }
+
+    public function testAChargeThatNeedsAuthenticationLeavesTheOvertimeOutstanding(): void
+    {
+        $reservation = $this->activeReservation('-40 minutes');
+        $this->gateway->offSessionStatus = PaymentStatus::REQUIRES_ACTION;
+
+        $this->close($reservation);
+
+        self::assertSame(PaymentStatus::REQUIRES_ACTION, $reservation->getOvertimePaymentStatus());
+        self::assertTrue($reservation->hasOutstandingOvertime());
     }
 
     public function testACancelledReservationCannotBeClosed(): void
     {
-        $reservation = $this->reservations->add($this->reservation($this->owner, $this->locker(), '2030-01-01 10:00', '2030-01-01 12:00'));
+        $reservation = $this->reservations->add($this->reservation($this->owner, $this->locker(), '+1 day', '+1 day 2 hours'));
         $reservation->cancel(new \DateTimeImmutable());
 
         $this->expectException(InvalidReservationTransition::class);
-        $this->close($reservation, '2030-01-01 13:00');
+        $this->close($reservation);
     }
 
     public function testAnotherCustomerCannotCloseTheReservation(): void
     {
-        $reservation = $this->activeReservation();
+        $reservation = $this->activeReservation('+1 hour');
 
         $this->expectException(ReservationAccessDenied::class);
-        $this->close($reservation, '2030-01-01 12:00', $this->customer());
+        $this->close($reservation, $this->customer());
     }
 
     public function testAnUnknownReservationIsNotFound(): void

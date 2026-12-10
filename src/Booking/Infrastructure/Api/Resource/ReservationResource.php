@@ -6,21 +6,19 @@ use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
-use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
 use ApiPlatform\OpenApi\Model\Response as OpenApiResponse;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Infrastructure\Api\Dto\CloseReservationOutput;
-use App\Booking\Infrastructure\Api\Dto\CreateReservationInput;
 use App\Booking\Infrastructure\Api\Dto\LockerOpeningOutput;
 use App\Booking\Infrastructure\Api\Dto\ReservedLockerOutput;
-use App\Booking\Infrastructure\Api\Dto\UpdateReservationInput;
+use App\Booking\Infrastructure\Api\Dto\OvertimePaymentOutput;
+use App\Booking\Infrastructure\Api\Processor\CancelReservationProcessor;
 use App\Booking\Infrastructure\Api\Processor\CloseReservationProcessor;
-use App\Booking\Infrastructure\Api\Processor\CreateReservationProcessor;
 use App\Booking\Infrastructure\Api\Processor\OpenReservationLockerProcessor;
-use App\Booking\Infrastructure\Api\Processor\UpdateReservationProcessor;
+use App\Booking\Infrastructure\Api\Processor\SettleOvertimeProcessor;
 use App\Booking\Infrastructure\Api\Provider\ReservationCollectionProvider;
 use App\Booking\Infrastructure\Api\Provider\ReservationProvider;
 use App\Payment\Domain\Enum\PaymentStatus;
@@ -29,7 +27,9 @@ use App\Payment\Domain\Enum\RefundStatus;
 /**
  * A customer's reservation as exposed by the API. The Reservation entity is
  * never serialized nor deserialized directly: statuses and amounts are only
- * changed by the server (#59).
+ * changed by the server (#59). A reservation is created by
+ * POST /api/payments/intents only, then changed by the actions below
+ * (cancel, open, close, overtime-payment): there is no generic write.
  *
  * The locker is embedded with its specification, bay, company and address, so
  * the mobile app reads a page of reservations in one request (#77). The
@@ -57,25 +57,25 @@ use App\Payment\Domain\Enum\RefundStatus;
             ),
         ),
         new Post(
+            uriTemplate: '/reservations/{id}/cancel',
+            name: 'api_reservations_cancel',
+            status: 200,
             security: "is_granted('ROLE_CUSTOMER')",
-            input: CreateReservationInput::class,
-            processor: CreateReservationProcessor::class,
-            // Server-managed fields (status, amounts…) are refused, not ignored.
-            denormalizationContext: ['allow_extra_attributes' => false],
-            openapi: new OpenApiOperation(
-                summary: 'Hold a locker slot',
-                description: 'Creates a PENDING reservation for the authenticated customer after checking the slot is bookable.',
-            ),
-        ),
-        new Patch(
-            security: "is_granted('ROLE_CUSTOMER')",
-            input: UpdateReservationInput::class,
+            // No body.
+            input: false,
             read: false,
-            processor: UpdateReservationProcessor::class,
-            denormalizationContext: ['allow_extra_attributes' => false],
+            deserialize: false,
+            processor: CancelReservationProcessor::class,
+            normalizationContext: ['skip_null_values' => false],
             openapi: new OpenApiOperation(
                 summary: 'Cancel a reservation',
-                description: 'Only {"status": "cancelled"} is accepted: cancels a PENDING or CONFIRMED reservation, refunds it according to the cancellation policy and frees the slot.',
+                description: 'Cancels a PENDING or CONFIRMED reservation and frees its slot. Cancellation policy: a PENDING reservation has its payment cancelled (nothing was charged); a CONFIRMED reservation is fully refunded when cancelled before startsAt, not refunded from startsAt; an ACTIVE reservation (locker opened) cannot be cancelled, it must be closed. No request body.',
+                responses: [
+                    '200' => new OpenApiResponse(description: 'Cancelled. refundStatus and refundAmountCents describe the refund.'),
+                    '401' => new OpenApiResponse(description: 'Not authenticated.'),
+                    '404' => new OpenApiResponse(description: 'Unknown reservation, or reservation of another customer.'),
+                    '409' => new OpenApiResponse(description: 'The reservation is not PENDING or CONFIRMED.'),
+                ],
             ),
         ),
         new Post(
@@ -83,16 +83,48 @@ use App\Payment\Domain\Enum\RefundStatus;
             name: 'api_reservations_close',
             status: 200,
             security: "is_granted('ROLE_CUSTOMER')",
+            // No body: the reservation ends at the server time.
+            input: false,
             output: CloseReservationOutput::class,
             read: false,
-            // The body is optional ({"actualEndsAt": …}) and read by the processor.
             deserialize: false,
             processor: CloseReservationProcessor::class,
             outputFormats: ['json' => ['application/json'], 'jsonld' => ['application/ld+json']],
             normalizationContext: ['skip_null_values' => false],
             openapi: new OpenApiOperation(
                 summary: 'Close a reservation',
-                description: 'Completes a CONFIRMED or ACTIVE reservation and charges the overtime off session. Responds 402 when the overtime charge fails (the reservation is completed anyway).',
+                description: 'Completes a CONFIRMED or ACTIVE reservation at the server time and frees the locker. The overtime of an ACTIVE reservation past endsAt (after 5 minutes of grace) is charged off session on the card of the initial payment. Closing an already COMPLETED reservation returns it unchanged (no new charge). No request body.',
+                responses: [
+                    '200' => new OpenApiResponse(description: 'Completed. When overtimeOutstanding is true, the overtime charge was declined or needs an authentication: pay it with POST /api/reservations/{id}/overtime-payment.'),
+                    '401' => new OpenApiResponse(description: 'Not authenticated.'),
+                    '403' => new OpenApiResponse(description: 'Reservation of another customer.'),
+                    '404' => new OpenApiResponse(description: 'Unknown reservation.'),
+                    '409' => new OpenApiResponse(description: 'The reservation is PENDING, CANCELLED or EXPIRED.'),
+                ],
+            ),
+        ),
+        new Post(
+            uriTemplate: '/reservations/{id}/overtime-payment',
+            name: 'api_reservations_overtime_payment',
+            status: 200,
+            security: "is_granted('ROLE_CUSTOMER')",
+            // No body.
+            input: false,
+            output: OvertimePaymentOutput::class,
+            read: false,
+            deserialize: false,
+            processor: SettleOvertimeProcessor::class,
+            outputFormats: ['json' => ['application/json'], 'jsonld' => ['application/ld+json']],
+            openapi: new OpenApiOperation(
+                summary: 'Pay the unpaid overtime of a reservation',
+                description: 'For a completed reservation whose overtime charge was declined or needs an authentication (overtimeOutstanding). Returns the client secret of a payment the app confirms with the Stripe payment sheet; the payment still waiting for the customer is reused. No request body.',
+                responses: [
+                    '200' => new OpenApiResponse(description: 'Payment to confirm in the app.'),
+                    '401' => new OpenApiResponse(description: 'Not authenticated.'),
+                    '404' => new OpenApiResponse(description: 'Unknown reservation, or reservation of another customer.'),
+                    '409' => new OpenApiResponse(description: 'No unpaid overtime on this reservation.'),
+                    '503' => new OpenApiResponse(description: 'The payment provider is unavailable: retry later.'),
+                ],
             ),
         ),
         new Post(
@@ -148,6 +180,9 @@ final class ReservationResource
         public readonly ?PaymentStatus $overtimePaymentStatus = null,
         public readonly ?\DateTimeImmutable $cancelledAt = null,
         public readonly ?RefundStatus $refundStatus = null,
+        public readonly ?int $refundAmountCents = null,
+        // True while the overtime is unpaid: no new reservation until it is paid (#75).
+        public readonly ?bool $overtimeOutstanding = null,
         public readonly ?\DateTimeImmutable $createdAt = null,
         public readonly ?\DateTimeImmutable $updatedAt = null,
     ) {
@@ -173,6 +208,8 @@ final class ReservationResource
             overtimePaymentStatus: $reservation->getOvertimePaymentStatus(),
             cancelledAt: $reservation->getCancelledAt(),
             refundStatus: $reservation->getRefundStatus(),
+            refundAmountCents: $reservation->getRefundAmountCents(),
+            overtimeOutstanding: $reservation->hasOutstandingOvertime(),
             createdAt: $reservation->getCreatedAt(),
             updatedAt: $reservation->getUpdatedAt(),
         );

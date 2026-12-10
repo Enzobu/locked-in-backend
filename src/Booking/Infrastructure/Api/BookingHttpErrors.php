@@ -5,6 +5,8 @@ namespace App\Booking\Infrastructure\Api;
 use App\Booking\Domain\Exception\BookingConflict;
 use App\Booking\Domain\Exception\InvalidBookingWindow;
 use App\Booking\Domain\Exception\LockerNotFound;
+use App\Booking\Domain\Exception\OutstandingOvertimeDue;
+use App\Booking\Domain\Exception\OvertimePaymentUnavailable;
 use App\Booking\Domain\Exception\ReservationAccessDenied;
 use App\Booking\Domain\Exception\ReservationNotFound;
 use App\Booking\Domain\Exception\ReservationNotOpenable;
@@ -16,6 +18,7 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
@@ -33,6 +36,8 @@ final class BookingHttpErrors
             $e instanceof InvalidBookingWindow => new UnprocessableEntityHttpException($e->getMessage(), $e),
             $e instanceof BookingConflict => new ConflictHttpException($e->getMessage(), $e),
             $e instanceof LockerNotFound => new BadRequestHttpException($e->getMessage(), $e),
+            $e instanceof OutstandingOvertimeDue => new HttpException(Response::HTTP_PAYMENT_REQUIRED, $e->getMessage(), $e),
+            $e instanceof OvertimePaymentUnavailable => new ServiceUnavailableHttpException(null, $e->getMessage(), $e),
             $e instanceof ReservationNotFound => new NotFoundHttpException($e->getMessage(), $e),
             $e instanceof ReservationAccessDenied, $e instanceof ReservationNotOpenable => new AccessDeniedHttpException($e->getMessage(), $e),
             $e instanceof TooManyOpeningAttempts => new TooManyRequestsHttpException(

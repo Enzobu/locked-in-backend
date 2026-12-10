@@ -60,7 +60,7 @@ final class CreatePaymentIntentTest extends TestCase
         $this->lockers->add(7, $this->locker(1200));
     }
 
-    private function command(string $startsAt = '2030-01-01 10:00', string $endsAt = '2030-01-01 12:00', int $lockerId = 7): CreatePaymentIntentCommand
+    private function command(string $startsAt = 'tomorrow 10:00', string $endsAt = 'tomorrow 12:00', int $lockerId = 7): CreatePaymentIntentCommand
     {
         return new CreatePaymentIntentCommand($this->customer, $lockerId, new \DateTimeImmutable($startsAt), new \DateTimeImmutable($endsAt));
     }
@@ -129,7 +129,7 @@ final class CreatePaymentIntentTest extends TestCase
         $this->customer = $this->customer();
 
         $this->expectException(SlotAlreadyBooked::class);
-        ($this->createPaymentIntent)($this->command('2030-01-01 11:00', '2030-01-01 13:00'));
+        ($this->createPaymentIntent)($this->command('tomorrow 11:00', 'tomorrow 13:00'));
     }
 
     public function testAFreeLockerCannotBePaidFor(): void

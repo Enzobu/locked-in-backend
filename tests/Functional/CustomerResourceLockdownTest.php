@@ -50,15 +50,12 @@ final class CustomerResourceLockdownTest extends AbstractApiTestCase
         $locker = $this->createLocker();
         $token = $this->tokenFor($customer);
 
-        $created = $this->authedRequest('POST', '/api/reservations', $token, [
-            'locker' => '/api/lockers/'.$locker->getId(),
-            'startsAt' => $this->iso($this->future(2)),
-            'endsAt' => $this->iso($this->future(2, 12)),
-        ]);
+        $this->useInMemoryPaymentGateway();
+        $created = $this->holdSlot($token, $locker->getId(), $this->future(2), $this->future(2, 12));
         self::assertSame(Response::HTTP_CREATED, $created->getStatusCode());
         self::assertArrayNotHasKey('customer', $created->toArray());
 
-        $read = $this->authedRequest('GET', '/api/reservations/'.$created->toArray()['id'], $token);
+        $read = $this->authedRequest('GET', '/api/reservations/'.$created->toArray()['reservationId'], $token);
         self::assertSame(Response::HTTP_OK, $read->getStatusCode());
         self::assertArrayNotHasKey('customer', $read->toArray());
     }

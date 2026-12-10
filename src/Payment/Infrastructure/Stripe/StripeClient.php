@@ -44,17 +44,22 @@ final class StripeClient
         return $this->request('GET', '/payment_intents/'.$paymentIntentId);
     }
 
+    public function cancelPaymentIntent(string $paymentIntentId): array
+    {
+        return $this->request('POST', '/payment_intents/'.rawurlencode($paymentIntentId).'/cancel');
+    }
+
     /**
      * Refunds a payment intent (full refund unless an amount in cents is given).
      */
-    public function createRefund(string $paymentIntentId, ?int $amountCents = null): array
+    public function createRefund(string $paymentIntentId, ?int $amountCents = null, ?string $idempotencyKey = null): array
     {
         $payload = ['payment_intent' => $paymentIntentId];
         if ($amountCents !== null) {
             $payload['amount'] = $amountCents;
         }
 
-        return $this->request('POST', '/refunds', $payload);
+        return $this->request('POST', '/refunds', $payload, $idempotencyKey);
     }
 
     public function verifyAndDecodeWebhook(string $payload, ?string $signatureHeader): array
@@ -135,7 +140,13 @@ final class StripeClient
         if ($status >= 400) {
             $message = $data['error']['message'] ?? 'Stripe API request failed.';
             $code = $data['error']['code'] ?? null;
-            throw new StripeApiError(is_string($message) ? $message : 'Stripe API request failed.', $status, is_string($code) ? $code : null);
+            $paymentIntent = $data['error']['payment_intent'] ?? null;
+            throw new StripeApiError(
+                is_string($message) ? $message : 'Stripe API request failed.',
+                $status,
+                is_string($code) ? $code : null,
+                is_array($paymentIntent) ? $paymentIntent : null,
+            );
         }
 
         return $data;

@@ -8,6 +8,7 @@ use App\Booking\Domain\Repository\ReservationRepositoryInterface;
 use App\Catalog\Domain\Entity\Company;
 use App\Catalog\Domain\Entity\Locker;
 use App\Identity\Domain\Entity\Customer;
+use App\Payment\Domain\Enum\PaymentStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
@@ -221,6 +222,65 @@ class ReservationRepository extends ServiceEntityRepository implements Reservati
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
+    }
+
+    public function findEndedConfirmed(\DateTimeImmutable $now, int $limit = 100): array
+    {
+        return $this->createQueryBuilder('r')
+            ->andWhere('r.status = :confirmed')
+            ->andWhere('r.endsAt <= :now')
+            ->setParameter('confirmed', ReservationStatus::CONFIRMED->value)
+            ->setParameter('now', $now)
+            ->orderBy('r.endsAt', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+    }
+
+    public function findOverdueActive(\DateTimeImmutable $endedBefore, int $limit = 100): array
+    {
+        return $this->createQueryBuilder('r')
+            ->andWhere('r.status = :active')
+            ->andWhere('r.endsAt <= :endedBefore')
+            ->setParameter('active', ReservationStatus::ACTIVE->value)
+            ->setParameter('endedBefore', $endedBefore)
+            ->orderBy('r.endsAt', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+    }
+
+    public function findRetryableOvertimeCharges(\DateTimeImmutable $attemptedBefore, int $maxAttempts, int $limit = 100): array
+    {
+        return $this->createQueryBuilder('r')
+            ->andWhere('r.status = :completed')
+            ->andWhere('r.overtimePaymentStatus = :failed')
+            ->andWhere('r.overtimeAmountCents > 0')
+            ->andWhere('r.overtimeChargeAttempts < :maxAttempts')
+            ->andWhere('r.overtimeChargeAttemptedAt IS NULL OR r.overtimeChargeAttemptedAt <= :attemptedBefore')
+            ->setParameter('completed', ReservationStatus::COMPLETED->value)
+            ->setParameter('failed', PaymentStatus::FAILED->value)
+            ->setParameter('maxAttempts', $maxAttempts)
+            ->setParameter('attemptedBefore', $attemptedBefore)
+            ->orderBy('r.overtimeChargeAttemptedAt', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+    }
+
+    public function hasOutstandingOvertime(Customer $customer): bool
+    {
+        return (int) $this->createQueryBuilder('r')
+            ->select('COUNT(r.id)')
+            ->andWhere('r.customer = :customer')
+            ->andWhere('r.status = :completed')
+            ->andWhere('r.overtimeAmountCents > 0')
+            ->andWhere('r.overtimePaymentStatus IN (:outstanding)')
+            ->setParameter('customer', $customer)
+            ->setParameter('completed', ReservationStatus::COMPLETED->value)
+            ->setParameter('outstanding', array_map(static fn (PaymentStatus $s): string => $s->value, Reservation::OUTSTANDING_OVERTIME_STATUSES))
+            ->getQuery()
+            ->getSingleScalarResult() > 0;
     }
 
     /**

@@ -13,6 +13,8 @@ use App\Device\Domain\Entity\LockerDevice;
 use App\Identity\Domain\Entity\Address;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Entity\User;
+use App\Payment\Domain\Port\PaymentGatewayInterface;
+use App\Tests\Double\InMemoryPaymentGateway;
 use App\Tests\Double\RateLimiterClock;
 use App\Tests\Double\SentEmailRecorder;
 use Doctrine\ORM\EntityManagerInterface;
@@ -282,6 +284,29 @@ abstract class AbstractApiTestCase extends ApiTestCase
         self::assertSame(1, preg_match('/[?&]token=([A-Za-z0-9_-]+)/', (string) $email->getHtmlBody(), $matches), 'No link with a token in the email.');
 
         return $matches[1];
+    }
+
+    /**
+     * Replaces Stripe with the in-memory payment gateway for the rest of the test.
+     */
+    protected function useInMemoryPaymentGateway(): InMemoryPaymentGateway
+    {
+        $gateway = new InMemoryPaymentGateway();
+        static::getContainer()->set(PaymentGatewayInterface::class, $gateway);
+
+        return $gateway;
+    }
+
+    /**
+     * Holds a slot the only way a customer can: POST /api/payments/intents
+     * (#59). Needs useInMemoryPaymentGateway().
+     */
+    protected function holdSlot(string $token, int|string $locker, \DateTimeImmutable $start, \DateTimeImmutable $end): \Symfony\Contracts\HttpClient\ResponseInterface
+    {
+        return $this->client->request('POST', '/api/payments/intents', [
+            'headers' => ['Authorization' => 'Bearer '.$token, 'Accept' => 'application/json'],
+            'json' => ['locker' => (string) $locker, 'startsAt' => $this->iso($start), 'endsAt' => $this->iso($end)],
+        ]);
     }
 
     protected function future(int $daysFromNow, int $hour = 10): \DateTimeImmutable
