@@ -61,7 +61,8 @@ final class ReservationWriteLockdownTest extends AbstractApiTestCase
         self::assertSame(Response::HTTP_CREATED, $response->getStatusCode());
         $body = $response->toArray();
         self::assertSame('/api/reservations/'.$body['id'], $body['@id']);
-        self::assertSame('/api/lockers/'.$locker->getId(), $body['locker']);
+        self::assertSame($locker->getId(), $body['locker']['id']);
+        self::assertSame('RES-'.$body['id'], $body['publicForm']);
         self::assertSame('pending', $body['status']);
         self::assertSame('unpaid', $body['paymentStatus']);
         self::assertArrayNotHasKey('customer', $body);

@@ -129,34 +129,13 @@ class Reservation
         return $this;
     }
 
-    public function getDate(): ?\DateTimeImmutable
+    /**
+     * Code shown to the customer to identify the reservation ("RES-42"),
+     * null until the reservation is persisted.
+     */
+    public function getPublicCode(): ?string
     {
-        return $this->startsAt;
-    }
-
-    public function setDate(\DateTimeImmutable $date): static
-    {
-        $this->startsAt = $date;
-
-        return $this;
-    }
-
-    public function getDuration(): ?int
-    {
-        if ($this->startsAt === null || $this->endsAt === null) {
-            return null;
-        }
-
-        return intdiv($this->endsAt->getTimestamp() - $this->startsAt->getTimestamp(), 60);
-    }
-
-    public function setDuration(int $duration): static
-    {
-        if ($this->startsAt !== null) {
-            $this->endsAt = $this->startsAt->modify(sprintf('+%d minutes', $duration));
-        }
-
-        return $this;
+        return $this->id !== null ? 'RES-'.$this->id : null;
     }
 
     public function getCustomer(): ?Customer

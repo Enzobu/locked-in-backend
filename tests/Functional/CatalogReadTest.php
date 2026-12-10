@@ -85,10 +85,29 @@ final class CatalogReadTest extends AbstractApiTestCase
             ['id' => $locker->getSpecification()->getId(), 'width' => 35, 'height' => 30, 'depth' => 45, 'material' => 'Steel', 'name' => $locker->getSpecification()->getName(), 'rechargeable' => true],
             $item['specification'],
         );
+        $bay = $locker->getLockerBay();
+        $company = $bay->getCompany();
         self::assertSame(
-            ['id' => $locker->getLockerBay()->getId(), 'name' => $locker->getLockerBay()->getName(), 'latitude' => '48.8566000', 'longitude' => '2.3522000'],
+            [
+                'id' => $bay->getId(),
+                'name' => $bay->getName(),
+                'latitude' => '48.8566000',
+                'longitude' => '2.3522000',
+                'minDuration' => 60,
+                'maxDuration' => 720,
+                'overtimeSurchargePercent' => 0,
+                'company' => [
+                    'id' => $company->getId(),
+                    'name' => $company->getName(),
+                    'siren' => $company->getSiren(),
+                    'address' => ['id' => $company->getAddress()->getId(), 'number' => '1', 'street' => 'Main St', 'city' => 'Paris', 'country' => 'FR'],
+                ],
+            ],
             $item['lockerBay'],
         );
+        foreach ([$company->getSiret(), '0102030405', 'SAS', '6201Z'] as $private) {
+            self::assertStringNotContainsString($private, json_encode($item, JSON_THROW_ON_ERROR));
+        }
         self::assertStringNotContainsString('HW-SECRET', json_encode($item));
         self::assertStringNotContainsString('device-1', json_encode($item));
 
@@ -235,7 +254,7 @@ final class CatalogReadTest extends AbstractApiTestCase
         }
     }
 
-    public function testReservationStillReferencesItsLockerByIri(): void
+    public function testReservationReferencesItsLockerByIriAndEmbedsIt(): void
     {
         $locker = $this->createLocker();
         $locker->setHardwareId('HW-SECRET');
@@ -247,10 +266,10 @@ final class CatalogReadTest extends AbstractApiTestCase
             'endsAt' => $this->iso($this->future(2, 12)),
         ]);
         self::assertSame(Response::HTTP_CREATED, $created->getStatusCode());
-        self::assertSame('/api/lockers/'.$locker->getId(), $created->toArray()['locker']);
+        self::assertSame($locker->getId(), $created->toArray()['locker']['id']);
 
         $read = $this->authedRequest('GET', '/api/reservations/'.$created->toArray()['id'], $this->token);
-        self::assertSame('/api/lockers/'.$locker->getId(), $read->toArray()['locker']);
+        self::assertSame($locker->getId(), $read->toArray()['locker']['id']);
         self::assertStringNotContainsString('HW-SECRET', $read->getContent());
 
         $this->em->clear();
