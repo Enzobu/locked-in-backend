@@ -1,0 +1,31 @@
+common:
+    greeting: 'Hello %firstname%,'
+    signature: 'The Locked In team'
+    automatic: 'This email was sent automatically, please do not reply.'
+verify_email:
+    subject: 'Welcome to Locked In: confirm your email address'
+    intro: 'Welcome to Locked In! To activate your account, please confirm your email address.'
+    button: 'Confirm my address'
+    expiry: 'This link is valid for 48 hours.'
+    ignore: 'If you did not create an account, ignore this email: no account will be activated.'
+account_exists:
+    subject: 'Your Locked In account already exists'
+    intro: 'Someone tried to create a Locked In account with your email address, which already has one.'
+    login: 'If it was you, log in with your password, or choose a new one:'
+    button: 'Choose a new password'
+    ignore: 'If it was not you, ignore this email: your account has not been changed.'
+password_reset:
+    subject: 'Reset your Locked In password'
+    intro: 'You asked to reset your password. Choose a new one with the link below.'
+    button: 'Choose a new password'
+    expiry: 'This link is valid for 1 hour and can only be used once.'
+    ignore: 'If you did not make this request, ignore this email: your password stays the same.'
+password_changed:
+    subject: 'Your Locked In password has been changed'
+    intro: 'The password of your account has just been changed.'
+    sessions: 'For your security, you have been logged out of your other devices.'
+    warning: 'If you did not make this change, reset your password from the app right away and contact support.'
+email_changed:
+    subject: 'Your Locked In email address has been changed'
+    intro: 'The email address of your account has been replaced by %newEmail%. This address will no longer receive our emails.'
+    warning: 'If you did not make this change, contact support right away.'

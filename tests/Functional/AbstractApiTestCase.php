@@ -12,11 +12,14 @@ use App\Catalog\Domain\Enum\LockerStatus;
 use App\Identity\Domain\Entity\Address;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Domain\Entity\User;
+use App\Tests\Double\RateLimiterClock;
+use App\Tests\Double\SentEmailRecorder;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Mime\Email;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
@@ -45,6 +48,8 @@ abstract class AbstractApiTestCase extends ApiTestCase
         // Reset rate-limit counters so login/registration throttling state never
         // leaks between tests.
         static::getContainer()->get('cache.rate_limiter')->clear();
+        SentEmailRecorder::$emails = [];
+        RateLimiterClock::reset();
     }
 
     /**
@@ -93,7 +98,7 @@ abstract class AbstractApiTestCase extends ApiTestCase
         $this->em->clear();
     }
 
-    protected function createCustomer(string $email = 'customer@test.com', string $password = 'password'): Customer
+    protected function createCustomer(string $email = 'customer@test.com', string $password = 'password', bool $verified = true): Customer
     {
         $hasher = static::getContainer()->get(UserPasswordHasherInterface::class);
 
@@ -102,6 +107,9 @@ abstract class AbstractApiTestCase extends ApiTestCase
             ->setFirstname('Test')
             ->setLastname('Customer')
             ->setBirthDate(new \DateTimeImmutable('1990-01-01'));
+        if ($verified) {
+            $customer->markEmailVerified(new \DateTimeImmutable());
+        }
         $customer->setPassword($hasher->hashPassword($customer, $password));
 
         $this->em->persist($customer);
@@ -216,6 +224,45 @@ abstract class AbstractApiTestCase extends ApiTestCase
         }
 
         return $this->client->request($method, $url, $options);
+    }
+
+    /**
+     * Emails sent (queued) during the test, optionally only those to one address.
+     *
+     * @return list<Email>
+     */
+    protected function sentEmails(?string $to = null): array
+    {
+        return array_values(array_filter(
+            SentEmailRecorder::$emails,
+            static fn (Email $email): bool => $to === null || \in_array($to, array_map(static fn ($address) => $address->getAddress(), $email->getTo()), true),
+        ));
+    }
+
+    protected function lastEmailTo(string $to): Email
+    {
+        $emails = $this->sentEmails($to);
+        self::assertNotEmpty($emails, 'No email sent to '.$to);
+
+        return $emails[array_key_last($emails)];
+    }
+
+    /**
+     * Kind of an Identity email (header set by AccountMailer).
+     */
+    protected static function emailType(Email $email): ?string
+    {
+        return $email->getHeaders()->get('X-Locked-In-Email')?->getBodyAsString();
+    }
+
+    /**
+     * The token of the link in an email.
+     */
+    protected static function tokenInEmail(Email $email): string
+    {
+        self::assertSame(1, preg_match('/[?&]token=([A-Za-z0-9_-]+)/', (string) $email->getHtmlBody(), $matches), 'No link with a token in the email.');
+
+        return $matches[1];
     }
 
     protected function future(int $daysFromNow, int $hour = 10): \DateTimeImmutable

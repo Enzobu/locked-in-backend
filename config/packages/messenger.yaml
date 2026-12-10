@@ -11,6 +11,7 @@ framework:
                     check_delayed_interval: 60000
                 retry_strategy:
                     max_retries: 3
+                    delay: 1000
                     multiplier: 2
             failed: 'doctrine://default?queue_name=failed'
             # sync: 'sync://'
@@ -25,5 +26,16 @@ framework:
             Symfony\Component\Notifier\Message\ChatMessage: async
             Symfony\Component\Notifier\Message\SmsMessage: async
 
-            # Route your messages to the transports
-            # 'App\Message\YourMessage': async
+# The emails are queued in the database (messenger_messages) and sent by the
+# worker: `php bin/console messenger:consume async` (service messenger-worker
+# in compose.yml). A message that still fails after 3 retries (1, 2 then 4
+# seconds) goes to the `failed` queue: `messenger:failed:show` lists it,
+# `messenger:failed:retry` sends it again. See docs/emails.md.
+
+when@test:
+    framework:
+        messenger:
+            transports:
+                # Kept in memory: the tests read the queued emails
+                # (getMailerMessages()) without a worker.
+                async: 'in-memory://'

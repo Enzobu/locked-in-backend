@@ -7,7 +7,8 @@ use App\Identity\Infrastructure\Doctrine\Repository\CustomerRepository;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * POST /api/register (RegisterCustomerInput -> RegisterCustomer use case).
+ * POST /api/register (RegisterCustomerInput -> RegisterCustomer use case),
+ * then POST /api/register/verify with the emailed link (#62).
  */
 final class RegistrationTest extends AbstractApiTestCase
 {
@@ -16,66 +17,157 @@ final class RegistrationTest extends AbstractApiTestCase
         'password' => 'password123',
         'firstname' => 'New',
         'lastname' => 'Customer',
-        'birthDate' => '1990-01-01',
     ];
 
+    private const ACCEPTED = ['message' => 'Check your mailbox: an email has been sent to confirm your address.'];
+
     /**
-     * @param array<string, mixed> $json
+     * @param array<string, mixed>  $json
+     * @param array<string, string> $headers
      */
-    private function register(array $json): \Symfony\Contracts\HttpClient\ResponseInterface
+    private function register(array $json, array $headers = []): \Symfony\Contracts\HttpClient\ResponseInterface
     {
         static::getContainer()->get('cache.rate_limiter')->clear();
 
         return $this->client->request('POST', '/api/register', [
-            'headers' => ['Accept' => 'application/json'],
+            'headers' => ['Accept' => 'application/json'] + $headers,
             'json' => $json,
         ]);
     }
 
-    public function testCustomerCanRegisterWithoutAddress(): void
+    private function verify(string $token): \Symfony\Contracts\HttpClient\ResponseInterface
+    {
+        return $this->client->request('POST', '/api/register/verify', ['headers' => ['Accept' => 'application/json'], 'json' => ['token' => $token]]);
+    }
+
+    private function login(string $email, string $password): \Symfony\Contracts\HttpClient\ResponseInterface
+    {
+        return $this->client->request('POST', '/api/login', ['json' => ['email' => $email, 'password' => $password]]);
+    }
+
+    private function customer(string $email = 'new.customer@test.com'): ?\App\Identity\Domain\Entity\Customer
+    {
+        $this->em->clear();
+
+        return static::getContainer()->get(CustomerRepository::class)->findOneBy(['email' => $email]);
+    }
+
+    public function testRegistrationCreatesAnUnverifiedAccountAndEmailsAConfirmationLink(): void
     {
         $response = $this->register(self::VALID);
 
-        self::assertSame(Response::HTTP_CREATED, $response->getStatusCode());
+        self::assertSame(Response::HTTP_ACCEPTED, $response->getStatusCode());
+        self::assertSame(self::ACCEPTED, $response->toArray());
 
-        $body = $response->toArray();
-        self::assertSame(['id', 'email', 'token'], array_keys($body));
-        self::assertSame('new.customer@test.com', $body['email']);
-        self::assertIsString($body['token']);
-
-        $this->em->clear();
-        $customer = static::getContainer()->get(CustomerRepository::class)->findOneBy(['email' => 'new.customer@test.com']);
-
+        $customer = $this->customer();
         self::assertNotNull($customer);
-        self::assertSame($body['id'], $customer->getId());
         self::assertSame(['ROLE_CUSTOMER'], $customer->getRoles());
         self::assertNotSame('password123', $customer->getPassword());
         self::assertCount(0, $customer->getAddresses());
+        self::assertNull($customer->getBirthDate(), 'birthDate is optional (#60)');
+        self::assertFalse($customer->isEmailVerified());
 
-        // The returned token authenticates the new customer.
+        $email = $this->lastEmailTo('new.customer@test.com');
+        self::assertSame('verify_email', self::emailType($email));
+        self::assertStringContainsString('lockedin://app/verify-email?token=', (string) $email->getHtmlBody());
+
+        // Not usable before the address is confirmed: same answer as a wrong password.
+        $login = $this->login('new.customer@test.com', 'password123');
+        self::assertSame(Response::HTTP_UNAUTHORIZED, $login->getStatusCode());
+        self::assertSame(['code' => 401, 'message' => 'Invalid credentials.'], $login->toArray(false));
+    }
+
+    public function testTheConfirmationLinkVerifiesTheAccountAndLogsIn(): void
+    {
+        $this->register(self::VALID);
+        $token = self::tokenInEmail($this->lastEmailTo('new.customer@test.com'));
+
+        $response = $this->verify($token);
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $body = $response->toArray();
+        self::assertSame(['token', 'refreshToken'], array_keys($body));
+
         $me = $this->authedRequest('GET', '/api/customers/me', $body['token']);
         self::assertSame(Response::HTTP_OK, $me->getStatusCode());
         self::assertSame('new.customer@test.com', $me->toArray()['email']);
+
+        self::assertTrue($this->customer()->isEmailVerified());
+        self::assertSame(Response::HTTP_OK, $this->login('new.customer@test.com', 'password123')->getStatusCode());
+
+        // Single use.
+        self::assertSame(Response::HTTP_BAD_REQUEST, $this->verify($token)->getStatusCode());
+    }
+
+    public function testAnInvalidConfirmationLinkIsRefused(): void
+    {
+        $response = $this->verify('not-a-token');
+
+        self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+        self::assertSame('This link is invalid or has expired. Please request a new one.', $response->toArray(false)['detail']);
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->client->request('POST', '/api/register/verify', ['json' => []])->getStatusCode());
+    }
+
+    /**
+     * #62: the answer does not reveal that the address already has an account.
+     * The owner is told by email, and the account is left untouched.
+     */
+    public function testAnExistingAddressGetsTheSameAnswer(): void
+    {
+        $this->createCustomer('existing@test.com', 'password123');
+
+        foreach (['existing@test.com', ' EXISTING@test.com'] as $email) {
+            $response = $this->register(['email' => $email, 'password' => 'other-password'] + self::VALID);
+            self::assertSame(Response::HTTP_ACCEPTED, $response->getStatusCode());
+            self::assertSame(self::ACCEPTED, $response->toArray());
+        }
+
+        $owner = $this->customer('existing@test.com');
+        self::assertSame('Test', $owner->getFirstname());
+        self::assertSame(Response::HTTP_OK, $this->login('existing@test.com', 'password123')->getStatusCode());
+        self::assertSame(Response::HTTP_UNAUTHORIZED, $this->login('existing@test.com', 'other-password')->getStatusCode());
+
+        $email = $this->lastEmailTo('existing@test.com');
+        self::assertSame('account_exists', self::emailType($email));
+        self::assertStringContainsString('lockedin://app/reset-password?token=', (string) $email->getHtmlBody());
+    }
+
+    public function testANewConfirmationLinkCanBeRequested(): void
+    {
+        $this->register(self::VALID);
+        $first = self::tokenInEmail($this->lastEmailTo('new.customer@test.com'));
+
+        $resend = fn (string $email) => $this->client->request('POST', '/api/register/resend-verification', ['headers' => ['Accept' => 'application/json'], 'json' => ['email' => $email]]);
+        $expected = ['message' => 'If this address has an account waiting for confirmation, a new link has been sent to it.'];
+
+        $response = $resend('new.customer@test.com');
+        self::assertSame(Response::HTTP_ACCEPTED, $response->getStatusCode());
+        self::assertSame($expected, $response->toArray());
+        self::assertSame($expected, $resend('nobody@test.com')->toArray());
+        self::assertCount(2, $this->sentEmails('new.customer@test.com'));
+        self::assertCount(0, $this->sentEmails('nobody@test.com'));
+
+        $second = self::tokenInEmail($this->lastEmailTo('new.customer@test.com'));
+        self::assertSame(Response::HTTP_BAD_REQUEST, $this->verify($first)->getStatusCode(), 'the previous link stops working');
+        self::assertSame(Response::HTTP_OK, $this->verify($second)->getStatusCode());
     }
 
     public function testEmailIsNormalized(): void
     {
-        $response = $this->register(['email' => '  Mixed.Case@Test.COM '] + self::VALID);
-
-        self::assertSame(Response::HTTP_CREATED, $response->getStatusCode());
-        self::assertSame('mixed.case@test.com', $response->toArray()['email']);
+        self::assertSame(Response::HTTP_ACCEPTED, $this->register(['email' => '  Mixed.Case@Test.COM '] + self::VALID)->getStatusCode());
+        self::assertNotNull($this->customer('mixed.case@test.com'));
     }
 
-    public function testCustomerCanRegisterWithEmbeddedAddress(): void
+    public function testCustomerCanRegisterWithEmbeddedAddressAndBirthDate(): void
     {
         $response = $this->register(self::VALID + [
+            'birthDate' => '1990-01-01',
             'address' => ['number' => '12', 'street' => 'Rue de la Paix', 'city' => 'Paris', 'country' => 'FR', 'complement' => 'Bat A'],
         ]);
 
-        self::assertSame(Response::HTTP_CREATED, $response->getStatusCode());
+        self::assertSame(Response::HTTP_ACCEPTED, $response->getStatusCode());
 
-        $this->em->clear();
-        $customer = static::getContainer()->get(CustomerRepository::class)->findOneBy(['email' => 'new.customer@test.com']);
+        $customer = $this->customer();
+        self::assertEquals(new \DateTimeImmutable('1990-01-01'), $customer->getBirthDate());
         self::assertCount(1, $customer->getAddresses());
 
         $address = $customer->getPrimaryAddress();
@@ -84,6 +176,19 @@ final class RegistrationTest extends AbstractApiTestCase
         self::assertSame('Paris', $address->getCity());
         self::assertSame('FR', $address->getCountry());
         self::assertSame('Bat A', $address->getComplement());
+    }
+
+    public function testTheLanguageOfTheEmailsIsStored(): void
+    {
+        $this->register(self::VALID + ['locale' => 'it']);
+        self::assertSame('it', $this->customer()->getLocale());
+        self::assertSame('Benvenuto su Locked In: conferma il tuo indirizzo email', $this->lastEmailTo('new.customer@test.com')->getSubject());
+
+        $this->register(['email' => 'de@test.com'] + self::VALID, ['Accept-Language' => 'de-CH, de;q=0.9, en;q=0.5']);
+        self::assertSame('de', $this->customer('de@test.com')->getLocale(), 'defaults to Accept-Language');
+
+        $this->register(['email' => 'es@test.com'] + self::VALID, ['Accept-Language' => 'es']);
+        self::assertSame('fr', $this->customer('es@test.com')->getLocale(), 'then French');
     }
 
     /**
@@ -102,8 +207,7 @@ final class RegistrationTest extends AbstractApiTestCase
             self::assertContains($status, [Response::HTTP_BAD_REQUEST, Response::HTTP_UNPROCESSABLE_ENTITY], 'reference '.var_export($reference, true));
         }
 
-        $this->em->clear();
-        self::assertNull(static::getContainer()->get(CustomerRepository::class)->findOneBy(['email' => 'new.customer@test.com']));
+        self::assertNull($this->customer());
         self::assertSame('owner@test.com', $this->em->find(Address::class, $addressId)->getCustomer()->getEmail());
     }
 
@@ -114,7 +218,7 @@ final class RegistrationTest extends AbstractApiTestCase
         self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $response->getStatusCode());
         $fields = array_column($response->toArray(false)['violations'], 'propertyPath');
         sort($fields);
-        self::assertSame(['birthDate', 'email', 'firstname', 'lastname', 'password'], $fields);
+        self::assertSame(['email', 'firstname', 'lastname', 'password'], $fields);
     }
 
     public function testEmbeddedAddressIsValidated(): void
@@ -129,31 +233,23 @@ final class RegistrationTest extends AbstractApiTestCase
 
     public function testRegistrationErrors(): void
     {
-        $this->createCustomer('existing@test.com', 'password123');
-
         $cases = [
             'missing fields' => [['password' => 'password123'], Response::HTTP_UNPROCESSABLE_ENTITY],
             'bad email' => [['email' => 'bad-email'] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
             'short password' => [['password' => 'short'] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
+            'too long password' => [['password' => str_repeat('a', 4097)] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
             'whitespace name' => [['firstname' => '   '] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
             'too long name' => [['firstname' => str_repeat('a', 256)] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
             'bad date' => [['birthDate' => 'bad-date'] + self::VALID, Response::HTTP_BAD_REQUEST],
-            'duplicate email' => [['email' => 'existing@test.com'] + self::VALID, Response::HTTP_CONFLICT],
-            'duplicate email, other case' => [['email' => ' EXISTING@test.com'] + self::VALID, Response::HTTP_CONFLICT],
+            'future birth date' => [['birthDate' => (new \DateTimeImmutable('+1 day'))->format('Y-m-d')] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
+            'implausible birth date' => [['birthDate' => '1899-12-31'] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
+            'unsupported locale' => [['locale' => 'es'] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
         ];
 
         foreach ($cases as $label => [$json, $expectedStatus]) {
             self::assertSame($expectedStatus, $this->register($json)->getStatusCode(), $label);
         }
-    }
 
-    public function testDuplicateEmailMessage(): void
-    {
-        $this->createCustomer('existing@test.com', 'password123');
-
-        $response = $this->register(['email' => 'existing@test.com'] + self::VALID);
-
-        self::assertSame(Response::HTTP_CONFLICT, $response->getStatusCode());
-        self::assertSame('An account already exists with this email.', $response->toArray(false)['detail']);
+        self::assertNull($this->customer());
     }
 }

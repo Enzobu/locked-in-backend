@@ -1,0 +1,31 @@
+common:
+    greeting: 'Ciao %firstname%,'
+    signature: 'Il team Locked In'
+    automatic: 'Questa email è stata inviata automaticamente, non rispondere.'
+verify_email:
+    subject: 'Benvenuto su Locked In: conferma il tuo indirizzo email'
+    intro: 'Benvenuto su Locked In! Per attivare il tuo account, conferma il tuo indirizzo email.'
+    button: 'Conferma il mio indirizzo'
+    expiry: 'Questo link è valido 48 ore.'
+    ignore: 'Se non hai creato un account, ignora questa email: nessun account verrà attivato.'
+account_exists:
+    subject: 'Il tuo account Locked In esiste già'
+    intro: 'Qualcuno ha provato a creare un account Locked In con il tuo indirizzo email, che ne ha già uno.'
+    login: 'Se eri tu, accedi con la tua password oppure scegline una nuova:'
+    button: 'Scegli una nuova password'
+    ignore: 'Se non eri tu, ignora questa email: il tuo account non è stato modificato.'
+password_reset:
+    subject: 'Reimposta la tua password Locked In'
+    intro: 'Hai chiesto di reimpostare la tua password. Scegline una nuova con il link qui sotto.'
+    button: 'Scegli una nuova password'
+    expiry: 'Questo link è valido 1 ora e può essere usato una sola volta.'
+    ignore: 'Se non hai fatto questa richiesta, ignora questa email: la tua password non cambia.'
+password_changed:
+    subject: 'La tua password Locked In è stata modificata'
+    intro: 'La password del tuo account è appena stata modificata.'
+    sessions: 'Per sicurezza, sei stato disconnesso dagli altri dispositivi.'
+    warning: "Se non hai effettuato tu questa modifica, reimposta subito la password dall'app e contatta l'assistenza."
+email_changed:
+    subject: 'Il tuo indirizzo email Locked In è stato modificato'
+    intro: "L'indirizzo email del tuo account è stato sostituito da %newEmail%. Questo indirizzo non riceverà più le nostre email."
+    warning: "Se non hai effettuato tu questa modifica, contatta subito l'assistenza."

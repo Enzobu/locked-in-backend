@@ -34,7 +34,16 @@ make up && make test
 ```
 
 Without these variables the default project `locked-in` is used, with ports
-15436 (Apache), 15435 (phpMyAdmin) and 15437 (locker WebSocket server).
+15436 (Apache), 15435 (phpMyAdmin), 15437 (locker WebSocket server) and,
+with the optional `mail` profile, 15438 (Mailpit, `MAILPIT_UI_PORT`).
+
+## Emails
+
+Emails are queued with Messenger and sent by a worker (service
+`messenger-worker`). In dev they are dropped unless Mailpit is started:
+`docker compose --profile mail up -d` and `MAILER_DSN=smtp://mailpit:1025`
+in `.env.local`. Provider, DNS (SPF, DKIM), templates and languages:
+[docs/emails.md](docs/emails.md).
 
 ## Locker WebSocket server
 

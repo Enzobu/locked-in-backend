@@ -15,6 +15,7 @@ final readonly class UpdateCustomerProfileCommand
         public ?string $email = null,
         public ?\DateTimeImmutable $birthDate = null,
         public ?AddressData $address = null,
+        public ?string $locale = null,
     ) {
     }
 }

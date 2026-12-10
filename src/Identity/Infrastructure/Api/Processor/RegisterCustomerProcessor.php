@@ -5,41 +5,37 @@ namespace App\Identity\Infrastructure\Api\Processor;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Identity\Application\RegisterCustomer\RegisterCustomer;
-use App\Identity\Domain\Exception\EmailAlreadyInUse;
-use App\Identity\Infrastructure\Api\Dto\RegisteredCustomerOutput;
+use App\Identity\Domain\Entity\Customer;
+use App\Identity\Infrastructure\Api\Dto\AcceptedRequestOutput;
 use App\Identity\Infrastructure\Api\Dto\RegisterCustomerInput;
-use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
- * POST /api/register. Rate limiting happens before deserialization, see
- * RegistrationRateLimitListener.
+ * POST /api/register. Always 202 with the same body, whether the address
+ * already has an account or not (#62); no token: the account must first be
+ * confirmed with the link sent by email. Rate limiting happens before
+ * deserialization, see PublicEndpointRateLimitListener.
  *
- * @implements ProcessorInterface<RegisterCustomerInput, RegisteredCustomerOutput>
+ * @implements ProcessorInterface<RegisterCustomerInput, AcceptedRequestOutput>
  */
 final class RegisterCustomerProcessor implements ProcessorInterface
 {
+    public const MESSAGE = 'Check your mailbox: an email has been sent to confirm your address.';
+
     public function __construct(
         private readonly RegisterCustomer $registerCustomer,
-        private readonly JWTTokenManagerInterface $jwtTokenManager,
+        private readonly RequestStack $requestStack,
     ) {
     }
 
     /**
      * @param RegisterCustomerInput $data
      */
-    public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): RegisteredCustomerOutput
+    public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): AcceptedRequestOutput
     {
-        try {
-            $customer = ($this->registerCustomer)($data->toCommand());
-        } catch (EmailAlreadyInUse $e) {
-            throw new ConflictHttpException($e->getMessage(), $e);
-        }
+        $preferred = $this->requestStack->getCurrentRequest()?->getPreferredLanguage(Customer::LOCALES);
+        ($this->registerCustomer)($data->toCommand($preferred ?? Customer::DEFAULT_LOCALE));
 
-        return new RegisteredCustomerOutput(
-            id: (int) $customer->getId(),
-            email: (string) $customer->getEmail(),
-            token: $this->jwtTokenManager->create($customer),
-        );
+        return new AcceptedRequestOutput(self::MESSAGE);
     }
 }

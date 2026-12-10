@@ -1,10 +1,28 @@
 framework:
     rate_limiter:
-        # Public account registration, throttled per client IP.
+        # Public account endpoints (#62), per client IP
+        # (PublicEndpointRateLimitListener). Account creation:
         registration:
             policy: 'sliding_window'
             limit: 5
             interval: '15 minutes'
+        # Requests that send an email (forgotten password, new confirmation link):
+        account_email_ip:
+            policy: 'sliding_window'
+            limit: 5
+            interval: '15 minutes'
+        # Redemption of an emailed token (email confirmation, password reset):
+        account_token:
+            policy: 'sliding_window'
+            limit: 10
+            interval: '15 minutes'
+        # Emails sent to one address by the public endpoints, whatever the IP
+        # (AccountEmailThrottle). Over the limit nothing is sent, the answer
+        # does not change.
+        account_email_address:
+            policy: 'sliding_window'
+            limit: 3
+            interval: '1 hour'
         # Locker opening (#58): every request of a customer, refused ones included…
         locker_opening_customer:
             policy: 'sliding_window'
@@ -15,9 +33,16 @@ framework:
             policy: 'sliding_window'
             limit: 5
             interval: '1 minute'
-        # Wrong passwords on account deletion, per customer (#66). Only
-        # failures count.
-        account_deletion:
+        # Wrong passwords given to confirm a sensitive action of an
+        # authenticated customer (account deletion #66, password change #64),
+        # per customer. Only failures count.
+        password_confirmation:
             policy: 'sliding_window'
             limit: 5
             interval: '15 minutes'
+        # Payment creation (#62), per customer: each call holds a slot and
+        # creates a Stripe payment.
+        payment_intent:
+            policy: 'sliding_window'
+            limit: 10
+            interval: '10 minutes'

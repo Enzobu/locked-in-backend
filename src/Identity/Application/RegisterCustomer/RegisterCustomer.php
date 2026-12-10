@@ -2,48 +2,84 @@
 
 namespace App\Identity\Application\RegisterCustomer;
 
+use App\Identity\Application\AccountToken\AccountEmailThrottle;
+use App\Identity\Application\AccountToken\AccountTokens;
 use App\Identity\Domain\Entity\Customer;
+use App\Identity\Domain\Enum\AccountTokenPurpose;
 use App\Identity\Domain\Exception\EmailAlreadyInUse;
+use App\Identity\Domain\Port\AccountMailerInterface;
 use App\Identity\Domain\Repository\CustomerRepositoryInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
- * Creates a customer account. Input format (email syntax, password length…)
- * is validated by the caller; this use case enforces the business rules.
+ * Registration of a customer account (#62).
+ *
+ * The outcome is only told by email, never to the caller, so the endpoint does
+ * not reveal which addresses have an account:
+ *
+ * - new address: the account is created unverified and a link to confirm the
+ *   address is sent. It cannot log in before that;
+ * - address already used: nothing is created or changed, and the owner
+ *   receives an email with a link to choose a new password. Not overwriting
+ *   the existing account (even an unverified one) prevents someone from
+ *   pre-registering an address with a password they know.
+ *
+ * Input format (email syntax, password length…) is validated by the caller.
  */
 final class RegisterCustomer
 {
     public function __construct(
         private readonly CustomerRepositoryInterface $customers,
         private readonly UserPasswordHasherInterface $passwordHasher,
+        private readonly AccountTokens $tokens,
+        private readonly AccountMailerInterface $mailer,
+        private readonly AccountEmailThrottle $emailThrottle,
     ) {
     }
 
-    /**
-     * @throws EmailAlreadyInUse
-     */
-    public function __invoke(RegisterCustomerCommand $command): Customer
+    public function __invoke(RegisterCustomerCommand $command): void
     {
         $email = Customer::normalizeEmail($command->email);
-        if ($this->customers->findOneByEmail($email) !== null) {
-            throw new EmailAlreadyInUse($email);
-        }
 
         $customer = (new Customer())
             ->setEmail($email)
             ->setFirstname($command->firstname)
             ->setLastname($command->lastname)
             ->setBirthDate($command->birthDate)
+            ->setLocale($command->locale)
             ->setRoles(['ROLE_CUSTOMER']);
+        // Hashed in both branches, so the response time does not tell them apart.
+        $customer->setPassword($this->passwordHasher->hashPassword($customer, $command->plainPassword));
+
+        $existing = $this->customers->findOneByEmail($email);
+        if ($existing !== null) {
+            $this->notifyOwner($existing);
+
+            return;
+        }
 
         if ($command->address !== null) {
             $customer->addAddress($command->address->toAddress());
         }
 
-        $customer->setPassword($this->passwordHasher->hashPassword($customer, $command->plainPassword));
+        try {
+            $this->customers->save($customer);
+        } catch (EmailAlreadyInUse) {
+            // Registered concurrently: same answer as an existing address.
+            return;
+        }
 
-        $this->customers->save($customer);
+        if ($this->emailThrottle->allows($email)) {
+            $this->mailer->sendEmailVerification($customer, $this->tokens->issue($customer, AccountTokenPurpose::EMAIL_VERIFICATION));
+        }
+    }
 
-        return $customer;
+    private function notifyOwner(Customer $existing): void
+    {
+        if ($existing->isDeleted() || !$this->emailThrottle->allows((string) $existing->getEmail())) {
+            return;
+        }
+
+        $this->mailer->sendAccountAlreadyExists($existing, $this->tokens->issue($existing, AccountTokenPurpose::PASSWORD_RESET));
     }
 }

@@ -47,3 +47,7 @@ when@test:
         App\Tests\Double\Device\InMemoryLockerGateway:
             public: true
         App\Device\Domain\Port\LockerGatewayInterface: '@App\Tests\Double\Device\InMemoryLockerGateway'
+
+        # Keeps the emails of every request of a functional test.
+        App\Tests\Double\SentEmailRecorder:
+            autoconfigure: true

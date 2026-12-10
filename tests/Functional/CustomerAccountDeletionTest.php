@@ -138,10 +138,10 @@ final class CustomerAccountDeletionTest extends AbstractApiTestCase
             'password' => 'password123',
             'firstname' => 'Back',
             'lastname' => 'Again',
-            'birthDate' => '1990-01-01',
         ]]);
 
-        self::assertSame(Response::HTTP_CREATED, $response->getStatusCode());
+        self::assertSame(Response::HTTP_ACCEPTED, $response->getStatusCode());
+        self::assertSame('verify_email', self::emailType($this->lastEmailTo(self::EMAIL)), 'a new account, not the anonymized one');
     }
 
     public function testWrongPasswordIsRefused(): void

@@ -1,3 +1,7 @@
 framework:
     mailer:
         dsn: '%env(MAILER_DSN)%'
+        # Sender of every email (#90). The domain must be authorised by SPF
+        # and sign with DKIM at the provider, see docs/emails.md.
+        headers:
+            From: '%env(MAILER_FROM)%'
