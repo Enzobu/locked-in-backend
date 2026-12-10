@@ -1,6 +1,7 @@
-.PHONY: build up logs stop restart exec init-symfony init db-migrate db-reset test-init db-check test \
+.PHONY: build up down logs stop restart exec setup jwt pma db-migrate db-reset test-init db-check test \
 	check tools cs cs-fix deptrac lint-container phpstan phpstan-baseline phpunit audit \
-	prod-build prod-up prod-ps prod-logs prod-migrate prod-console prod-down rm-symfony rm-containers prune
+	prod-build prod-up prod-ps prod-logs prod-migrate prod-console prod-down \
+	prod-backup prod-backup-check prod-monitor down-volumes
 
 build:
 	docker compose --progress=plain build
@@ -16,13 +17,26 @@ stop:
 
 restart: stop up
 
+down:
+	docker compose down
+
 exec:
 	docker compose exec apache /bin/bash
 
-init-symfony:
-	docker compose exec apache sh -c "./init-symfony.sh"
+# First start of a fresh clone: containers, dependencies, JWT dev keys, then
+# the dev database with fixtures. Needs no .env.local (dev defaults in .env).
+setup: build up
+	docker compose exec -T apache composer install --no-interaction
+	$(MAKE) jwt db-reset
 
-init: build up init-symfony
+# JWT key pair of the dev and test environments (config/jwt/*.pem, ignored by
+# Git), protected by the dev passphrase of .env. Kept if it already exists.
+jwt:
+	docker compose exec -T apache php bin/console lexik:jwt:generate-keypair --skip-if-exists
+
+# Optional database UI on 127.0.0.1:$PMA_PORT (login form, dev credentials of .env)
+pma:
+	docker compose --profile tools up -d phpmyadmin
 
 # Database schema: built by the migrations only, never by doctrine:schema:update
 # (see docs/database.md).
@@ -112,7 +126,7 @@ PROD_COMPOSE = docker compose -p $(PROD_PROJECT) --env-file $(PROD_ENV_FILE) -f 
 
 # Build the production image, tagged with the commit and "latest"
 prod-build:
-	docker build -f docker/prod/Dockerfile -t $(PROD_IMAGE):$(PROD_TAG) -t $(PROD_IMAGE):latest .
+	docker build -f docker/prod/Dockerfile --build-arg APP_RELEASE=$(PROD_TAG) -t $(PROD_IMAGE):$(PROD_TAG) -t $(PROD_IMAGE):latest .
 
 # Start or update the stack. The migrations run alone first: if they fail, make
 # stops before any running container is replaced (a plain `up` would recreate
@@ -141,31 +155,28 @@ prod-console:
 prod-down:
 	$(PROD_COMPOSE) down
 
-# Command to remove Symfony project files only
-rm-symfony:
-	docker compose exec apache sh -c \
-	"rm -rf \
-	./bin \
-	./config \
-	./migrations \
-	./public/index.php \
-	./src \
-	./tests \
-	./translations \
-	./var \
-	./vendor \
-	./composer.json \
-	./composer.lock \
-	./symfony.lock \
-	./phpunit.xml.dist \
-	./.env \
-	./.env.test \
-	./.gitignore"
+# --- Operations (#95, see docs/operations.md) ----------------------------------
+# Scheduled on the server by docker/prod/ops.cron; these targets run them by hand.
+PROD_OPS_ENV = PROD_PROJECT=$(PROD_PROJECT) PROD_ENV_FILE=$(PROD_ENV_FILE)
 
-# Command to remove Docker containers and volumes
-rm-containers:
+# Encrypted database backup to the restic repository, then retention
+prod-backup:
+	$(PROD_OPS_ENV) docker/prod/backup.sh backup
+
+# Restore test: latest backup restored into a throwaway MariaDB and checked
+prod-backup-check:
+	$(PROD_OPS_ENV) docker/prod/backup.sh check
+
+# Supervision checks (API, services, failed messages, offline boards, webhooks)
+prod-monitor:
+	$(PROD_OPS_ENV) docker/prod/monitor.sh
+
+# Stop the dev stack and DELETE its database volume (this checkout's
+# COMPOSE_PROJECT_NAME only). Asks for an explicit confirmation:
+#   make down-volumes CONFIRM=yes
+down-volumes:
+	@if [ "$(CONFIRM)" != "yes" ]; then \
+		echo "This deletes the database of the Compose project '$${COMPOSE_PROJECT_NAME:-locked-in}'. Run: make down-volumes CONFIRM=yes"; \
+		exit 1; \
+	fi
 	docker compose down -v
-
-# Command to prune unused Docker data
-prune:
-	docker system prune -f --volumes

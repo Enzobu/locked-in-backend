@@ -118,6 +118,9 @@
             "bin/phpunit"
         ]
     },
+    "sentry/sentry-symfony": {
+        "version": "5.17.1"
+    },
     "stripe/stripe-php": {
         "version": "v23.1.0"
     },

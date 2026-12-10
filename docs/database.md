@@ -12,7 +12,8 @@ environment: a change that is not in a migration does not reach production.
 
 ## Create a database
 
-Dev database (`DATABASE_URL` in `.env.local`), from scratch, with fixtures:
+Dev database (`DATABASE_URL` in `.env`, built from the dev credentials of the
+Compose stack), from scratch, with fixtures:
 
 ```bash
 make db-reset    # drop, create, doctrine:migrations:migrate, fixtures

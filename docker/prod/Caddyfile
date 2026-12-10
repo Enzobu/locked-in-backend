@@ -8,9 +8,18 @@
 {$API_DOMAIN} {
 	encode zstd gzip
 
+	# Security headers at the edge too (#86), so that responses Caddy builds
+	# itself (404 of /locker-ws, proxy errors) carry them. The API sets the
+	# same ones (SecurityHeadersSubscriber). HTTP is redirected to HTTPS by
+	# Caddy (automatic HTTPS). Client X-Forwarded-* headers are discarded and
+	# replaced by Caddy's: the API trusts them (TRUSTED_PROXIES).
 	header {
-		Strict-Transport-Security "max-age=31536000"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
 		-Server
+		-X-Powered-By
 	}
 
 	# Locker boards: wss://<API_DOMAIN>/locker-ws (#69, #71). Only the WebSocket

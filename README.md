@@ -1,8 +1,40 @@
-# Docker AMP Symfony
+# Locked In backend
 
-The purpose of this template project is to provide a quick and easy way to get 
-a Symfony project up and running with Docker. Ths project uses Apache, MySQL and
-PHP.
+API of the Locked In lockers (mobile app, back office and locker boards):
+Symfony 7.4, API Platform 4, MariaDB, Redis, Apache, run with Docker Compose.
+
+## Getting started
+
+Requirements: [Docker](https://www.docker.com/) with the Compose plugin, and
+[Make](https://www.gnu.org/software/make/manual/make.html) (optional: each
+target is a plain `docker compose` command, see the `Makefile`).
+
+```bash
+make setup    # build, start, composer install, JWT dev keys, database + fixtures
+```
+
+A fresh clone needs no `.env.local`: `.env` holds every development default
+(dev-only credentials of the local database and Redis, JWT dev passphrase...).
+Put personal overrides (Stripe test key, Mailpit...) in `.env.local`.
+
+The API is then on http://localhost:15436 (`/api/docs` for the Swagger UI,
+`/health`), the locker WebSocket server on ws://localhost:15437. Test accounts:
+[docs/test-accounts.md](docs/test-accounts.md).
+
+Every published port listens on `127.0.0.1` only. To reach the API or the
+WebSocket server from a phone or a locker board on the local network:
+`export DEV_BIND_ADDRESS=0.0.0.0` before `make up`. Optional services:
+
+| Service | Start | Port |
+|---|---|---|
+| phpMyAdmin (login form, credentials of `.env`) | `make pma` | 15435 (`PMA_PORT`) |
+| Mailpit | `docker compose --profile mail up -d` | 15438 (`MAILPIT_UI_PORT`) |
+| Stripe CLI (webhook forwarding) | `export STRIPE_SECRET_KEY=sk_test_...` then `docker compose --profile stripe up -d stripe-cli` | none |
+
+Other targets: `make up`, `make down`, `make logs`, `make exec` (shell in the
+Apache container), `make db-reset`, `make db-migrate`, `make test`,
+`make down-volumes CONFIRM=yes` (deletes this checkout's database).
+Security rules of the dev stack: [docs/security.md](docs/security.md).
 
 ## Architecture
 
@@ -14,7 +46,7 @@ See [docs/architecture.md](docs/architecture.md).
 The backend serves APIs only: there is no Twig back office or home page
 (`/` returns a 404). Customers use `/api/*`, back-office users the admin API
 under `/api/admin/*` (JWT from `POST /api/admin/login`). The API documentation
-(Swagger UI) is at `/api/docs`. Test accounts are listed in
+(Swagger UI) is at `/api/docs`, in dev only (#86). Test accounts are listed in
 [docs/test-accounts.md](docs/test-accounts.md).
 
 ## Database
@@ -34,8 +66,9 @@ make up && make test
 ```
 
 Without these variables the default project `locked-in` is used, with ports
-15436 (Apache), 15435 (phpMyAdmin), 15437 (locker WebSocket server) and,
-with the optional `mail` profile, 15438 (Mailpit, `MAILPIT_UI_PORT`).
+15436 (Apache), 15437 (locker WebSocket server) and, with the optional
+`tools` and `mail` profiles, 15435 (phpMyAdmin) and 15438 (Mailpit,
+`MAILPIT_UI_PORT`).
 
 ## Emails
 
@@ -71,72 +104,7 @@ See [docs/quality.md](docs/quality.md).
 
 The production image (`docker/prod/Dockerfile`) and stack (`compose.prod.yml`:
 API, Messenger worker, locker WebSocket server, scheduler, MariaDB, Redis,
-Caddy with TLS) are described in [docs/deployment.md](docs/deployment.md).
-
-## Requirements
-
-- [Docker](https://www.docker.com/)
-- [Docker Composer](https://docs.docker.com/compose/)
-- [Make](https://www.gnu.org/software/make/manual/make.html) (optional — [install `make` for Windows](https://stackoverflow.com/questions/2532234/how-to-run-a-makefile-in-windows))
-
-## Usage
-
-The first thing to do is to change a little bit the `compose.yml` file. You can
-change the `MYSQL_ROOT_PASSWORD` and `MYSQL_DATABASE` environment variables to
-whatever you want. You really should change the `name` of the container to
-something more meaningful.
-
-```diff
-# compose.yml
-- name: project-name
-+ name: name-of-your-project
-```
-
-Then, you can run the following command if you have `make`.
-
-It will:
-- Build the containers
-- Start the containers
-- Create a new Symfony project in an empty directory
-- Move the Symfony project to the root directory
-- Remove the temporary project directory
-- Warm up the Symfony cache
-
-```bash
-make init
-```
-
-### Or, step by step
-
-You can run the following command to build the containers:
-
-```bash
-make build # or `docker-compose build` if you don't have `make`
-```
-
-An image with [PHP](https://www.php.net), [Apache](https://httpd.apache.org), [Composer](https://getcomposer.org) and [Symfony CLI](https://symfony.com/download) ready to use will be built.
-
-After that, you can run the following command to start the containers:
-
-```bash
-make up # or `docker-compose up -d` if you don't have `make`
-```
-
-Apache should be ready to serve, but you don't have a Symfony project yet. You
-can create one by entering the Apache container and running the following command:
-
-```bash
-make exec # or `docker-compose exec apache bash` if you don't have `make`
-          # it will open a bash session inside the container
-```
-
-Then, you can create a new Symfony project in the root directory by running the `init-symfony.sh` script:
-
-```bash
-./init-symfony.sh
-```
-
-You can now access your Symfony project at `http://localhost:8080`.
-
-Remember that every time you want to run a Symfony command, you should run it
-inside the container thanks to the `make exec` command.
+Caddy with TLS) are described in [docs/deployment.md](docs/deployment.md);
+security settings (CORS, headers, proxies) in [docs/security.md](docs/security.md);
+logs, error tracking (Sentry), backups, supervision and on-call in
+[docs/operations.md](docs/operations.md).

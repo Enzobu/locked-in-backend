@@ -1,0 +1,48 @@
+# Error tracking (#95): Sentry, production image only (the bundle is not
+# loaded in dev and test). Without SENTRY_DSN nothing is sent. Any service
+# speaking the Sentry protocol works (sentry.io EU region, self-hosted Sentry
+# or GlitchTip). Decisions and alerting: docs/operations.md.
+#
+# What reaches Sentry:
+# - uncaught exceptions of HTTP requests and console commands (error
+#   listener), failed Messenger messages, including retried ones (worker,
+#   scheduler);
+# - every log record of level error or above without an exception (Monolog
+#   handler below: failed refunds, locker door left open...).
+# Client errors (4xx) are dropped, and no personal data is sent
+# (SentryEventFilter, send_default_pii off, no request body).
+when@prod:
+    sentry:
+        dsn: '%env(default::SENTRY_DSN)%'
+        register_error_listener: true
+        register_error_handler: true
+        messenger:
+            enabled: true
+            capture_soft_fails: true
+        # Performance tracing is off: errors only, no per-request cost.
+        tracing:
+            enabled: false
+        options:
+            environment: '%env(SENTRY_ENVIRONMENT)%'
+            release: '%env(SENTRY_RELEASE)%'
+            send_default_pii: false
+            max_request_body_size: never
+            before_send: App\Shared\Infrastructure\Monitoring\SentryEventFilter
+            in_app_exclude:
+                - '%kernel.project_dir%/vendor'
+
+    monolog:
+        handlers:
+            # Log records of level >= error that carry no exception become
+            # Sentry issues (those with an exception are already captured by
+            # the error listener, so they are not sent twice).
+            sentry:
+                type: service
+                id: Sentry\Monolog\LogToSentryIssueHandler
+
+    services:
+        Sentry\Monolog\LogToSentryIssueHandler:
+            arguments:
+                $hub: '@Sentry\State\HubInterface'
+                $level: !php/enum Monolog\Level::Error
+                $fillExtraContext: true

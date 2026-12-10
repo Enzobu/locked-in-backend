@@ -26,6 +26,9 @@ x-app-environment: &app-environment
   TRUSTED_PROXIES: ${TRUSTED_PROXIES:-PRIVATE_SUBNETS}
   DATABASE_URL: mysql://${MARIADB_USER:-app}:${MARIADB_PASSWORD:?set MARIADB_PASSWORD}@database:3306/${MARIADB_DATABASE:-app}?serverVersion=11.8.5-MariaDB&charset=utf8mb4
   BACKOFFICE_CORS_ALLOW_ORIGIN: ${BACKOFFICE_CORS_ALLOW_ORIGIN:?set BACKOFFICE_CORS_ALLOW_ORIGIN}
+  # Browser origins allowed on the customer API (regex). Default "(?!)"
+  # matches nothing: the mobile app needs no CORS (#86, docs/security.md).
+  CORS_ALLOW_ORIGIN: ${CORS_ALLOW_ORIGIN:-(?!)}
   JWT_SECRET_KEY: /run/secrets/jwt_private_key
   JWT_PUBLIC_KEY: /run/secrets/jwt_public_key
   JWT_PASSPHRASE: ${JWT_PASSPHRASE:?set JWT_PASSPHRASE}
@@ -35,18 +38,19 @@ x-app-environment: &app-environment
   MAILER_FROM: ${MAILER_FROM:?set MAILER_FROM}
   CUSTOMER_APP_URL: ${CUSTOMER_APP_URL:-lockedin://app}
   BACKOFFICE_APP_URL: ${BACKOFFICE_APP_URL:?set BACKOFFICE_APP_URL}
-<<<<<<< HEAD
   APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Paris}
   FCM_CREDENTIALS: ${FCM_CREDENTIALS:-}
-=======
   LEGAL_DOCUMENTS_BASE_URL: ${LEGAL_DOCUMENTS_BASE_URL:?set LEGAL_DOCUMENTS_BASE_URL}
->>>>>>> 8ab2f8c (feat: record the acceptance of the legal terms and the payment consent)
   MESSENGER_TRANSPORT_DSN: ${MESSENGER_TRANSPORT_DSN:-doctrine://default?auto_setup=0}
   LOCKER_WS_REDIS_DSN: redis://:${LOCKER_WS_REDIS_PASSWORD:?set LOCKER_WS_REDIS_PASSWORD}@redis:6379
   LOCKER_WS_LISTEN: 0.0.0.0:8080
   # Upgrades that did not reach Caddy over TLS are refused (#71).
   LOCKER_WS_REQUIRE_TLS: ${LOCKER_WS_REQUIRE_TLS:-1}
   LOCKER_DEVICE_OFFLINE_AFTER: ${LOCKER_DEVICE_OFFLINE_AFTER:-180}
+  # Error tracking (#95, docs/operations.md). Empty DSN: nothing is sent.
+  # SENTRY_RELEASE comes from the image (Git commit of make prod-build).
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
 
 x-app: &app
   image: ${APP_IMAGE:-locked-in-backend:latest}
@@ -206,6 +210,49 @@ services:
     logging: *logging
     restart: unless-stopped
 
+  # --- Operations (profile "ops", run on demand by docker/prod/backup.sh) ---
+
+  # restic: encrypted, deduplicated database backups (#95). The dump is
+  # streamed from the database container; restic encrypts it with
+  # RESTIC_PASSWORD and stores it in RESTIC_REPOSITORY (an off-site bucket in
+  # production; the default local volume only suits a test).
+  backup:
+    image: restic/restic:0.18.1
+    profiles: ["ops"]
+    environment:
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-/repository}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:?set RESTIC_PASSWORD}
+      AWS_ACCESS_KEY_ID: ${RESTIC_AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${RESTIC_AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${RESTIC_AWS_DEFAULT_REGION:-}
+      RESTIC_CACHE_DIR: /cache
+    volumes:
+      - backup_repository:/repository
+      - backup_cache:/cache
+    networks:
+      - ops
+    logging: *logging
+    restart: "no"
+
+  # Throwaway MariaDB of the restore test (backup.sh check): no named volume
+  # (the image's anonymous volume is removed with the container), no port,
+  # isolated network. Removed after each test.
+  restore-test:
+    image: mariadb:11.8.5-ubi9
+    profiles: ["ops"]
+    environment:
+      MARIADB_ROOT_PASSWORD: restore-test-only
+    networks:
+      - restore
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    logging: *logging
+    restart: "no"
+
 networks:
   # Reverse proxy <-> API and WebSocket server.
   edge:
@@ -214,12 +261,20 @@ networks:
   # Redis, unreachable from outside.
   cache:
     internal: true
+  # restic -> backup bucket (outside).
+  ops:
+  # Restore test database, unreachable.
+  restore:
+    internal: true
 
 volumes:
   database_data:
   # Certificates and ACME account: keep it, or Let's Encrypt rate limits apply.
   caddy_data:
   caddy_config:
+  # Local restic repository: only when RESTIC_REPOSITORY is not set (test).
+  backup_repository:
+  backup_cache:
 
 # JWT key pair, read from files on the server (paths in the env file).
 secrets:

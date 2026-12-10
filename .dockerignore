@@ -35,6 +35,5 @@ docker/prod/jwt
 phpstan*.neon
 phpunit.dist.xml
 deptrac*.yaml
-init-symfony.sh
 README.md
 LICENSE

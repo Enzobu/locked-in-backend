@@ -39,7 +39,7 @@ la commande change :
 
 OPcache : `validate_timestamps=0` (le code ne change jamais dans l'image), préchargement de `config/preload.php` (liste générée par le cache prod), `enable_cli=0`.
 
-Journaux : tout part sur stdout/stderr (Apache, PHP, Monolog en JSON), collecté par Docker (`json-file`, 5 × 10 Mo par conteneur).
+Journaux : tout part sur stdout/stderr (Apache, PHP, Monolog en JSON), collecté par Docker (`json-file`, 5 × 10 Mo par conteneur). Format, journal d'audit et suivi d'erreurs (Sentry) : [operations.md](operations.md).
 
 ### Variables d'environnement
 
@@ -87,8 +87,22 @@ transmis par Caddy.
    (avec `JWT_PASSPHRASE` exportée, la même valeur que dans `prod.env`). Les
    clés sont montées en secrets Compose dans `/run/secrets/`.
 
+5. Exploitation ([operations.md](operations.md)) : renseigner dans le fichier
+   d'environnement le DSN Sentry, le dépôt et le mot de passe restic des
+   sauvegardes et les URL Healthchecks, puis installer les tâches planifiées
+   (supervision toutes les 5 minutes, sauvegarde quotidienne, test de
+   restauration hebdomadaire) :
+
+   ```bash
+   sed -e "s#@DIR@#$PWD#" -e "s#@USER@#$USER#" \
+       docker/prod/ops.cron | sudo tee /etc/cron.d/locked-in
+   ```
+
 `docker/prod/*.env` et `docker/prod/jwt/` sont ignorés par Git et exclus du
 contexte de build Docker : ils ne quittent jamais le serveur.
+
+La configuration de sécurité (HTTPS, CORS, en-têtes, proxies de confiance,
+documentation de l'API désactivée) est décrite dans [security.md](security.md).
 
 ## Déployer
 
@@ -109,7 +123,11 @@ rester compatibles avec le code précédent pendant la bascule.
 
 Autres commandes : `make prod-migrate` (migrations seules),
 `make prod-console CMD="messenger:failed:show"`, `make prod-down` (arrêt, volumes
-conservés).
+conservés), `make prod-backup`, `make prod-backup-check` et `make prod-monitor`
+(sauvegarde, test de restauration, supervision : [operations.md](operations.md)).
+
+L'image enregistre le commit à partir duquel elle est construite (`SENTRY_RELEASE`) : les
+erreurs envoyées à Sentry indiquent la version en cause.
 
 **Retour arrière** : mettre `APP_IMAGE=locked-in-backend:<commit précédent>` dans
 le fichier d'environnement et relancer `make prod-up`. Une migration déjà
@@ -201,8 +219,12 @@ message en cours sur `SIGTERM` avant de s'arrêter.
 ## Reste à faire hors dépôt
 
 - Créer les VM de staging et de production, les DNS et les fichiers d'environnement.
-- Sauvegardes de la base (par exemple `mariadb-dump` quotidien depuis l'hôte, copié hors de la VM) et test de restauration.
-- Supervision externe de `https://<domaine>/health` et alertes.
+- Créer les comptes d'exploitation (projet Sentry, bucket des sauvegardes,
+  checks Healthchecks.io), installer `docker/prod/ops.cron`, puis lancer une
+  première sauvegarde et un test de restauration. La liste détaillée est dans
+  [operations.md](operations.md#ce-qui-reste-à-faire-hors-du-dépôt). Les
+  sauvegardes, le test de restauration et la supervision sont dans le dépôt
+  (#95).
 - Webhook Stripe : déclarer `https://<domaine>/api/stripe/webhook` dans le tableau de bord Stripe et reporter son secret dans `STRIPE_WEBHOOK_SECRET`, **avec la version d'API `2026-11-18.endive`** (celle épinglée par `StripeClientProvider::API_VERSION`, #83) et au moins les événements `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled`, `charge.refunded`, `refund.updated`, `refund.failed` et `charge.dispute.*` (#82). L'horloge du serveur doit être juste (NTP) : un événement signé à plus de 5 minutes d'écart est refusé.
 - Documents légaux (#92) : `LEGAL_DOCUMENTS_BASE_URL` pointe sur les pages publiées des CGU, CGV et politique de confidentialité (`/terms-of-service`, `/terms-of-sale`, `/privacy-policy`). Une nouvelle version se publie en changeant sa date dans `app.legal_documents` (`config/services.yaml`), puis en déployant.
 - Transport d'email réel (`MAILER_DSN`, fournisseur et DNS SPF/DKIM, voir `docs/emails.md`).
