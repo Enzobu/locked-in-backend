@@ -1,0 +1,21 @@
+<?php
+
+namespace App\Payment\Domain\Port;
+
+/**
+ * A charge to request from the payment provider.
+ */
+final readonly class PaymentRequest
+{
+    /**
+     * @param array<string, string> $metadata copied on the payment, read back by the webhook
+     */
+    public function __construct(
+        public int $amountCents,
+        public string $currency,
+        public string $customerId,
+        public array $metadata = [],
+        public ?string $idempotencyKey = null,
+    ) {
+    }
+}
