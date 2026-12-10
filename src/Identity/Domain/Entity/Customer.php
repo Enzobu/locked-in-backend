@@ -15,6 +15,9 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[ORM\HasLifecycleCallbacks]
 class Customer implements UserInterface, PasswordAuthenticatedUserInterface
 {
+    public const ANONYMIZED_NAME = 'Anonymized';
+    public const ANONYMIZED_BIRTH_DATE = '1900-01-01';
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -67,6 +70,12 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $stripeCustomerId = null;
+
+    /**
+     * Set when the personal data has been erased (account deletion or purge).
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $anonymizedAt = null;
 
     public function __construct()
     {
@@ -328,6 +337,41 @@ class Customer implements UserInterface, PasswordAuthenticatedUserInterface
         $this->stripeCustomerId = $stripeCustomerId;
 
         return $this;
+    }
+
+    public function getAnonymizedAt(): ?\DateTimeImmutable
+    {
+        return $this->anonymizedAt;
+    }
+
+    public function isAnonymized(): bool
+    {
+        return $this->anonymizedAt !== null;
+    }
+
+    /**
+     * Erases the personal data and disables the account for good. The row is
+     * kept so the reservations and payments it is linked to (accounting
+     * records) stay consistent, but nothing in it identifies a person anymore.
+     *
+     * The columns that cannot be null receive neutral placeholders; the email
+     * stays unique and uses the reserved .invalid domain, so it can never
+     * receive mail nor collide with a real account.
+     */
+    public function anonymize(\DateTimeImmutable $now): void
+    {
+        $this->email = sprintf('anonymized-%s@anonymized.invalid', $this->id ?? bin2hex(random_bytes(8)));
+        $this->firstname = self::ANONYMIZED_NAME;
+        $this->lastname = self::ANONYMIZED_NAME;
+        $this->birthDate = new \DateTimeImmutable(self::ANONYMIZED_BIRTH_DATE);
+        // Not a hash any password hasher produces: no password can match it.
+        $this->password = '!anonymized:'.bin2hex(random_bytes(16));
+        $this->roles = [];
+        $this->stripeCustomerId = null;
+        $this->addresses->clear();
+        $this->isDeleted = true;
+        $this->deletedAt ??= $now;
+        $this->anonymizedAt = $now;
     }
 
     #[ORM\PrePersist]

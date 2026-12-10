@@ -38,6 +38,21 @@ class CustomerRepository extends ServiceEntityRepository implements CustomerRepo
         }
     }
 
+    public function findDeactivatedNotAnonymized(\DateTimeImmutable $deactivatedBefore, int $afterId, int $limit): array
+    {
+        return $this->createQueryBuilder('c')
+            ->andWhere('c.isDeleted = true')
+            ->andWhere('c.deletedAt <= :before')
+            ->andWhere('c.anonymizedAt IS NULL')
+            ->andWhere('c.id > :afterId')
+            ->setParameter('before', $deactivatedBefore)
+            ->setParameter('afterId', $afterId)
+            ->orderBy('c.id', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getResult();
+    }
+
     /**
      * @return Customer[]
      */

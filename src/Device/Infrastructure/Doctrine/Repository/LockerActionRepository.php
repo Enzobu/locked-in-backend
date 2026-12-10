@@ -6,6 +6,7 @@ namespace App\Device\Infrastructure\Doctrine\Repository;
 
 use App\Device\Domain\Entity\LockerAction;
 use App\Device\Domain\Repository\LockerActionRepositoryInterface;
+use App\Identity\Domain\Entity\Customer;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -23,5 +24,13 @@ final class LockerActionRepository implements LockerActionRepositoryInterface
     {
         $this->entityManager->persist($action);
         $this->entityManager->flush();
+    }
+
+    public function findRequestedByCustomer(Customer $customer): array
+    {
+        return $this->entityManager->getRepository(LockerAction::class)->findBy(
+            ['requestedByCustomer' => $customer],
+            ['id' => 'ASC'],
+        );
     }
 }

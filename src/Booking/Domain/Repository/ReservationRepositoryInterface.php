@@ -54,6 +54,13 @@ interface ReservationRepositoryInterface
     public function findExpirablePending(\DateTimeImmutable $threshold, int $limit = 100): array;
 
     /**
+     * Every reservation of the customer, oldest first.
+     *
+     * @return list<Reservation>
+     */
+    public function findByCustomer(Customer $customer): array;
+
+    /**
      * Persists the reservation and flushes every pending change.
      */
     public function save(Reservation $reservation): void;

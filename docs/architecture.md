@@ -8,7 +8,7 @@ Le backend est un **monolithe modulaire** avec un découpage hexagonal léger. L
 
 | Module | Responsabilité | Contenu actuel |
 |---|---|---|
-| `Identity` | Comptes, authentification, JWT | `User`, `Customer`, `Address`, cas d'usage `RegisterCustomer` et `UpdateCustomerProfile`, ressources API `Customer` et `BackOfficeUser` (DTO), user checker, garde du type de compte JWT, handler d'échec de login, limiteur d'inscription, contrôleur de changement de mot de passe |
+| `Identity` | Comptes, authentification, JWT, RGPD | `User`, `Customer`, `Address`, cas d'usage `RegisterCustomer`, `UpdateCustomerProfile`, `DeleteCustomerAccount`, `AnonymizeCustomer`, `ExportCustomerData` et `PurgeDeactivatedCustomers`, ressources API `Customer` et `BackOfficeUser` (DTO), commande de purge, user checker, garde du type de compte JWT, handler d'échec de login, limiteur d'inscription, contrôleur de changement de mot de passe |
 | `Catalog` | Offre de casiers | `Company`, `LockerBay`, `Locker`, `Specification`, `LockerStatus`, interface `LockerRepositoryInterface`, ressources API en lecture seule `LockerBay`, `Locker` et `Specification` (DTO) |
 | `Booking` | Réservations | `Reservation` (transitions d'état), `ReservationStatus`, tarification, disponibilité, synchronisation du statut des casiers, cas d'usage `CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`, `OpenReservationLocker`, politique d'accès au casier `LockerAccessPolicy`, ressource API `Reservation` (DTO, dont l'ouverture du casier), commande d'expiration |
 | `Payment` | Paiement Stripe | port `PaymentGatewayInterface` et son adapter Stripe, enums `PaymentStatus` et `RefundStatus`, cas d'usage `CreatePaymentIntent` et `HandlePaymentEvent`, ressource API `PaymentIntent` (DTO), contrôleur du webhook |
@@ -133,6 +133,29 @@ Mis en place par #77, pour que l'application mobile lise une page de réservatio
 - **Code public** : `publicForm` (`RES-{id}`), calculé par `Reservation::getPublicCode()`.
 - **Tri et pagination** : `startsAt` décroissant puis `id` décroissant ; 30 réservations par page, paramètres `page` et `itemsPerPage` (100 au plus), déclarés sur l'opération (`ReservationResource::ITEMS_PER_PAGE`). En JSON, la réponse est un tableau sans métadonnées ; en JSON-LD, `totalItems` et `view` donnent le total et la navigation.
 - **Pas de N+1** : `ReservationRepository::paginateOwnedBy()` et `findOneOwnedBy()` chargent toutes les relations embarquées par jointure (toutes « to-one »). Une page coûte trois requêtes (client authentifié, comptage, page), quelle que soit sa taille ; `ReservationReadModelTest` le vérifie avec le compteur de session MariaDB.
+
+## Suppression de compte et export des données (RGPD, #66)
+
+| Endpoint | Rôle | Réponses |
+|---|---|---|
+| `DELETE /api/customers/me` | Suppression du compte par le client, confirmée par `{"password": "…"}` | 204 ; 403 mot de passe faux ; 429 après 5 mots de passe faux en 15 minutes (limiteur `account_deletion`, par client) ; 409 réservation ouverte ou paiement en cours ; 422 mot de passe absent ; 400 champ inconnu ; 415 sans corps JSON ; 503 Stripe indisponible |
+| `GET /api/customers/me/export` | Portabilité : profil, adresses, réservations et paiements, actions sur les casiers du client connecté, en JSON | 200 |
+| `app:customers:purge-deactivated [--months=12] [--dry-run]` | Anonymise les comptes désactivés (soft delete `isDeleted`) depuis N mois | à planifier (cron quotidien) |
+
+- **Anonymisation immédiate, pas de suppression physique.** Les réservations (montants, identifiants de paiement Stripe, remboursements) sont des pièces comptables liées au client par une clé étrangère non nulle : la ligne `customer` est conservée mais vidée (`Customer::anonymize()`). Email `anonymized-<id>@anonymized.invalid` (unique, domaine réservé), prénom et nom `Anonymized`, date de naissance `1900-01-01` (colonnes non nulles), mot de passe inutilisable, rôles vidés, adresses supprimées, `stripeCustomerId` effacé, `isDeleted` et `anonymizedAt` positionnés. Les réservations et actions sur les casiers restent liées à cette ligne, sans donnée personnelle.
+- **Refus tant qu'un engagement est ouvert** (`Reservation::isUnsettled()`) : réservation `pending` (paiement en attente, expire seule après 30 minutes), `confirmed` ou `active`, ou supplément de dépassement `pending`/`processing`. Le client annule ou clôture d'abord ; le 409 liste les réservations concernées.
+- **Stripe** : le client Stripe est supprimé (`PaymentGatewayInterface::deleteCustomer()`, `DELETE /v1/customers/{id}`, moyens de paiement enregistrés compris) **avant** l'anonymisation. Si Stripe échoue, rien n'est modifié (503) et la demande peut être refaite ; un client déjà supprimé chez Stripe (`resource_missing`) est un succès.
+- **Déconnexion** : le JWT reste signé mais son identifiant (l'ancien email) ne correspond plus à aucun compte : 401 à la requête suivante. L'email peut servir à un nouveau compte.
+- **Export** : jamais le hash du mot de passe ni les rôles ; uniquement les données liées au client du jeton (aucun identifiant dans l'URL). Contrairement au modèle de lecture des réservations (#77), l'export inclut les identifiants Stripe (`paymentId`, `overtimePaymentId`, `refundId`, `paymentProviderCustomerId`) : la portabilité porte sur toutes les données du client, et ces références lui permettent de rapprocher ses paiements.
+- **Essais de mot de passe** : seuls les échecs consomment le limiteur `account_deletion` (5 par 15 minutes et par client). Au-delà, même le bon mot de passe reçoit 429 jusqu'à la fin de la fenêtre, pour qu'un jeton volé ne permette pas de deviner le mot de passe.
+- **Purge** : vise les comptes désactivés par un administrateur (`isDeleted`, posé par l'ancien back office Twig et, demain, par le back office API), qui gardaient toutes leurs données. `PurgeDeactivatedCustomers` passe par le même `AnonymizeCustomer`. Un compte bloqué (réservation ouverte, Stripe indisponible) est ignoré et retenté au passage suivant. Durée par défaut : 12 mois.
+
+### Décisions de conservation (#66)
+
+- **Comptes désactivés** : anonymisés 12 mois après la désactivation. Ce délai laisse le temps à un administrateur de réactiver un compte ou de traiter un litige, sans garder indéfiniment des données qui ne servent plus.
+- **Réservations et paiements anonymisés** : conservés sans limite. Une fois le client anonymisé, ils ne sont plus des données personnelles au sens du RGPD et ne sont donc plus soumis à la limitation de durée. Ils couvrent l'obligation de conservation des pièces comptables (10 ans, art. L123-22 du Code de commerce). Les données détenues par Stripe sur les paiements passés relèvent de Stripe, responsable de traitement pour ses propres obligations.
+- **Supplément de dépassement impayé** (`failed`, `requires_action`) : il ne bloque pas la suppression. L'app ne permet pas de le régler, donc un blocage rendrait le compte impossible à supprimer, ce qui va contre les règles des stores. La perte, limitée au dépassement, est acceptée. Seul un supplément en cours de traitement (`pending`, `processing`) bloque, et seulement quelques instants.
+- **Valeurs de remplacement** (`Anonymized`, `1900-01-01`) plutôt que des colonnes nullables : l'inscription et le profil restent inchangés, et `anonymizedAt` indique sans ambiguïté qu'un compte est anonymisé.
 
 ## Port vers un système externe (référence : `Device`)
 

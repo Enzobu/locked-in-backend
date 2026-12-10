@@ -4,18 +4,25 @@ namespace App\Identity\Infrastructure\Api\Resource;
 
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
+use ApiPlatform\OpenApi\Model\RequestBody;
+use ApiPlatform\OpenApi\Model\Response as OpenApiResponse;
 use App\Identity\Domain\Entity\Customer;
 use App\Identity\Infrastructure\Api\Dto\AddressOutput;
+use App\Identity\Infrastructure\Api\Dto\CustomerDataExportOutput;
+use App\Identity\Infrastructure\Api\Dto\DeleteCustomerAccountInput;
 use App\Identity\Infrastructure\Api\Dto\RegisteredCustomerOutput;
 use App\Identity\Infrastructure\Api\Dto\RegisterCustomerInput;
 use App\Identity\Infrastructure\Api\Dto\UpdateCustomerProfileInput;
+use App\Identity\Infrastructure\Api\Processor\DeleteCustomerAccountProcessor;
 use App\Identity\Infrastructure\Api\Processor\RegisterCustomerProcessor;
 use App\Identity\Infrastructure\Api\Processor\UpdateCustomerProfileProcessor;
 use App\Identity\Infrastructure\Api\Provider\CurrentCustomerProvider;
+use App\Identity\Infrastructure\Api\Provider\CustomerDataExportProvider;
 
 /**
  * Customer account as exposed by the API: the authenticated customer's profile.
@@ -31,6 +38,52 @@ use App\Identity\Infrastructure\Api\Provider\CurrentCustomerProvider;
             openapi: new OpenApiOperation(
                 summary: 'Get current authenticated customer profile',
                 description: 'Returns the profile of the customer associated with the JWT token.',
+            ),
+        ),
+        new Get(
+            uriTemplate: '/customers/me/export',
+            name: 'api_customer_export',
+            security: "is_granted('ROLE_CUSTOMER')",
+            output: CustomerDataExportOutput::class,
+            provider: CustomerDataExportProvider::class,
+            openapi: new OpenApiOperation(
+                summary: 'Export the personal data of the current customer',
+                description: 'Right to data portability (GDPR): profile, addresses, reservations with their payments, and locker actions of the authenticated customer, as JSON. Never contains the password hash nor data of other customers.',
+            ),
+        ),
+        new Delete(
+            uriTemplate: '/customers/me',
+            name: 'api_customer_delete',
+            security: "is_granted('ROLE_CUSTOMER')",
+            input: DeleteCustomerAccountInput::class,
+            output: false,
+            inputFormats: ['json' => ['application/json']],
+            read: false,
+            // DELETE requests are neither deserialized nor validated by default.
+            deserialize: true,
+            validate: true,
+            processor: DeleteCustomerAccountProcessor::class,
+            openapi: new OpenApiOperation(
+                summary: 'Delete the current customer account',
+                description: 'Confirmed by the current password. Erases the personal data immediately and logs the customer out (the token stops working). Past reservations and payments are kept without personal data. 403 when the password is wrong (429 after 5 wrong passwords in 15 minutes), 409 while a reservation is open (pending payment, confirmed or in use) or a payment is being processed, 503 when the payment provider cannot be reached.',
+                // API Platform does not document a body on DELETE by itself.
+                requestBody: new RequestBody(
+                    description: 'Current password of the account',
+                    content: new \ArrayObject(['application/json' => ['schema' => [
+                        'type' => 'object',
+                        'required' => ['password'],
+                        'properties' => ['password' => ['type' => 'string']],
+                    ]]]),
+                    required: true,
+                ),
+                responses: [
+                    '204' => new OpenApiResponse(description: 'Account deleted'),
+                    '403' => new OpenApiResponse(description: 'Wrong password'),
+                    '409' => new OpenApiResponse(description: 'A reservation is open or a payment is being processed'),
+                    '422' => new OpenApiResponse(description: 'Missing password'),
+                    '429' => new OpenApiResponse(description: 'Too many wrong passwords, retry later'),
+                    '503' => new OpenApiResponse(description: 'Payment provider unavailable, nothing was deleted'),
+                ],
             ),
         ),
         new Patch(

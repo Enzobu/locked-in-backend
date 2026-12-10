@@ -262,6 +262,18 @@ class Reservation
     }
 
     /**
+     * True while the reservation still commits the customer: it holds a slot
+     * (pending payment, confirmed or in use) or its overtime charge is being
+     * requested or processed. Such a reservation must be cancelled or closed,
+     * or the charge settled, before the customer account can be deleted.
+     */
+    public function isUnsettled(): bool
+    {
+        return in_array($this->status, ReservationStatus::slotHolding(), true)
+            || in_array($this->overtimePaymentStatus, [PaymentStatus::PENDING, PaymentStatus::PROCESSING], true);
+    }
+
+    /**
      * True when the initial payment went through.
      */
     public function isPaid(): bool
