@@ -48,15 +48,18 @@ versionné à la racine et qui a été supprimé).
   (`doctrine.columnType`), appels Faker dans les fixtures, types de tableaux du
   client Stripe.
 
-## `composer audit` et l'exception API Platform (#68)
+## `composer audit` et version de PHP (#68)
 
-API Platform 4.2 fait l'objet de 7 avis de sécurité corrigés uniquement en
-4.4.x. La montée de version est l'objet de #68. En attendant, ces avis sont
-listés dans `composer.json` (`config.audit.ignore`), chacun avec sa raison :
-`composer audit` les affiche comme ignorés sans échouer, et tout **nouvel** avis
-fait échouer `make check`.
+`composer audit --locked` doit passer **sans aucune exception** : `composer.json`
+n'a pas de section `config.audit.ignore`. Un avis de sécurité se corrige en
+montant la dépendance concernée, pas en l'ignorant. Les 7 avis d'API Platform
+4.2 ont été corrigés par le passage en 4.4 (#68) ; le test
+`CustomerProfileTest::testDottedKeysAreNotFollowedAsPropertyPaths` couvre le plus
+pertinent (clés pointées dans un DTO d'entrée).
 
-Deux d'entre eux ne s'appliquent pas à ce projet (mode worker : l'API tourne
-sous Apache ; GraphQL : non activé). Les autres concernent la sérialisation et
-restent à corriger par #68. **Quand #68 est traité, supprimer
-`config.audit.ignore` de `composer.json`.**
+Une seule version de PHP partout : **8.3.37**, l'image de dev (`Dockerfile`),
+l'image de prod (`docker/prod/Dockerfile`), et `config.platform.php` de
+`composer.json`, qui fait résoudre les dépendances pour cette version même si
+`composer update` est lancé avec un autre PHP. Le workflow manuel lance
+`make check` dans l'image de dev. Pour changer de version, modifier ces trois
+endroits ensemble.

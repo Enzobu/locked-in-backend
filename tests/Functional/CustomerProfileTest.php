@@ -137,6 +137,32 @@ final class CustomerProfileTest extends AbstractApiTestCase
         self::assertSame('Kept', $body['addresses'][0]['street']);
     }
 
+    /**
+     * #68: API Platform before 4.4 followed dotted keys of an input DTO as
+     * property paths (PKSA-jqcy-c6jv-nz7g). A key such as "address.street" is
+     * an unknown attribute, not a path into the nested address input.
+     */
+    public function testDottedKeysAreNotFollowedAsPropertyPaths(): void
+    {
+        $customer = $this->createCustomer('profile@test.com', 'password');
+        $customer->addAddress((new Address())->setStreet('Kept')->setCity('Paris')->setCountry('FR'));
+        $this->em->flush();
+
+        $response = $this->patchProfile($this->tokenFor($customer), [
+            'lastname' => 'Only',
+            'address.street' => 'Injected',
+            'address.city' => 'Injected',
+            'address.country' => 'FR',
+        ]);
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $body = $response->toArray();
+        self::assertSame('Only', $body['lastname']);
+        self::assertCount(1, $body['addresses']);
+        self::assertSame('Kept', $body['addresses'][0]['street']);
+        self::assertSame('Paris', $body['addresses'][0]['city']);
+    }
+
     public function testNewAddressReplacesThePreviousOne(): void
     {
         $customer = $this->createCustomer('profile@test.com', 'password');
