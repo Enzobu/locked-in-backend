@@ -7,6 +7,7 @@ use ApiPlatform\State\ProcessorInterface;
 use App\Identity\Application\ChangeCustomerPassword\ChangeCustomerPassword;
 use App\Identity\Domain\Exception\InvalidPassword;
 use App\Identity\Domain\Exception\SamePassword;
+use App\Identity\Application\RefreshToken\RefreshTokens;
 use App\Identity\Infrastructure\Api\Dto\AuthTokenOutput;
 use App\Identity\Infrastructure\Api\Dto\ChangePasswordInput;
 use App\Identity\Infrastructure\Security\CurrentCustomer;
@@ -31,6 +32,7 @@ final class ChangeCustomerPasswordProcessor implements ProcessorInterface
         private readonly ChangeCustomerPassword $changeCustomerPassword,
         private readonly CurrentCustomer $currentCustomer,
         private readonly JWTTokenManagerInterface $jwtTokenManager,
+        private readonly RefreshTokens $refreshTokens,
         private readonly RateLimiterFactoryInterface $passwordConfirmationLimiter,
     ) {
     }
@@ -56,6 +58,6 @@ final class ChangeCustomerPasswordProcessor implements ProcessorInterface
             throw new UnprocessableEntityHttpException($e->getMessage(), $e);
         }
 
-        return new AuthTokenOutput($this->jwtTokenManager->create($customer));
+        return new AuthTokenOutput($this->jwtTokenManager->create($customer), $this->refreshTokens->issue($customer));
     }
 }

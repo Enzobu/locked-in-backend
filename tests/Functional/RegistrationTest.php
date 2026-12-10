@@ -85,7 +85,7 @@ final class RegistrationTest extends AbstractApiTestCase
         $response = $this->verify($token);
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
         $body = $response->toArray();
-        self::assertSame(['token'], array_keys($body));
+        self::assertSame(['token', 'refreshToken'], array_keys($body));
 
         $me = $this->authedRequest('GET', '/api/customers/me', $body['token']);
         self::assertSame(Response::HTTP_OK, $me->getStatusCode());

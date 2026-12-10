@@ -6,6 +6,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Identity\Application\VerifyCustomerEmail\VerifyCustomerEmail;
 use App\Identity\Domain\Exception\InvalidAccountToken;
+use App\Identity\Application\RefreshToken\RefreshTokens;
 use App\Identity\Infrastructure\Api\Dto\AuthTokenOutput;
 use App\Identity\Infrastructure\Api\Dto\VerifyEmailInput;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -22,6 +23,7 @@ final class VerifyCustomerEmailProcessor implements ProcessorInterface
     public function __construct(
         private readonly VerifyCustomerEmail $verifyCustomerEmail,
         private readonly JWTTokenManagerInterface $jwtTokenManager,
+        private readonly RefreshTokens $refreshTokens,
     ) {
     }
 
@@ -36,6 +38,6 @@ final class VerifyCustomerEmailProcessor implements ProcessorInterface
             throw new BadRequestHttpException($e->getMessage(), $e);
         }
 
-        return new AuthTokenOutput($this->jwtTokenManager->create($customer));
+        return new AuthTokenOutput($this->jwtTokenManager->create($customer), $this->refreshTokens->issue($customer));
     }
 }
