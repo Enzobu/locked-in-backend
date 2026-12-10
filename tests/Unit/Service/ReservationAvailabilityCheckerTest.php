@@ -2,12 +2,12 @@
 
 namespace App\Tests\Unit\Service;
 
-use App\Entity\Locker;
-use App\Entity\LockerBay;
-use App\Entity\Reservation;
-use App\Enum\LockerStatus;
-use App\Repository\ReservationRepository;
-use App\Service\Reservation\ReservationAvailabilityChecker;
+use App\Booking\Application\ReservationAvailabilityChecker;
+use App\Booking\Domain\Entity\Reservation;
+use App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository;
+use App\Catalog\Domain\Entity\Locker;
+use App\Catalog\Domain\Entity\LockerBay;
+use App\Catalog\Domain\Enum\LockerStatus;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;

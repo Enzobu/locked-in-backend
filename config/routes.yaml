@@ -1,5 +1,26 @@
-controllers:
+# Hand-written controllers, loaded from each module's Infrastructure layer.
+# API Platform operations are declared on the resources (config/routes/api_platform.yaml).
+identity_controllers:
     resource:
-        path: ../src/Controller/
-        namespace: App\Controller
+        path: ../src/Identity/Infrastructure/Controller/
+        namespace: App\Identity\Infrastructure\Controller
+    type: attribute
+
+payment_controllers:
+    resource:
+        path: ../src/Payment/Infrastructure/Controller/
+        namespace: App\Payment\Infrastructure\Controller
+    type: attribute
+
+device_controllers:
+    resource:
+        path: ../src/Device/Infrastructure/Controller/
+        namespace: App\Device\Infrastructure\Controller
+    type: attribute
+
+# Temporary Twig back office, removed by #109.
+back_office_controllers:
+    resource:
+        path: ../src/BackOffice/Controller/
+        namespace: App\BackOffice\Controller
     type: attribute

@@ -18,16 +18,16 @@ services:
     App\:
         resource: '../src/'
 
-    App\Service\StripeClient:
+    App\Payment\Infrastructure\Stripe\StripeClient:
         arguments:
             $secretKey: '%env(STRIPE_SECRET_KEY)%'
             $webhookSecret: '%env(STRIPE_WEBHOOK_SECRET)%'
-    App\Doctrine\ReservationOwnerExtension:
+    App\Booking\Infrastructure\Doctrine\Extension\ReservationOwnerExtension:
         tags:
             - { name: 'api_platform.doctrine.orm.query_extension.collection' }
             - { name: 'api_platform.doctrine.orm.query_extension.item' }
 
-    App\Doctrine\LockerCollectionFilterExtension:
+    App\Catalog\Infrastructure\Doctrine\Extension\LockerCollectionFilterExtension:
         tags:
             - { name: 'api_platform.doctrine.orm.query_extension.collection' }
 
@@ -43,4 +43,4 @@ services:
     Redis: '@app.redis'
     \Redis: '@app.redis'
 
-    App\Service\Locker\LockerGatewayInterface: '@App\Service\Locker\WebSocketLockerGateway'
+    App\Device\Domain\Port\LockerGatewayInterface: '@App\Device\Infrastructure\WebSocket\WebSocketLockerGateway'

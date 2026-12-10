@@ -2,8 +2,8 @@
 
 namespace App\Tests\Functional;
 
-use App\Entity\Reservation;
-use App\Enum\ReservationStatus;
+use App\Booking\Domain\Entity\Reservation;
+use App\Booking\Domain\Enum\ReservationStatus;
 use Symfony\Component\HttpFoundation\Response;
 
 /**

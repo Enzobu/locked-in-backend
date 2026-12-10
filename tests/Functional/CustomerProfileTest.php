@@ -2,7 +2,7 @@
 
 namespace App\Tests\Functional;
 
-use App\Entity\Address;
+use App\Identity\Domain\Entity\Address;
 use Symfony\Component\HttpFoundation\Response;
 
 final class CustomerProfileTest extends AbstractApiTestCase

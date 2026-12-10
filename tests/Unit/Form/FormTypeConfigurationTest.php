@@ -2,18 +2,18 @@
 
 namespace App\Tests\Unit\Form;
 
-use App\Entity\Address;
-use App\Entity\Company;
-use App\Entity\Customer;
-use App\Entity\Locker;
-use App\Entity\LockerBay;
-use App\Entity\User;
-use App\Form\AddressType;
-use App\Form\CompanyType;
-use App\Form\CustomerType;
-use App\Form\LockerBayType;
-use App\Form\LockerType;
-use App\Form\UserType;
+use App\BackOffice\Form\AddressType;
+use App\BackOffice\Form\CompanyType;
+use App\BackOffice\Form\CustomerType;
+use App\BackOffice\Form\LockerBayType;
+use App\BackOffice\Form\LockerType;
+use App\BackOffice\Form\UserType;
+use App\Catalog\Domain\Entity\Company;
+use App\Catalog\Domain\Entity\Locker;
+use App\Catalog\Domain\Entity\LockerBay;
+use App\Identity\Domain\Entity\Address;
+use App\Identity\Domain\Entity\Customer;
+use App\Identity\Domain\Entity\User;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Form\FormBuilderInterface;

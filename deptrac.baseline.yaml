@@ -1,0 +1,23 @@
+deptrac:
+  skip_violations:
+    App\Booking\Application\LockerStateService:
+      - App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository
+    App\Booking\Application\ReservationAvailabilityChecker:
+      - App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository
+      - Symfony\Component\HttpKernel\Exception\ConflictHttpException
+      - Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException
+    App\Booking\Application\ReservationLifecycleService:
+      - App\Payment\Infrastructure\Stripe\StripeClient
+      - Symfony\Component\HttpKernel\Exception\ConflictHttpException
+    App\Booking\Domain\Entity\Reservation:
+      - App\Booking\Infrastructure\Api\Processor\ReservationPatchProcessor
+      - App\Booking\Infrastructure\Api\Processor\ReservationPostProcessor
+    App\Booking\Infrastructure\Api\Processor\ReservationPostProcessor:
+      - App\Identity\Infrastructure\Doctrine\Repository\CustomerRepository
+    App\Identity\Domain\Entity\Customer:
+      - App\Identity\Infrastructure\Controller\ApiCustomerMeController
+      - App\Identity\Infrastructure\Controller\ApiCustomerUpdateController
+      - App\Identity\Infrastructure\Controller\ApiRegisterController
+    App\Payment\Infrastructure\Controller\ApiStripePaymentController:
+      - App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository
+      - App\Catalog\Infrastructure\Doctrine\Repository\LockerRepository

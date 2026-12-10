@@ -2,12 +2,12 @@
 
 namespace App\Tests\Unit\DataFixtures;
 
+use App\Booking\Domain\Entity\Reservation;
+use App\Booking\Domain\Enum\ReservationStatus;
+use App\Catalog\Domain\Entity\Locker;
+use App\Catalog\Domain\Entity\LockerBay;
+use App\Catalog\Domain\Enum\LockerStatus;
 use App\DataFixtures\AppFixtures;
-use App\Entity\Locker;
-use App\Entity\LockerBay;
-use App\Entity\Reservation;
-use App\Enum\LockerStatus;
-use App\Enum\ReservationStatus;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 

@@ -110,6 +110,26 @@ jobs:
           git commit -m "chore: apply php-cs-fixer"
           git push
 
+  deptrac:
+    name: Architecture rules (deptrac)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress --no-scripts
+
+      # Fails on any dependency that breaks deptrac.yaml and is not listed in deptrac.baseline.yaml.
+      - name: Run deptrac
+        run: vendor/bin/deptrac analyse --no-progress --no-cache
+
   tests:
     name: Run tests
     runs-on: ubuntu-latest
