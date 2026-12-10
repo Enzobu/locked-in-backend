@@ -1,5 +1,6 @@
 api_platform:
-    title: Hello API Platform
+    title: Locked In API
+    description: API of the Locked In lockers (mobile app and back office).
     version: 1.0.0
     # Migrated modules expose DTO resources from Infrastructure/Api/Resource.
     # No entity carries #[ApiResource] any more (#101).
@@ -22,3 +23,13 @@ api_platform:
         stateless: true
         cache_headers:
             vary: ['Content-Type', 'Authorization', 'Origin']
+
+# The documentation (Swagger UI, ReDoc, OpenAPI, Hydra entrypoint) is served
+# in dev and test only (#86): production exposes no description of the API.
+# Export it from a dev checkout: php bin/console api:openapi:export
+when@prod:
+    api_platform:
+        enable_docs: false
+        enable_entrypoint: false
+        enable_swagger_ui: false
+        enable_re_doc: false

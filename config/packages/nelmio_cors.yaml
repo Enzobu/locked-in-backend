@@ -1,17 +1,23 @@
+# CORS (#86, #107). Only the API answers cross-origin requests, and only to
+# the configured browser origins (regex, per environment). The mobile app does
+# not need CORS (native HTTP client, no Origin check). Anything outside /api
+# (/health...) sends no CORS header. Policy: docs/security.md.
 nelmio_cors:
     defaults:
-        origin_regex: false
-        allow_origin: ['*']
+        origin_regex: true
+        allow_origin: []
+        allow_credentials: false
         allow_methods: ['GET', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE']
-        allow_headers: ['*']
-        expose_headers: ['*']
+        allow_headers: ['Content-Type', 'Authorization', 'Accept', 'Accept-Language']
+        expose_headers: ['Link']
         max_age: 3600
     paths:
-        # Admin API: only the back-office front, whose origin is configured per
-        # environment (regex). First matching path wins: keep it before '^/'.
+        # Admin API: only the back-office front. First matching path wins:
+        # keep it before '^/api/'.
         '^/api/admin(/|$)':
-            origin_regex: true
             allow_origin: ['%env(BACKOFFICE_CORS_ALLOW_ORIGIN)%']
             allow_headers: ['Content-Type', 'Authorization']
             expose_headers: []
-        '^/': null
+        # Customer API: browser fronts listed in CORS_ALLOW_ORIGIN.
+        '^/api(/|$)':
+            allow_origin: ['%env(CORS_ALLOW_ORIGIN)%']
