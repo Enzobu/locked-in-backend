@@ -59,8 +59,11 @@ final class TimezoneSafeDatesTest extends AbstractApiTestCase
             ],
         ]);
 
-        self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
-        self::assertStringContainsString('startsAt must be an ISO 8601 date and time with an offset', $response->toArray(false)['detail'] ?? '');
+        // A violation on the field, like every invalid value of a body (#84).
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $response->getStatusCode());
+        $violations = $response->toArray(false)['violations'];
+        self::assertSame(['startsAt'], array_column($violations, 'propertyPath'));
+        self::assertStringContainsString('startsAt must be an ISO 8601 date and time with an offset', $violations[0]['message']);
         self::assertSame(0, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM reservation'));
     }
 
