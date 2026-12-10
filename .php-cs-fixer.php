@@ -13,5 +13,6 @@ return (new PhpCsFixer\Config())
     ->setRiskyAllowed(false)
     ->setRules([
         '@PSR12' => true,
+        'no_unused_imports' => true,
     ])
     ->setFinder($finder);

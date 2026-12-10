@@ -333,57 +333,6 @@ class ReservationRepository extends ServiceEntityRepository implements Reservati
     }
 
     /**
-     * @return Reservation[]
-     */
-    public function findUpcomingForLocker(Locker $locker, \DateTimeImmutable $now, int $limit = 10): array
-    {
-        return $this->createQueryBuilder('r')
-            ->leftJoin('r.customer', 'c')->addSelect('c')
-            ->andWhere('r.locker = :locker')
-            ->andWhere('r.startsAt > :now')
-            ->setParameter('locker', $locker)
-            ->setParameter('now', $now)
-            ->orderBy('r.startsAt', 'ASC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
-    }
-
-    /**
-     * @return Reservation[]
-     */
-    public function findCurrentForLocker(Locker $locker, \DateTimeImmutable $now): array
-    {
-        return $this->createQueryBuilder('r')
-            ->leftJoin('r.customer', 'c')->addSelect('c')
-            ->andWhere('r.locker = :locker')
-            ->andWhere('r.startsAt <= :now')
-            ->andWhere('r.endsAt >= :now')
-            ->setParameter('locker', $locker)
-            ->setParameter('now', $now)
-            ->orderBy('r.startsAt', 'ASC')
-            ->getQuery()
-            ->getResult();
-    }
-
-    /**
-     * @return Reservation[]
-     */
-    public function findHistoryForLocker(Locker $locker, \DateTimeImmutable $now, int $limit = 20): array
-    {
-        return $this->createQueryBuilder('r')
-            ->leftJoin('r.customer', 'c')->addSelect('c')
-            ->andWhere('r.locker = :locker')
-            ->andWhere('r.endsAt < :now')
-            ->setParameter('locker', $locker)
-            ->setParameter('now', $now)
-            ->orderBy('r.endsAt', 'DESC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getResult();
-    }
-
-    /**
      * Reservations listed by the admin API (#108, #88). $scope restricts them
      * to the lockers of one company (operators); null means every company
      * (platform admins). Order: with a period, current (by start), upcoming

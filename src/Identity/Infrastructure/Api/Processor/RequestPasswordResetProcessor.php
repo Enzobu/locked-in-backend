@@ -5,7 +5,6 @@ namespace App\Identity\Infrastructure\Api\Processor;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Identity\Application\RequestPasswordReset\RequestPasswordReset;
-use App\Identity\Domain\Enum\AccountType;
 use App\Identity\Infrastructure\Api\Dto\AcceptedRequestOutput;
 use App\Identity\Infrastructure\Api\Dto\AccountEmailInput;
 

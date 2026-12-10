@@ -7,8 +7,6 @@ use App\Payment\Domain\Entity\Payout;
 
 interface PayoutRepositoryInterface
 {
-    public function findByCompanyAndPeriod(Company $company, \DateTimeImmutable $periodStart): ?Payout;
-
     /**
      * The company's payout of the latest period.
      */
