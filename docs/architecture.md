@@ -2,7 +2,7 @@
 
 Le backend est un **monolithe modulaire** avec un découpage hexagonal léger. Le code est rangé par contexte métier (module), puis par couche. La cible et les décisions sont décrites dans l'epic #101 ; ce document décrit la structure en place et les règles à respecter.
 
-> **État de transition.** La structure a été posée par #102, par un déplacement mécanique sans changement de comportement. `Identity` a été migré vers la cible par #103 : c'est le [modèle de référence](#modèle-dapi-référence--identity) pour les modules suivants. Les écarts restants sont listés dans [Écarts connus](#écarts-connus) et seront résorbés par les sous-tickets #104 à #109.
+> **État de transition.** La structure a été posée par #102, par un déplacement mécanique sans changement de comportement. `Identity` a été migré vers la cible par #103 : c'est le [modèle de référence](#modèle-dapi-référence--identity) pour les modules suivants. `Device` a été migré par #106 (voir [Port vers un système externe](#port-vers-un-système-externe-référence--device)). Les écarts restants sont listés dans [Écarts connus](#écarts-connus) et seront résorbés par les sous-tickets #104 à #109.
 
 ## Modules
 
@@ -12,7 +12,7 @@ Le backend est un **monolithe modulaire** avec un découpage hexagonal léger. L
 | `Catalog` | Offre de casiers | `Company`, `LockerBay`, `Locker`, `Specification`, `LockerStatus`, filtre de collection des casiers |
 | `Booking` | Réservations | `Reservation`, `ReservationStatus`, tarification, disponibilité, cycle de vie, synchronisation du statut des casiers, processors API, commande d'expiration |
 | `Payment` | Paiement Stripe | `StripeClient`, contrôleur paiements / clôture / webhook |
-| `Device` | Pilotage physique des casiers | `LockerAction`, `LockerEvent`, `LockerActionStatus`, port `LockerGatewayInterface`, passerelle WebSocket |
+| `Device` | Pilotage physique des casiers | `LockerAction`, `LockerEvent`, `LockerActionStatus`, port `LockerGatewayInterface` (résultat `LockerCommandOutcome`), cas d'usage `OpenLocker`, ressource API `LockerOpening` (DTO), passerelle WebSocket |
 | `Shared` | Briques communes (horloge, exceptions, types) | vide pour l'instant |
 
 Hors modules :
@@ -58,7 +58,7 @@ Une couche sans contenu contient un `.gitkeep`.
 4. `Shared` ne dépend d'aucun module ; tous les modules peuvent utiliser `Shared`.
 5. Aucun type HTTP (`Request`, `Response`, exceptions `HttpKernel\Exception\*`) dans `Domain` ni `Application`. Les cas d'usage lèvent des exceptions métier, traduites en HTTP dans `Infrastructure`.
 6. Les entités gardent leurs attributs Doctrine : on ne sépare pas modèle de domaine et mapping. Conséquence assumée : `#[ORM\Entity(repositoryClass: …)]` fait pointer chaque entité vers son repository, dans `Infrastructure/Doctrine`. Cette dépendance est autorisée explicitement dans `deptrac.yaml` (`skip_violations`), uniquement pour le couple entité → son propre repository.
-7. Aucune entité ne porte `#[ApiResource]` ; l'API expose des DTO dédiés, via des providers et processors qui appellent un cas d'usage. Seule exception : le webhook Stripe, qui reste un contrôleur. Appliqué dans `Identity` (#103), voir le [modèle de référence](#modèle-dapi-référence--identity) ; pas encore dans les autres modules.
+7. Aucune entité ne porte `#[ApiResource]` ; l'API expose des DTO dédiés, via des providers et processors qui appellent un cas d'usage. Seule exception : le webhook Stripe, qui reste un contrôleur. Appliqué dans `Identity` (#103) et `Device` (#106), voir le [modèle de référence](#modèle-dapi-référence--identity) ; pas encore dans les autres modules.
 8. Les ports (interfaces dans `Domain/Port`) sont réservés aux systèmes externes : paiement, casiers, email, push.
 
 Les règles 1 à 5 sont vérifiées automatiquement par [deptrac](https://github.com/deptrac/deptrac).
@@ -111,6 +111,17 @@ En lecture, un provider (`Infrastructure/Api/Provider`) charge l'entité et renv
 - Un test unitaire par cas d'usage (`tests/Unit/<Module>/Application`), avec un faux repository en mémoire.
 - Des tests fonctionnels par endpoint : cas nominal, forme exacte de la réponse, erreurs de validation, exceptions métier, et accès d'un client aux données d'un autre.
 
+## Port vers un système externe (référence : `Device`)
+
+Mis en place par #106. À reprendre pour les autres ports (paiement, email, push).
+
+- **Le port parle métier.** `Domain/Port/LockerGatewayInterface::open()` renvoie un `LockerCommandResult` : une issue (`Domain/Enum/LockerCommandOutcome` : `OPENED`, `ALREADY_OPEN`, `FAILED`, `TIMEOUT`), l'appareil visé et la raison d'un échec. Aucun code HTTP. Un appareil qui ne répond pas est une issue (`TIMEOUT`), pas une exception.
+- **L'adapter traduit le protocole.** `Infrastructure/WebSocket/WebSocketLockerGateway` transforme la réponse de l'appareil en issue métier et résout l'appareil explicitement (`Locker::getDeviceId()`, sinon l'appareil par défaut `LOCKER_WS_DEFAULT_DEVICE_ID`, voir #70).
+- **Le cas d'usage trace.** `Application/OpenLocker` enregistre une `LockerAction` (`PENDING`, puis `SUCCESS` ou `FAILED` avec la raison) et renvoie le résultat. Une exception de l'adapter (Redis indisponible…) est tracée en `FAILED`, puis propagée. Les contrôles d'accès (réservation, paiement, créneau) sont à la charge de l'appelant (#58).
+- **L'issue devient un statut HTTP dans le processor uniquement** (`Infrastructure/Api/Processor/OpenLockerProcessor`) : `OPENED`/`ALREADY_OPEN` → 200, `TIMEOUT` → 504, `FAILED` → 500.
+- **Persistance** : `Domain/Repository/LockerActionRepositoryInterface`, implémentée sans `ServiceEntityRepository` (`Infrastructure/Doctrine/Repository/LockerActionRepository`), pour ne pas ajouter de `repositoryClass` à l'entité.
+- **Tests** : `tests/Double/Device/InMemoryLockerGateway` remplace la passerelle WebSocket dans l'environnement de test (`config/services.yaml`, `when@test`) ; chaque test choisit l'issue renvoyée. La pile de test n'a ni Redis ni serveur WebSocket.
+
 ## Vérification avec deptrac
 
 - Configuration : [`deptrac.yaml`](../deptrac.yaml). Une couche deptrac par couple module/couche (`Booking_Domain`, `Booking_Application`…), plus `BackOffice`, `DataFixtures` et `Http` (types `HttpFoundation` et exceptions `HttpKernel`).
@@ -147,8 +158,8 @@ Le lien entité → repository (`repositoryClass`, 8 entités) n'est pas dans la
 
 Autres écarts non détectables par deptrac :
 
-- Les entités de `Catalog`, `Booking` et `Device` portent encore `#[ApiResource]` ; `api_platform.mapping.paths` pointe donc encore sur leurs dossiers `Domain/Entity`.
-- `LockerCommandResult` (port `Device`) transporte un code de statut HTTP sous forme d'entier.
+- Les entités de `Catalog` et `Booking` portent encore `#[ApiResource]` ; `api_platform.mapping.paths` pointe donc encore sur leurs dossiers `Domain/Entity`.
+- `GET /api/locker/{id}/open` ouvre n'importe quel casier pour tout client connecté, sans contrôle de réservation, avec un `GET` à effet de bord : à remplacer par l'endpoint de #58, qui appellera `OpenLocker` après ses contrôles.
 - `ApiStripePaymentController` regroupe paiement, clôture de réservation et webhook ; il a été déplacé d'un bloc dans `Payment`.
 - `ApiCustomerPasswordController` (`POST /api/customers/me/password`) reste un contrôleur écrit à la main : il n'était pas dans le périmètre de #103.
 - `src/BackOffice` est autorisé à dépendre de tout, en attendant sa suppression par #109.
@@ -159,8 +170,8 @@ Autres écarts non détectables par deptrac :
 |---|---|
 | `config/packages/doctrine.yaml` | Un mapping par module (`Identity`, `Catalog`, `Booking`, `Device`) pointant sur `src/<Module>/Domain/Entity` |
 | `config/packages/api_platform.yaml` | `mapping.paths` : `Infrastructure/Api/Resource` des modules migrés, `Domain/Entity` des autres tant que leurs entités portent `#[ApiResource]` |
-| `config/routes.yaml` | Un import d'attributs par dossier `Infrastructure/Controller`, plus `src/BackOffice/Controller` |
-| `config/services.yaml` | Autoconfiguration de `src/`, alias du port `LockerGatewayInterface`, tags des extensions Doctrine |
+| `config/routes.yaml` | Un import d'attributs par dossier `Infrastructure/Controller` (`Identity`, `Payment`), plus `src/BackOffice/Controller` |
+| `config/services.yaml` | Autoconfiguration de `src/`, alias du port `LockerGatewayInterface` (faux en mémoire en `when@test`), tags des extensions Doctrine |
 | `config/packages/security.yaml` | Providers sur `App\Identity\Domain\Entity\User` et `Customer` |
 
 ## Ajouter du code
