@@ -105,4 +105,27 @@ final class StripePaymentGatewayTest extends TestCase
 
         $this->gateway([[200, []]])->createCustomer('a@b.c', 'Ada');
     }
+
+    public function testDeleteCustomerCallsTheCustomerEndpoint(): void
+    {
+        $this->gateway([[200, ['id' => 'cus_1', 'deleted' => true]]])->deleteCustomer('cus_1');
+
+        self::assertSame('DELETE', $this->requests[0]['method']);
+        self::assertSame('https://api.stripe.com/v1/customers/cus_1', $this->requests[0]['url']);
+    }
+
+    public function testDeletingAMissingCustomerIsASuccess(): void
+    {
+        $this->gateway([[404, ['error' => ['code' => 'resource_missing', 'message' => 'No such customer']]]])->deleteCustomer('cus_gone');
+
+        self::assertCount(1, $this->requests);
+    }
+
+    public function testDeleteCustomerFailureIsAGatewayFailure(): void
+    {
+        $this->expectException(PaymentGatewayFailure::class);
+        $this->expectExceptionMessage('Invalid API Key');
+
+        $this->gateway([[401, ['error' => ['message' => 'Invalid API Key']]]])->deleteCustomer('cus_1');
+    }
 }

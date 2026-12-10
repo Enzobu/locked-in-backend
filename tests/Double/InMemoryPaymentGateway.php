@@ -35,6 +35,11 @@ final class InMemoryPaymentGateway implements PaymentGatewayInterface
         return 'cus_'.(++$this->sequence);
     }
 
+    public function deleteCustomer(string $customerId): void
+    {
+        $this->record('deleteCustomer', $customerId);
+    }
+
     public function createPayment(PaymentRequest $request): PaymentIntent
     {
         $this->record('createPayment', $request);

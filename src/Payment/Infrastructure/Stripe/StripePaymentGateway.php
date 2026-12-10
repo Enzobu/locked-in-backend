@@ -33,6 +33,22 @@ final class StripePaymentGateway implements PaymentGatewayInterface
         return $id;
     }
 
+    public function deleteCustomer(string $customerId): void
+    {
+        try {
+            $this->stripeClient->deleteCustomer($customerId);
+        } catch (StripeApiError $e) {
+            // Already deleted (or never existed): nothing left to erase.
+            if ($e->stripeCode === 'resource_missing') {
+                return;
+            }
+
+            throw new PaymentGatewayFailure($e->getMessage(), 0, $e);
+        } catch (\Throwable $e) {
+            throw new PaymentGatewayFailure($e->getMessage(), 0, $e);
+        }
+    }
+
     public function createPayment(PaymentRequest $request): PaymentIntent
     {
         $payload = [

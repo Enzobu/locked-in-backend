@@ -20,6 +20,15 @@ interface PaymentGatewayInterface
     public function createCustomer(string $email, string $name): string;
 
     /**
+     * Deletes the customer on the provider side, with its saved payment
+     * methods. The provider keeps its own records of past payments. Deleting a
+     * customer that no longer exists is a success (idempotent).
+     *
+     * @throws PaymentGatewayFailure
+     */
+    public function deleteCustomer(string $customerId): void;
+
+    /**
      * Creates a payment the customer confirms from the app. The payment method
      * is saved so later charges can be made off session.
      *

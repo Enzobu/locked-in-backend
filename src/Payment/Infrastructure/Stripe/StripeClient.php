@@ -24,6 +24,16 @@ final class StripeClient
         ]);
     }
 
+    /**
+     * Deletes the customer and its saved payment methods.
+     *
+     * @throws StripeApiError with code "resource_missing" when the customer does not exist
+     */
+    public function deleteCustomer(string $customerId): array
+    {
+        return $this->request('DELETE', '/customers/'.rawurlencode($customerId));
+    }
+
     public function createPaymentIntent(array $payload, ?string $idempotencyKey = null): array
     {
         return $this->request('POST', '/payment_intents', $payload, $idempotencyKey);
@@ -124,7 +134,8 @@ final class StripeClient
 
         if ($status >= 400) {
             $message = $data['error']['message'] ?? 'Stripe API request failed.';
-            throw new \RuntimeException($message);
+            $code = $data['error']['code'] ?? null;
+            throw new StripeApiError(is_string($message) ? $message : 'Stripe API request failed.', $status, is_string($code) ? $code : null);
         }
 
         return $data;
