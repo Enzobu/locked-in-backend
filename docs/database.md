@@ -7,6 +7,10 @@ migrations n'arrive pas en production.
 
 - Moteur : MariaDB 11.8 (service `database` de `compose.yml`, `server_version`
   dans `config/packages/doctrine.yaml`).
+- Dates : les colonnes `DATETIME` contiennent de l'UTC (#85). Le type
+  `datetime_immutable` est remplacé par `UtcDateTimeImmutableType`, qui
+  convertit en UTC à l'écriture et lit en UTC, et chaque session tourne en
+  `time_zone = '+00:00'` (`UtcSessionMiddleware`). Voir [Dates et fuseaux horaires](architecture.md#dates-et-fuseaux-horaires-85).
 - `Version20261210110833` est le schéma initial : toutes les tables mappées par
   l'ORM, plus `messenger_messages` (transport Doctrine de Symfony Messenger,
   configuré avec `auto_setup=0`, donc jamais créé à la volée). Les migrations

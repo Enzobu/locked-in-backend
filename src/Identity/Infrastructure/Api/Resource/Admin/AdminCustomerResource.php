@@ -15,6 +15,8 @@ use App\Identity\Infrastructure\Api\Dto\AddressOutput;
 use App\Identity\Infrastructure\Api\Dto\Admin\AdminUpdateCustomerInput;
 use App\Identity\Infrastructure\Api\Processor\Admin\AdminCustomerProcessor;
 use App\Identity\Infrastructure\Api\Provider\Admin\AdminCustomerProvider;
+use Symfony\Component\Serializer\Attribute\Context;
+use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 
 /**
  * Customer account as seen by the back office (#61): operators read the
@@ -91,6 +93,8 @@ final class AdminCustomerResource
         public readonly ?string $email = null,
         public readonly ?string $firstname = null,
         public readonly ?string $lastname = null,
+        // Calendar date, no time nor time zone (#85): YYYY-MM-DD.
+        #[Context([DateTimeNormalizer::FORMAT_KEY => '!Y-m-d'])]
         public readonly ?\DateTimeImmutable $birthDate = null,
         public readonly ?string $phone = null,
         public readonly array $addresses = [],

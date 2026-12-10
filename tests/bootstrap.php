@@ -3,6 +3,8 @@
 use Symfony\Component\Dotenv\Dotenv;
 
 require dirname(__DIR__).'/vendor/autoload.php';
+// Unit tests run without a kernel: same time zone as App\Kernel::boot() (#85).
+date_default_timezone_set('UTC');
 // Before any rate limiter runs, see App\Tests\Double\RateLimiterClock.
 require __DIR__.'/Double/rate-limiter-clock.php';
 

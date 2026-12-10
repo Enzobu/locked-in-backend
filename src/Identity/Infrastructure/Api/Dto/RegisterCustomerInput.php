@@ -5,6 +5,8 @@ namespace App\Identity\Infrastructure\Api\Dto;
 use App\Identity\Application\RegisterCustomer\RegisterCustomerCommand;
 use App\Identity\Domain\Entity\Customer;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Serializer\Attribute\Context;
+use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 
 /**
  * Body of POST /api/register.
@@ -34,6 +36,8 @@ final class RegisterCustomerInput
      */
     #[Assert\GreaterThanOrEqual('1900-01-01')]
     #[Assert\LessThan('today')]
+    // Calendar date, no time nor time zone (#85): YYYY-MM-DD.
+    #[Context([DateTimeNormalizer::FORMAT_KEY => '!Y-m-d'])]
     public ?\DateTimeImmutable $birthDate = null;
 
     /**

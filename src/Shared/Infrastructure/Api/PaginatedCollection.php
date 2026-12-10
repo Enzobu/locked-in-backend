@@ -5,7 +5,10 @@ namespace App\Shared\Infrastructure\Api;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\Pagination;
 use ApiPlatform\State\Pagination\TraversablePaginator;
+use App\Shared\Domain\Time\InvalidDateTime;
+use App\Shared\Domain\Time\Utc;
 use Doctrine\ORM\Tools\Pagination\Paginator;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 /**
  * Applies API Platform's pagination settings (page parameter, items per page)
@@ -107,6 +110,31 @@ final class PaginatedCollection
         }
 
         return trim($value);
+    }
+
+    /**
+     * Date and time query filter (#85), in UTC, null when absent. Unlike the
+     * other filters, an invalid value is refused (400) instead of ignored: a
+     * date without an offset would silently shift the results by the offset
+     * of the caller. A "+" left unencoded in the query string arrives as a
+     * space and is put back.
+     *
+     * @param array<string, mixed> $context
+     *
+     * @throws BadRequestHttpException when the value is not an ISO 8601 date and time with an offset
+     */
+    public static function dateTimeFilter(array $context, string $name): ?\DateTimeImmutable
+    {
+        $value = self::stringFilter($context, $name);
+        if ($value === null) {
+            return null;
+        }
+
+        try {
+            return Utc::parse(str_replace(' ', '+', $value));
+        } catch (InvalidDateTime $e) {
+            throw new BadRequestHttpException(sprintf('%s %s', $name, $e->getMessage()), $e);
+        }
     }
 
     /**

@@ -15,6 +15,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
+use App\Shared\Domain\Time\Utc;
 
 /**
  * Doctrine persistence of the invoices and credit notes (#91), and the read
@@ -132,8 +133,9 @@ final class InvoiceRepository implements InvoiceRepositoryInterface
         $parameters = [
             'invoice' => InvoiceType::INVOICE->value,
             'creditNote' => InvoiceType::CREDIT_NOTE->value,
-            'from' => $from->format('Y-m-d H:i:s'),
-            'to' => $to->format('Y-m-d H:i:s'),
+            // The columns hold UTC (#85).
+            'from' => Utc::of($from)->format('Y-m-d H:i:s'),
+            'to' => Utc::of($to)->format('Y-m-d H:i:s'),
         ];
         if ($companyId !== null) {
             $sql .= ' AND company_id = :companyId';

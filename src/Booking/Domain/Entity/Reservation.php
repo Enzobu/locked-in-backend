@@ -12,6 +12,7 @@ use App\Payment\Domain\Enum\DisputeStatus;
 use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Enum\RefundStatus;
 use Doctrine\ORM\Mapping as ORM;
+use App\Shared\Domain\Time\Utc;
 
 /**
  * A booking of a locker for a time window.
@@ -173,7 +174,8 @@ class Reservation
 
     public function setStartsAt(\DateTimeImmutable $startsAt): static
     {
-        $this->startsAt = $startsAt;
+        // Kept in UTC (#85): the window is computed the same way whatever the offset given.
+        $this->startsAt = Utc::of($startsAt);
 
         return $this;
     }
@@ -185,7 +187,7 @@ class Reservation
 
     public function setEndsAt(\DateTimeImmutable $endsAt): static
     {
-        $this->endsAt = $endsAt;
+        $this->endsAt = Utc::of($endsAt);
 
         return $this;
     }
@@ -535,7 +537,7 @@ class Reservation
         }
 
         $this->status = ReservationStatus::COMPLETED;
-        $this->actualEndsAt = $actualEndsAt;
+        $this->actualEndsAt = Utc::of($actualEndsAt);
         $this->overtimeMinutes = max(0, $overtimeMinutes);
         $this->overtimeAmountCents = max(0, $overtimeAmountCents);
         $this->overtimePaymentStatus = $this->overtimeAmountCents > 0 ? PaymentStatus::PENDING : PaymentStatus::NONE;
@@ -653,7 +655,7 @@ class Reservation
             throw new \InvalidArgumentException('An extension ends after the current end.');
         }
 
-        $this->endsAt = $endsAt;
+        $this->endsAt = Utc::of($endsAt);
         // The end-of-reservation reminders are sent again for the new end.
         $this->lastReminder = ReservationReminder::NONE;
     }

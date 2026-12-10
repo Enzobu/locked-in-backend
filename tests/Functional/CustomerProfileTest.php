@@ -82,7 +82,8 @@ final class CustomerProfileTest extends AbstractApiTestCase
         self::assertNull($body['phone']);
         self::assertSame($customer->getId(), $body['id']);
         self::assertSame('profile@test.com', $body['email']);
-        self::assertSame('1990-01-01T00:00:00+00:00', $body['birthDate']);
+        // A calendar date, without time nor offset (#85).
+        self::assertSame('1990-01-01', $body['birthDate']);
         self::assertSame(['ROLE_CUSTOMER'], $body['roles']);
         self::assertSame(
             [['id' => $customer->getPrimaryAddress()->getId(), 'number' => null, 'street' => 'Rue Test', 'city' => 'Paris', 'country' => 'FR', 'complement' => null]],
@@ -133,7 +134,7 @@ final class CustomerProfileTest extends AbstractApiTestCase
         self::assertSame('+33612345678', $body['phone']);
         self::assertSame('Updated', $body['firstname']);
         self::assertSame('Profile', $body['lastname']);
-        self::assertSame('1991-02-03T00:00:00+00:00', $body['birthDate']);
+        self::assertSame('1991-02-03', $body['birthDate']);
         self::assertCount(1, $body['addresses']);
         self::assertSame('Rue Test', $body['addresses'][0]['street']);
 

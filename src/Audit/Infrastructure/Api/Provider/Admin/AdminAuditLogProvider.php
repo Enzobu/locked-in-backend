@@ -39,8 +39,8 @@ final class AdminAuditLogProvider implements ProviderInterface
                 companyId: PaginatedCollection::intFilter($context, 'companyId'),
                 resource: PaginatedCollection::stringFilter($context, 'resource'),
                 resourceId: PaginatedCollection::stringFilter($context, 'resourceId'),
-                since: self::dateFilter($context, 'since'),
-                until: self::dateFilter($context, 'until'),
+                since: PaginatedCollection::dateTimeFilter($context, 'since'),
+                until: PaginatedCollection::dateTimeFilter($context, 'until'),
             );
 
             return $this->paginatedCollection->provide(
@@ -55,24 +55,5 @@ final class AdminAuditLogProvider implements ProviderInterface
         $entry = $id !== null ? $this->entries->find($id, $company) : null;
 
         return $entry !== null ? AdminAuditLogResource::fromEntity($entry) : null;
-    }
-
-    /**
-     * Date filter, null when absent or invalid (ignored, like the other filters).
-     *
-     * @param array<string, mixed> $context
-     */
-    private static function dateFilter(array $context, string $name): ?\DateTimeImmutable
-    {
-        $value = PaginatedCollection::stringFilter($context, $name);
-        if ($value === null) {
-            return null;
-        }
-
-        try {
-            return new \DateTimeImmutable($value);
-        } catch (\Exception) {
-            return null;
-        }
     }
 }

@@ -15,7 +15,7 @@ La migration vers cette structure est terminée (#102 à #109) : chaque module s
 | `Device` | Pilotage physique des casiers | `LockerDevice` (carte d'une baie, #70), `LockerAction`, `LockerEvent`, `LockerActionStatus`, port `LockerGatewayInterface` (résultat `LockerCommandOutcome`), cas d'usage `OpenLocker`, `RecordRefusedOpening`, `RecordLockerEvent`, `RecordDeviceSeen`, `RegisterLockerDevice`, `WireLockerDoor`, `AuthenticateDevice`, `RotateDeviceSecret` et `RevokeDeviceCredentials` (secrets des cartes, #71), `RecordDoorEvent` et `DetectOfflineDevices` (portes et présence, #72), `OpenLockerRemotely`, `RecordDoorState`, `UpdateLockerDevice` et `DeleteLockerDevice` (#89), service `DevicePresence` (carte en ligne, #89), enum `DoorState`, ressources admin `AdminLockerDevice` (dont rotation et révocation du secret, configuration et suppression), `AdminLockerDoor` (câblage d'un casier sur une porte), `AdminLockerAction` (lecture et ouverture à distance, #89) et `AdminLockerEvent` (lecture), passerelle WebSocket et serveur WebSocket des cartes (`app:locker:ws-server`, voir [locker-websocket.md](locker-websocket.md)). Pas de ressource API : l'ouverture est exposée par `Booking` (#58) |
 | `Notification` | Notifications push (#93) | `PushDevice` (jeton FCM d'un appareil du client), `NotificationPreferences` (catégories acceptées), port `PushGatewayInterface` et son adapter Firebase Cloud Messaging (`FcmPushGateway`), cas d'usage `RegisterPushDevice`, `UnregisterPushDevice`, `UpdateNotificationPreferences` et `SendPushNotification` (mise en file, livraison par `DeliverPushNotification`), ressources API `PushDevice` et `NotificationPreferences`. Le contenu des notifications vient des modules métier (`Booking`), voir [notifications.md](notifications.md) |
 | `Audit` | Journal d'audit de l'API admin (#89) | `AuditLogEntry` (qui, quoi, quand), règle de masquage `AuditPayload`, cas d'usage `RecordAdminAction`, listener `AdminAuditListener` (toute écriture réussie sous `/api/admin`), ressource admin `AdminAuditLog` (lecture). Aucun module n'en dépend, voir [Journal d'audit](#journal-daudit-89) |
-| `Shared` | Briques communes (horloge, exceptions, types) | `TransactionManagerInterface` et son implémentation Doctrine, listener `ResponseStatus` (statut HTTP qui dépend du résultat), `PaginatedCollection` (pagination API Platform d'une requête Doctrine, filtres de requête), route de santé `GET /health` (`HealthController`, #80) |
+| `Shared` | Briques communes (horloge, exceptions, types) | `TransactionManagerInterface` et son implémentation Doctrine, listener `ResponseStatus` (statut HTTP qui dépend du résultat), `PaginatedCollection` (pagination API Platform d'une requête Doctrine, filtres de requête), route de santé `GET /health` (`HealthController`, #80), dates en UTC (#85) : `Domain/Time/Utc` (lecture ISO 8601 avec décalage obligatoire), type Doctrine `UtcDateTimeImmutableType`, middleware `UtcSessionMiddleware`, normaliseur `UtcDateTimeNormalizer`, voir [Dates et fuseaux horaires](#dates-et-fuseaux-horaires-85) |
 
 Hors modules :
 
@@ -106,6 +106,7 @@ En lecture, un provider (`Infrastructure/Api/Provider`) charge l'entité et renv
 - **Préoccupations HTTP transverses** (limitation de débit avant la validation, par exemple) : listener `kernel.request` dans `Infrastructure`, ciblé sur le nom de route de l'opération (`PublicEndpointRateLimitListener`, `PaymentIntentRateLimitListener`).
 - **Relations vers une entité qui n'est plus une ressource** : une ressource encore exposée en entité qui référence `Customer` masque la propriété (`#[ApiProperty(readable: false, writable: false)]`) ; une entité embarquée comme `Address` ignore ses relations inverses (`#[Ignore]`). Sinon l'entité serait sérialisée en entier (hash du mot de passe compris).
 - **Erreurs** : format standard d'API Platform (`application/problem+json`, champ `detail`, `violations` pour les 422).
+- **Dates** : ISO 8601 avec décalage obligatoire en entrée (400 sinon), UTC en sortie, voir [Dates et fuseaux horaires](#dates-et-fuseaux-horaires-85).
 - **Statut qui dépend du résultat** (200 au lieu de 201 pour une réutilisation idempotente, 402 quand un débit échoue) : le processor appelle `Shared\Infrastructure\Api\ResponseStatus::override($request, $status)`, appliqué sur `kernel.response` aux seules réponses en succès.
 - **Champs inconnus refusés** : les DTO d'écriture déclarent `denormalizationContext: ['allow_extra_attributes' => false]`. Un champ géré par le serveur ou inconnu donne un 400 au lieu d'être ignoré (#59). `Reservation` n'a plus aucune écriture générique (ni `POST`, ni `PATCH`, ni `DELETE`) : seulement des actions sans corps (voir [Cycle de vie d'une réservation](#cycle-de-vie-dune-réservation-73-à-76-59)).
 
@@ -209,6 +210,8 @@ Planifiées par `Booking/Infrastructure/Scheduler/ReservationMaintenanceSchedule
 | `app:invoices:sync [--days=7]` | 1 h | Émet les factures et avoirs manquants et renvoie les emails non partis (#91, filet de sécurité du webhook). Voir [invoicing.md](invoicing.md). |
 | `app:payouts:run [--month=AAAA-MM]` | 1 jour | Calcule les reversements du dernier mois complet et vire ceux qui sont dus (#98). Voir [invoicing.md](invoicing.md#reversements-98). |
 | `app:reservations:send-reminders` | 1 min | Rappels de fin des réservations `ACTIVE` (#93) : 15 minutes avant la fin (email et push), à la fin et au début du dépassement facturé (push). Voir [notifications.md](notifications.md). |
+
+**Fréquences en durée réelle** (#85) : chaque fréquence est un intervalle fixe en secondes (« 1 jour » = 86 400 s), jamais une heure d'horloge : les changements d'heure ne sautent ni ne doublent aucune exécution (`ReservationMaintenanceScheduleTest`).
 
 **Exploitation** : le worker `php bin/console messenger:consume scheduler_reservations --time-limit=3600` tourne dans le service `scheduler` de `compose.yml` (`restart: unless-stopped` : Docker le relance quand il s'arrête, toutes les heures ou sur erreur). Logs : `docker compose logs scheduler`. Un seul worker doit tourner (pas de verrou partagé). La production (#80) doit lancer le même service.
 
@@ -587,6 +590,39 @@ Un client signale un problème sur une réservation ; le support le traite. Enti
 | `POST /api/admin/incidents/{id}/resolve` | `resolution` : `refunded` (`refundAmountCents` facultatif ; annule une réservation pas encore ouverte, sinon rembourse seulement), `reassigned` (`lockerId` facultatif, un casier de la société), `extended` (`extensionMinutes`, 1 440 au plus, prolongation gratuite si le casier est libre), `remote_opened` (enregistrement seul : l'ouverture se fait avec `POST /api/admin/lockers/{id}/open`, #89), `no_action` (`note` obligatoire). 409 si déjà résolu ; un remboursement refusé laisse l'incident ouvert. Le client reçoit l'email et le push `incident_resolved`. |
 
 Pas de création automatique d'incident quand un casier passe hors ligne : la détection (#129) met à jour le statut du casier, qui suffit à confirmer la panne au moment du signalement.
+
+## Dates et fuseaux horaires (#85)
+
+Une date ne dépend jamais du fuseau du serveur, du client ni de la base.
+
+### Décisions
+
+- **Tout instant est en UTC** : stockage, calculs (créneaux, expiration, dépassement, rappels, ouverture, tâches planifiées) et réponses de l'API.
+- **Le fuseau des casiers (`APP_TIMEZONE`, `Europe/Paris`) ne sert qu'à l'affichage et aux périodes calendaires** : dates des emails, des push et des factures, année de la série des factures, mois des reversements, jours du chiffre d'affaires admin. Un seul fuseau pour toutes les baies : elles sont toutes en France métropolitaine. Un fuseau par baie viendra si une baie s'ouvre ailleurs.
+- **Entrée : ISO 8601 avec décalage obligatoire** (`Z` ou `±hh:mm`, `±hhmm` accepté), secondes et fractions facultatives, `T` obligatoire : `2026-12-24T10:00:00+01:00`, `2026-12-24T09:00:00Z`. Une date sans décalage (`2026-12-24T10:00:00`), une date seule, un format relatif (`tomorrow`), un timestamp ou une date impossible (`2026-02-30`, `24:00`) sont refusés. Le décalage dit à quel instant le client pense ; le serveur ne devine jamais.
+- **Erreur** : 400 dans un corps (`detail` : `startsAt must be an ISO 8601 date and time with an offset (Z or ±hh:mm), e.g. 2026-12-24T10:00:00+01:00; "2026-12-24T10:00:00" given.`), 400 dans les filtres admin (`from`, `to`, `since`, `until`, qui ne sont plus ignorés quand ils sont invalides), 422 dans la recherche des baies (même code que les autres erreurs de créneau, #94). Dans une query string, `+` s'encode en `%2B` ; un `+` arrivé en espace est remis.
+- **Sortie : UTC, ISO 8601 avec décalage** `+00:00` (`2026-12-24T09:00:00+00:00`), quel que soit le décalage envoyé. Le client convertit pour l'affichage.
+- **Date calendaire** (date de naissance) : `AAAA-MM-JJ` en entrée et en sortie, sans heure ni fuseau (`#[Context([DateTimeNormalizer::FORMAT_KEY => '!Y-m-d'])]`).
+- **Cartes des casiers** : les horodatages du protocole (`serverTime`, `expiresAt`) sont des timestamps Unix, sans fuseau ; les événements sont horodatés par le serveur à la réception (voir [locker-websocket.md](locker-websocket.md)).
+- **Pas de reprise de données** : rien n'est en production et PHP tournait déjà en UTC dans les images ; le type de colonne ne change pas, aucune migration n'est nécessaire.
+
+### Mise en œuvre
+
+| Couche | Élément | Rôle |
+|---|---|---|
+| PHP | `date.timezone = UTC` (`docker/apache/php.ini`, `docker/prod/php.ini`), `App\Kernel::boot()`, `tests/bootstrap.php` | `new \DateTimeImmutable()` et l'horloge sont en UTC, même sur un PHP sans la configuration des images. |
+| Base | `UtcDateTimeImmutableType` (remplace `datetime_immutable` dans `doctrine.yaml`) | Convertit en UTC avant l'écriture et lit les colonnes `DATETIME` comme de l'UTC : une date en `+02:00` ne peut pas être stockée avec son heure locale. Le type `date_immutable` (dates calendaires) ne change pas. |
+| Base | `UtcSessionMiddleware` (middleware DBAL) | `SET time_zone = '+00:00'` à chaque connexion : `NOW()` et `CURRENT_TIMESTAMP` sont en UTC. |
+| Domaine | `Shared\Domain\Time\Utc` | `parse()` (ISO 8601 avec décalage, sinon `InvalidDateTime`), `of()` (même instant en UTC), `format()`. `Reservation` garde son créneau en UTC (`setStartsAt()`, `setEndsAt()`, `extendUntil()`, `complete()`). |
+| API | `UtcDateTimeNormalizer` (remplace le `DateTimeNormalizer` de Symfony) | Entrée stricte, sortie en UTC. Une propriété qui déclare son format garde le comportement de Symfony, en UTC. |
+| API | `DenormalizationErrorListener` | API Platform remplace l'erreur d'un champ d'un DTO d'entrée par « The input data is misformatted. » : quand l'erreur est écrite pour le client, son message devient le `detail` du 400. |
+| API | `PaginatedCollection::dateTimeFilter()` | Filtres de date des listes admin. |
+
+Les durées se calculent en secondes écoulées (`getTimestamp()`) ou par `modify('±N minutes')` sur des dates UTC : une réservation de 01:00 à 04:00 (heure de Paris) le jour du passage à l'heure d'été dure 2 heures et coûte 2 heures. Les périodes calendaires partent de minuit dans `APP_TIMEZONE` et sont converties en UTC pour les requêtes : mars commence le 28 février à 23:00 UTC et finit le 31 mars à 22:00 UTC (`PayoutPeriod`).
+
+### Tests
+
+`UtcTest`, `UtcDateTimeImmutableTypeTest`, `UtcDateTimeNormalizerTest` (unitaires), `DaylightSavingTimeTest` (prix, dépassement, rappels et ouverture autour des changements d'heure du 29 mars et du 25 octobre 2026), `PayoutPeriodTest`, `ReservationMaintenanceScheduleTest` et `TimezoneSafeDatesTest` (fonctionnel : session MariaDB, stockage et sortie en UTC, 400 sans décalage).
 
 ## Vérification avec deptrac
 

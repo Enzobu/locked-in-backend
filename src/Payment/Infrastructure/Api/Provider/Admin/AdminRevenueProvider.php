@@ -15,6 +15,7 @@ use App\Payment\Infrastructure\Doctrine\Repository\PayoutAccountRepository;
 use App\Shared\Infrastructure\Api\PaginatedCollection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use App\Shared\Domain\Time\Utc;
 
 /**
  * GET /api/admin/revenue (#98): an operator only gets its company's row.
@@ -46,8 +47,8 @@ final class AdminRevenueProvider implements ProviderInterface
 
         $scope = $this->scope->company();
         $companyId = $scope?->getId() ?? PaginatedCollection::intFilter($context, 'companyId');
-        $storage = new \DateTimeZone(date_default_timezone_get());
-        $revenue = $this->invoices->revenueByCompany($from->setTimezone($storage), $to->modify('+1 day')->setTimezone($storage), $companyId);
+        // Calendar days in the display time zone, queried as UTC instants (#85).
+        $revenue = $this->invoices->revenueByCompany(Utc::of($from), Utc::of($to->modify('+1 day')), $companyId);
 
         $ids = array_keys($revenue);
         $accounts = $this->accounts->findByCompanyIds($ids);
