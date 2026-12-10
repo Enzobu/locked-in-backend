@@ -23,6 +23,12 @@ final class InMemoryCatalog
     /** @var list<object> */
     public array $saved = [];
 
+    /** @var list<object> */
+    public array $removed = [];
+
+    /** @var array<string, int> lockers using each specification, by name */
+    public array $specificationUsage = [];
+
     /**
      * @template T of object
      *
@@ -117,6 +123,21 @@ final class InMemoryCatalog
             public function findById(int $id): ?Specification
             {
                 return $this->catalog->find(Specification::class, $id);
+            }
+
+            public function save(Specification $specification): void
+            {
+                $this->catalog->saved[] = $specification;
+            }
+
+            public function remove(Specification $specification): void
+            {
+                $this->catalog->removed[] = $specification;
+            }
+
+            public function countLockers(Specification $specification): int
+            {
+                return $this->catalog->specificationUsage[(string) $specification->getName()] ?? 0;
             }
         };
     }

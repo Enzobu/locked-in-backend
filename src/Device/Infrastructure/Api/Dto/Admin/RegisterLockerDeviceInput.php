@@ -21,8 +21,12 @@ final class RegisterLockerDeviceInput
     #[Assert\Positive]
     public ?int $lockerBayId = null;
 
+    // Number of doors of the board (#89), 8 when absent.
+    #[Assert\Range(min: 1, max: LockerDevice::MAX_CHANNEL_COUNT)]
+    public ?int $channelCount = null;
+
     public function toCommand(): RegisterLockerDeviceCommand
     {
-        return new RegisterLockerDeviceCommand((string) $this->identifier, (int) $this->lockerBayId);
+        return new RegisterLockerDeviceCommand((string) $this->identifier, (int) $this->lockerBayId, $this->channelCount ?? LockerDevice::DEFAULT_CHANNEL_COUNT);
     }
 }

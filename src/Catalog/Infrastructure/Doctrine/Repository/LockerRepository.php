@@ -6,6 +6,7 @@ use App\Catalog\Domain\Entity\Company;
 use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Entity\LockerBay;
 use App\Catalog\Domain\Enum\LockerStatus;
+use App\Device\Domain\Enum\DoorState;
 use App\Catalog\Domain\Exception\DuplicateCatalogEntry;
 use App\Identity\Domain\Entity\User;
 use App\Catalog\Domain\Repository\LockerRepositoryInterface;
@@ -121,6 +122,7 @@ class LockerRepository extends ServiceEntityRepository implements LockerReposito
         ?string $search,
         int $offset,
         ?int $limit,
+        ?DoorState $doorState = null,
     ): Paginator {
         $qb = $this->adminQuery($scope)
             ->orderBy('b.name', 'ASC')
@@ -135,6 +137,10 @@ class LockerRepository extends ServiceEntityRepository implements LockerReposito
 
         if ($status !== null) {
             $qb->andWhere('l.status = :status')->setParameter('status', $status->value);
+        }
+
+        if ($doorState !== null) {
+            $qb->andWhere('l.doorState = :doorState')->setParameter('doorState', $doorState->value);
         }
 
         if ($search !== null) {

@@ -4,6 +4,7 @@ namespace App\Catalog\Infrastructure\Doctrine\Repository;
 
 use App\Catalog\Domain\Entity\Company;
 use App\Catalog\Domain\Entity\LockerBay;
+use App\Device\Domain\Entity\LockerDevice;
 use App\Catalog\Domain\Exception\DuplicateCatalogEntry;
 use App\Catalog\Domain\Repository\LockerBayRepositoryInterface;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -154,6 +155,37 @@ class LockerBayRepository extends ServiceEntityRepository implements LockerBayRe
         self::restrictToCompany($qb, $scope);
 
         return $qb->getQuery()->getOneOrNullResult();
+    }
+
+    /**
+     * Boards installed in each bay, by bay id (#89): one query for a page.
+     *
+     * @param list<LockerBay> $lockerBays
+     *
+     * @return array<int, list<LockerDevice>>
+     */
+    public function devicesOf(array $lockerBays): array
+    {
+        if ($lockerBays === []) {
+            return [];
+        }
+
+        /** @var list<LockerDevice> $devices */
+        $devices = $this->getEntityManager()->createQueryBuilder()
+            ->select('d')
+            ->from(LockerDevice::class, 'd')
+            ->andWhere('d.lockerBay IN (:bays)')
+            ->setParameter('bays', $lockerBays)
+            ->orderBy('d.identifier', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        $byBay = [];
+        foreach ($devices as $device) {
+            $byBay[(int) $device->getLockerBay()->getId()][] = $device;
+        }
+
+        return $byBay;
     }
 
     private static function restrictToCompany(\Doctrine\ORM\QueryBuilder $qb, ?Company $scope): void

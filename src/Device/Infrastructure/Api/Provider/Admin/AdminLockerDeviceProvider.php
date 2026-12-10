@@ -7,7 +7,6 @@ namespace App\Device\Infrastructure\Api\Provider\Admin;
 use ApiPlatform\Metadata\CollectionOperationInterface;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
-use App\Device\Domain\Entity\LockerDevice;
 use App\Device\Infrastructure\Api\Resource\Admin\AdminLockerDeviceResource;
 use App\Device\Infrastructure\Doctrine\Admin\AdminLockerDeviceQuery;
 use App\Identity\Application\AdminScope;
@@ -24,6 +23,7 @@ final class AdminLockerDeviceProvider implements ProviderInterface
         private readonly AdminLockerDeviceQuery $query,
         private readonly AdminScope $scope,
         private readonly PaginatedCollection $paginatedCollection,
+        private readonly AdminLockerDeviceResources $resources,
     ) {
     }
 
@@ -35,17 +35,16 @@ final class AdminLockerDeviceProvider implements ProviderInterface
             $lockerBayId = PaginatedCollection::intFilter($context, 'lockerBayId');
             $search = PaginatedCollection::stringFilter($context, 'q');
 
-            return $this->paginatedCollection->provide(
-                $operation,
-                $context,
-                fn (int $offset, ?int $limit) => $this->query->paginate($company, $lockerBayId, $search, $offset, $limit),
-                static fn (LockerDevice $device) => AdminLockerDeviceResource::fromEntity($device),
-            );
+            return $this->paginatedCollection->provideCounted($operation, $context, function (int $offset, ?int $limit) use ($company, $lockerBayId, $search): array {
+                $paginator = $this->query->paginate($company, $lockerBayId, $search, $offset, $limit);
+
+                return [$this->resources->many(iterator_to_array($paginator, false)), \count($paginator)];
+            });
         }
 
         $id = PaginatedCollection::id($uriVariables);
         $device = $id !== null ? $this->query->findDevice($id, $company) : null;
 
-        return $device !== null ? AdminLockerDeviceResource::fromEntity($device) : null;
+        return $device !== null ? $this->resources->one($device) : null;
     }
 }

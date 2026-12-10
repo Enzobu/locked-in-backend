@@ -8,6 +8,7 @@ use App\Catalog\Application\CreateLocker\CreateLocker;
 use App\Catalog\Infrastructure\Api\CatalogHttpErrors;
 use App\Catalog\Infrastructure\Api\Dto\Admin\CreateLockerInput;
 use App\Catalog\Infrastructure\Api\Resource\Admin\AdminLockerResource;
+use App\Device\Application\DevicePresence;
 
 /**
  * POST /api/admin/lockers.
@@ -17,6 +18,7 @@ use App\Catalog\Infrastructure\Api\Resource\Admin\AdminLockerResource;
 final class CreateLockerProcessor implements ProcessorInterface
 {
     public function __construct(
+        private readonly DevicePresence $presence,
         private readonly CreateLocker $createLocker,
     ) {
     }
@@ -28,6 +30,6 @@ final class CreateLockerProcessor implements ProcessorInterface
     {
         $locker = CatalogHttpErrors::call(fn () => ($this->createLocker)($data->toCommand()));
 
-        return AdminLockerResource::fromEntity($locker);
+        return AdminLockerResource::fromEntity($locker, $this->presence);
     }
 }

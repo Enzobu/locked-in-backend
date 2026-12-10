@@ -25,4 +25,6 @@ interface LockerDeviceRepositoryInterface
      * @throws DeviceIdentifierTaken
      */
     public function save(LockerDevice $device): void;
+
+    public function remove(LockerDevice $device): void;
 }

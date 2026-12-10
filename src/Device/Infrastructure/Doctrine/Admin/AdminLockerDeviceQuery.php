@@ -67,6 +67,37 @@ final class AdminLockerDeviceQuery
         return $qb->getQuery()->getOneOrNullResult();
     }
 
+    /**
+     * Lockers wired to each device, by device id: one query for a page.
+     *
+     * @param list<LockerDevice> $devices
+     *
+     * @return array<int, list<Locker>>
+     */
+    public function wiredLockers(array $devices): array
+    {
+        if ($devices === []) {
+            return [];
+        }
+
+        /** @var list<Locker> $lockers */
+        $lockers = $this->em->createQueryBuilder()
+            ->select('l')
+            ->from(Locker::class, 'l')
+            ->andWhere('l.device IN (:devices)')
+            ->setParameter('devices', $devices)
+            ->orderBy('l.channel', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        $byDevice = [];
+        foreach ($lockers as $locker) {
+            $byDevice[(int) $locker->getDevice()?->getId()][] = $locker;
+        }
+
+        return $byDevice;
+    }
+
     private function devices(?Company $scope): QueryBuilder
     {
         $qb = $this->em->createQueryBuilder()

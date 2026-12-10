@@ -53,6 +53,10 @@ class LockerAction
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $errorMessage = null;
 
+    // Why a back-office user opened the locker remotely (#89); null for a customer.
+    #[ORM\Column(length: 500, nullable: true)]
+    private ?string $reason = null;
+
     public function __construct()
     {
         $this->requestedAt = new \DateTimeImmutable();
@@ -167,6 +171,18 @@ class LockerAction
     public function setErrorMessage(?string $errorMessage): static
     {
         $this->errorMessage = $errorMessage;
+
+        return $this;
+    }
+
+    public function getReason(): ?string
+    {
+        return $this->reason;
+    }
+
+    public function setReason(?string $reason): static
+    {
+        $this->reason = $reason;
 
         return $this;
     }

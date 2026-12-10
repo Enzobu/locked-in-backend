@@ -8,6 +8,7 @@ use App\Catalog\Application\UpdateLocker\UpdateLocker;
 use App\Catalog\Infrastructure\Api\CatalogHttpErrors;
 use App\Catalog\Infrastructure\Api\Dto\Admin\LockerPriceInput;
 use App\Catalog\Infrastructure\Api\Resource\Admin\AdminLockerResource;
+use App\Device\Application\DevicePresence;
 
 /**
  * PUT /api/admin/lockers/{id}/price: the price alone, open to operators on
@@ -18,6 +19,7 @@ use App\Catalog\Infrastructure\Api\Resource\Admin\AdminLockerResource;
 final class ChangeLockerPriceProcessor implements ProcessorInterface
 {
     public function __construct(
+        private readonly DevicePresence $presence,
         private readonly ScopedCatalog $scoped,
         private readonly UpdateLocker $updateLocker,
     ) {
@@ -31,6 +33,6 @@ final class ChangeLockerPriceProcessor implements ProcessorInterface
         $locker = $this->scoped->locker($uriVariables);
         $locker = CatalogHttpErrors::call(fn () => ($this->updateLocker)($locker, $data->toCommand()));
 
-        return AdminLockerResource::fromEntity($locker);
+        return AdminLockerResource::fromEntity($locker, $this->presence);
     }
 }

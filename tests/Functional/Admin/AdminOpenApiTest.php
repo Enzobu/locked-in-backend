@@ -20,6 +20,8 @@ final class AdminOpenApiTest extends AbstractApiTestCase
         sort($adminPaths);
 
         self::assertSame([
+            '/api/admin/audit-log',
+            '/api/admin/audit-log/{id}',
             '/api/admin/companies',
             '/api/admin/companies/{id}',
             '/api/admin/customers',
@@ -41,6 +43,7 @@ final class AdminOpenApiTest extends AbstractApiTestCase
             '/api/admin/lockers',
             '/api/admin/lockers/{id}',
             '/api/admin/lockers/{id}/door',
+            '/api/admin/lockers/{id}/open',
             '/api/admin/lockers/{id}/price',
             '/api/admin/login',
             '/api/admin/logout',
@@ -49,6 +52,8 @@ final class AdminOpenApiTest extends AbstractApiTestCase
             '/api/admin/password/reset',
             '/api/admin/reservations',
             '/api/admin/reservations/{id}',
+            '/api/admin/specifications',
+            '/api/admin/specifications/{id}',
             '/api/admin/token/refresh',
             '/api/admin/users',
             '/api/admin/users/{id}',

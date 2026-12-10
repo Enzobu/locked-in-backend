@@ -7,6 +7,7 @@ use ApiPlatform\State\ProcessorInterface;
 use App\Catalog\Application\UpdateLockerBay\UpdateLockerBay;
 use App\Catalog\Infrastructure\Api\CatalogHttpErrors;
 use App\Catalog\Infrastructure\Api\Dto\Admin\UpdateLockerBayInput;
+use App\Catalog\Infrastructure\Api\Provider\Admin\AdminLockerBayResources;
 use App\Catalog\Infrastructure\Api\Resource\Admin\AdminLockerBayResource;
 
 /**
@@ -17,6 +18,7 @@ use App\Catalog\Infrastructure\Api\Resource\Admin\AdminLockerBayResource;
 final class UpdateLockerBayProcessor implements ProcessorInterface
 {
     public function __construct(
+        private readonly AdminLockerBayResources $resources,
         private readonly ScopedCatalog $scoped,
         private readonly UpdateLockerBay $updateLockerBay,
     ) {
@@ -30,6 +32,6 @@ final class UpdateLockerBayProcessor implements ProcessorInterface
         $lockerBay = $this->scoped->lockerBay($uriVariables);
         $lockerBay = CatalogHttpErrors::call(fn () => ($this->updateLockerBay)($lockerBay, $data->toCommand()));
 
-        return AdminLockerBayResource::fromEntity($lockerBay);
+        return $this->resources->one($lockerBay);
     }
 }

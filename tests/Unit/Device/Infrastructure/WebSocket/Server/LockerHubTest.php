@@ -367,6 +367,14 @@ final class LockerHubTest extends TestCase
         $this->clock->sleep(30);
         $this->hub->onMessage($device, '{"type":"heartbeat","doors":[{"channel":1,"state":"open"},{"channel":2,"state":"closed"}]}');
         self::assertSame(['door_opened 2', 'door_opened 1', 'alert_door_forced 1', 'door_closed 2'], $this->activity->doorEventTypes());
+
+        // The live state (#89) follows every change, the first closed door included;
+        // a heartbeat that changes nothing records nothing.
+        $this->hub->onMessage($device, '{"type":"heartbeat","doors":[{"channel":1,"state":"open"},{"channel":2,"state":"closed"}]}');
+        self::assertSame(
+            ['device-a 1 closed', 'device-a 2 open', 'device-a 1 open', 'device-a 2 closed'],
+            $this->activity->doorStates,
+        );
     }
 
     public function testADoorLeftOpenRaisesOneAlert(): void

@@ -42,6 +42,10 @@ final class WireLockerDoor
             throw InvalidDoorWiring::otherBay($device->getIdentifier());
         }
 
+        if (!$device->hasChannel($command->channel)) {
+            throw InvalidDoorWiring::noSuchChannel($device->getIdentifier(), $command->channel, $device->getChannelCount());
+        }
+
         $current = $this->deviceLockers->findLockerOnChannel($device, $command->channel);
         if ($current !== null && $current !== $locker) {
             throw InvalidDoorWiring::channelTaken($device->getIdentifier(), $command->channel);

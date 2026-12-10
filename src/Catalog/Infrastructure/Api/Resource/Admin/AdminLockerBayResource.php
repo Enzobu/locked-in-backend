@@ -15,6 +15,7 @@ use App\Catalog\Domain\Entity\LockerBay;
 use App\Catalog\Infrastructure\Api\Dto\Admin\AdminCompanyReference;
 use App\Catalog\Infrastructure\Api\Dto\Admin\CreateLockerBayInput;
 use App\Catalog\Infrastructure\Api\Dto\Admin\LockerBaySettingsInput;
+use App\Catalog\Infrastructure\Api\Dto\Admin\BayDevicesOutput;
 use App\Catalog\Infrastructure\Api\Dto\Admin\LockerCountsOutput;
 use App\Catalog\Infrastructure\Api\Dto\Admin\UpdateLockerBayInput;
 use App\Catalog\Infrastructure\Api\Dto\LockerBayAddressOutput;
@@ -94,12 +95,14 @@ final class AdminLockerBayResource
         public readonly ?int $maxDuration = null,
         public readonly int $overtimeSurchargePercent = 0,
         public readonly ?LockerCountsOutput $lockers = null,
+        // Boards of the bay and their presence (#89).
+        public readonly ?BayDevicesOutput $devices = null,
         public readonly ?\DateTimeImmutable $createdAt = null,
         public readonly ?\DateTimeImmutable $updatedAt = null,
     ) {
     }
 
-    public static function fromEntity(LockerBay $lockerBay): self
+    public static function fromEntity(LockerBay $lockerBay, ?BayDevicesOutput $devices = null): self
     {
         $company = $lockerBay->getCompany();
 
@@ -114,6 +117,7 @@ final class AdminLockerBayResource
             maxDuration: $lockerBay->getMaxDuration(),
             overtimeSurchargePercent: $lockerBay->getOvertimeSurchargePercent(),
             lockers: LockerCountsOutput::fromLockers($lockerBay->getLockers()),
+            devices: $devices ?? new BayDevicesOutput(),
             createdAt: $lockerBay->getCreatedAt(),
             updatedAt: $lockerBay->getUpdatedAt(),
         );

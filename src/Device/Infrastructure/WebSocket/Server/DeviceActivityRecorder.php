@@ -25,6 +25,12 @@ interface DeviceActivityRecorder
     public function doorEvent(string $deviceId, int $channel, string $type, array $payload, \DateTimeImmutable $occurredAt): void;
 
     /**
+     * The door is now open or closed (#89): kept on the locker wired to it,
+     * for the live status of the admin API.
+     */
+    public function doorState(string $deviceId, int $channel, bool $open, \DateTimeImmutable $at): void;
+
+    /**
      * Marks offline the lockers of the boards silent for too long (#72).
      */
     public function detectOfflineDevices(\DateTimeImmutable $now): void;

@@ -23,7 +23,7 @@ final class AdminDeviceApiTest extends AbstractAdminApiTestCase
         self::assertSame([$deviceA->getId()], self::ids($list));
 
         $detail = $this->as($this->operatorA, 'GET', '/api/admin/locker-devices/'.$deviceA->getId())->toArray();
-        self::assertSame(['@context', '@id', '@type', 'id', 'identifier', 'lockerBay', 'lastSeenAt', 'hasCredentials', 'credentialsIssuedAt', 'revokedAt', 'secret', 'createdAt'], array_keys($detail));
+        self::assertSame(['@context', '@id', '@type', 'id', 'identifier', 'lockerBay', 'channelCount', 'online', 'lastSeenAt', 'hasCredentials', 'credentialsIssuedAt', 'revokedAt', 'doors', 'secret', 'createdAt'], array_keys($detail));
         self::assertSame('board-a', $detail['identifier']);
         self::assertTrue($detail['hasCredentials']);
         // Never readable after it was issued (#71).

@@ -74,4 +74,9 @@ final class DeviceLockerRepository implements DeviceLockerRepositoryInterface
             throw InvalidDoorWiring::channelTaken($device?->getIdentifier() ?? '?', (int) $locker->getChannel(), $e);
         }
     }
+
+    public function findWiredLockers(LockerDevice $device): array
+    {
+        return $this->entityManager->getRepository(Locker::class)->findBy(['device' => $device], ['channel' => 'ASC']);
+    }
 }

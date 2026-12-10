@@ -52,7 +52,7 @@ final class AdminLockerActivityProvider implements ProviderInterface
                 : $this->paginatedCollection->provide(
                     $operation,
                     $context,
-                    fn (int $offset, ?int $limit) => $this->query->paginateActions($company, $lockerId, $offset, $limit),
+                    fn (int $offset, ?int $limit) => $this->query->paginateActions($company, $lockerId, $offset, $limit, PaginatedCollection::boolFilter($context, 'remote')),
                     static fn (LockerAction $action) => AdminLockerActionResource::fromEntity($action),
                 );
         }
