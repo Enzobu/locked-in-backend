@@ -17,7 +17,7 @@ final class AppFixturesLogicTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->fixtures = new AppFixtures($this->createMock(UserPasswordHasherInterface::class));
+        $this->fixtures = new AppFixtures($this->createStub(UserPasswordHasherInterface::class));
     }
 
     public function testResolveFixturesProfileSupportsLightFullAndFallback(): void

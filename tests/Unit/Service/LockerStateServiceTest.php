@@ -14,7 +14,7 @@ final class LockerStateServiceTest extends TestCase
 {
     private function service(bool $occupying, bool $active): LockerStateService
     {
-        $repository = $this->createMock(ReservationRepository::class);
+        $repository = $this->createStub(ReservationRepository::class);
         $repository->method('hasOccupyingReservation')->willReturn($occupying);
         $repository->method('hasActiveReservation')->willReturn($active);
 
