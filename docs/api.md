@@ -41,6 +41,11 @@ docker compose exec apache php bin/console api:openapi:export --filter-tags=admi
   `Retry-After` quand un limiteur refuse. Codes par cas :
   [architecture.md](architecture.md#format-des-erreurs-pour-le-mobile).
 - **Montants** en centimes (`…Cents`, entiers).
+- **Dates** (#85) : en entrée, ISO 8601 avec décalage obligatoire
+  (`2026-12-24T10:00:00+01:00` ou `…Z`, `+` encodé en `%2B` dans une query
+  string), 400 sans décalage ; en sortie, toujours en UTC
+  (`2026-12-24T09:00:00+00:00`). Date de naissance : `AAAA-MM-JJ`. Détail :
+  [architecture.md](architecture.md#dates-et-fuseaux-horaires-85).
 
 ## API client (`/api`, application mobile)
 
