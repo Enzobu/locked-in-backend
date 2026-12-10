@@ -75,10 +75,11 @@ interface PaymentGatewayInterface
     public function cancelPayment(string $paymentId): PaymentIntent;
 
     /**
-     * Fully refunds a payment. A replayed request with the same idempotency
-     * key returns the first refund instead of refunding twice.
+     * Refunds a payment: in full when $amountCents is null, otherwise this
+     * amount only (partial refund, #88). A replayed request with the same
+     * idempotency key returns the first refund instead of refunding twice.
      *
      * @throws PaymentGatewayFailure
      */
-    public function refund(string $paymentId, ?string $idempotencyKey = null): Refund;
+    public function refund(string $paymentId, ?string $idempotencyKey = null, ?int $amountCents = null): Refund;
 }
