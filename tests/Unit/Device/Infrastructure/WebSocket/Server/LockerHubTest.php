@@ -1,0 +1,287 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Device\Infrastructure\WebSocket\Server;
+
+use App\Device\Infrastructure\WebSocket\CommandEnvelope;
+use App\Device\Infrastructure\WebSocket\Server\DeclaredDeviceAuthenticator;
+use App\Device\Infrastructure\WebSocket\Server\LockerHub;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Clock\MockClock;
+
+final class LockerHubTest extends TestCase
+{
+    private MockClock $clock;
+    private InMemoryResponseSink $responses;
+    private InMemoryDeviceActivityRecorder $activity;
+    private LockerHub $hub;
+
+    protected function setUp(): void
+    {
+        $this->clock = new MockClock('2026-12-10 10:00:00');
+        $this->responses = new InMemoryResponseSink();
+        $this->activity = new InMemoryDeviceActivityRecorder();
+        $this->hub = new LockerHub(
+            new DeclaredDeviceAuthenticator(),
+            $this->responses,
+            $this->activity,
+            $this->clock,
+            new NullLogger(),
+            pingInterval: 30,
+            idleTimeout: 90,
+            identifyTimeout: 10,
+            seenThrottle: 60,
+            pendingGrace: 30,
+        );
+    }
+
+    public function testIdentifyRegistersTheDeviceAndWelcomesIt(): void
+    {
+        $connection = $this->connect(1, 'device-a');
+
+        self::assertSame(['device-a'], $this->hub->connectedDevices());
+        self::assertSame(['type' => 'welcome', 'deviceId' => 'device-a'], $connection->lastSent());
+        self::assertSame('device-a', $this->activity->seen[0][0]);
+        self::assertNull($connection->closedWith);
+    }
+
+    public function testAMalformedDeviceIdIsRejected(): void
+    {
+        $connection = new FakeDeviceConnection(1);
+        $this->hub->onOpen($connection);
+
+        $this->hub->onMessage($connection, '{"type":"identify","deviceId":"bad id with spaces"}');
+
+        self::assertSame([], $this->hub->connectedDevices());
+        self::assertSame(['type' => 'error', 'error' => 'identify_rejected'], $connection->lastSent());
+        self::assertSame(LockerHub::CLOSE_POLICY_VIOLATION, $connection->closedWith[0]);
+    }
+
+    public function testMessagesBeforeIdentifyAreRefused(): void
+    {
+        $connection = new FakeDeviceConnection(1);
+        $this->hub->onOpen($connection);
+
+        $this->hub->onMessage($connection, '{"type":"command_result","status":"opened","correlationId":"c"}');
+
+        self::assertSame(['type' => 'error', 'error' => 'not_identified'], $connection->lastSent());
+    }
+
+    public function testInvalidJsonGetsAnError(): void
+    {
+        $connection = $this->connect(1, 'device-a');
+
+        $this->hub->onMessage($connection, '{"type":');
+        self::assertSame(['type' => 'error', 'error' => 'invalid_message'], $connection->lastSent());
+
+        $this->hub->onMessage($connection, '"just a string"');
+        self::assertSame(['type' => 'error', 'error' => 'invalid_message'], $connection->lastSent());
+    }
+
+    public function testACommandIsSentToItsDeviceAndTheAnswerHandedBack(): void
+    {
+        $deviceA = $this->connect(1, 'device-a');
+        $deviceB = $this->connect(2, 'device-b');
+
+        $this->hub->dispatch($this->envelope('cid-1', 'device-a', lockerId: 7));
+
+        self::assertSame(
+            ['type' => 'command', 'action' => 'open', 'locker' => 7, 'correlationId' => 'cid-1'],
+            $deviceA->lastSent(),
+        );
+        self::assertSame(['welcome'], $deviceB->sentTypes());
+        self::assertSame(1, $this->hub->pendingCount());
+
+        $this->hub->onMessage($deviceA, '{"type":"command_result","locker":7,"status":"opened","correlationId":"cid-1"}');
+
+        self::assertSame(
+            ['type' => 'command_result', 'locker' => 7, 'status' => 'opened', 'correlationId' => 'cid-1'],
+            $this->responses->published['cid-1'],
+        );
+        self::assertSame(0, $this->hub->pendingCount());
+        self::assertSame(['command_sent', 'command_result'], $this->activity->eventTypes());
+        self::assertSame(7, $this->activity->events[1]['lockerId']);
+        self::assertSame('opened', $this->activity->events[1]['payload']['status']);
+        self::assertSame('device-a', $this->activity->events[1]['payload']['deviceId']);
+    }
+
+    public function testAFirmwareErrorFrameIsHandedBackAsTheAnswer(): void
+    {
+        $device = $this->connect(1, 'device-a');
+        $this->hub->dispatch($this->envelope('cid-1', 'device-a'));
+
+        $this->hub->onMessage($device, '{"type":"error","error":"invalid_locker","correlationId":"cid-1"}');
+
+        self::assertSame(
+            ['type' => 'error', 'error' => 'invalid_locker', 'correlationId' => 'cid-1'],
+            $this->responses->published['cid-1'],
+        );
+    }
+
+    public function testACommandForAnOfflineDeviceFailsAtOnce(): void
+    {
+        $this->hub->dispatch($this->envelope('cid-1', 'device-a', lockerId: 7));
+
+        self::assertSame(
+            ['type' => 'error', 'error' => 'device_offline', 'correlationId' => 'cid-1'],
+            $this->responses->published['cid-1'],
+        );
+        self::assertSame(['command_undeliverable'], $this->activity->eventTypes());
+        self::assertSame(0, $this->hub->pendingCount());
+    }
+
+    public function testAnExpiredCommandIsDroppedInsteadOfDelivered(): void
+    {
+        $device = $this->connect(1, 'device-a');
+        $envelope = $this->envelope('cid-1', 'device-a', lockerId: 7);
+        $this->clock->sleep(6);
+
+        $this->hub->dispatch($envelope);
+
+        self::assertSame(['welcome'], $device->sentTypes());
+        self::assertSame([], $this->responses->published);
+        self::assertSame(['command_expired'], $this->activity->eventTypes());
+    }
+
+    public function testOnlyTheTargetDeviceMayAnswerACommand(): void
+    {
+        $this->connect(1, 'device-a');
+        $intruder = $this->connect(2, 'device-b');
+        $this->hub->dispatch($this->envelope('cid-1', 'device-a'));
+
+        $this->hub->onMessage($intruder, '{"type":"command_result","status":"opened","correlationId":"cid-1"}');
+
+        self::assertSame([], $this->responses->published);
+        self::assertSame(1, $this->hub->pendingCount());
+    }
+
+    public function testAnswersToUnknownCommandsAreIgnored(): void
+    {
+        $device = $this->connect(1, 'device-a');
+
+        $this->hub->onMessage($device, '{"type":"command_result","status":"opened","correlationId":"nope"}');
+        $this->hub->onMessage($device, '{"type":"command_result","status":"opened"}');
+
+        self::assertSame([], $this->responses->published);
+    }
+
+    public function testANewConnectionReplacesThePreviousOneOfTheSameDevice(): void
+    {
+        $old = $this->connect(1, 'device-a');
+        $new = $this->connect(2, 'device-a');
+
+        self::assertSame(LockerHub::CLOSE_REPLACED, $old->closedWith[0]);
+        self::assertSame(['device-a'], $this->hub->connectedDevices());
+
+        // The old connection's close event must not unregister the new one.
+        $this->hub->onClose($old);
+        $this->hub->dispatch($this->envelope('cid-1', 'device-a'));
+        self::assertSame('command', $new->lastSent()['type']);
+    }
+
+    public function testClosingAConnectionUnregistersItsDevice(): void
+    {
+        $device = $this->connect(1, 'device-a');
+
+        $this->hub->onClose($device);
+
+        self::assertSame([], $this->hub->connectedDevices());
+        self::assertSame(0, $this->hub->connectionCount());
+    }
+
+    public function testAConnectionThatNeverIdentifiesIsClosed(): void
+    {
+        $connection = new FakeDeviceConnection(1);
+        $this->hub->onOpen($connection);
+
+        $this->clock->sleep(9);
+        $this->hub->tick();
+        self::assertNull($connection->closedWith);
+
+        $this->clock->sleep(1);
+        $this->hub->tick();
+        self::assertSame([LockerHub::CLOSE_POLICY_VIOLATION, 'identify timeout'], $connection->closedWith);
+    }
+
+    public function testIdentifiedDevicesArePingedAndDroppedWhenSilent(): void
+    {
+        $device = $this->connect(1, 'device-a');
+
+        $this->clock->sleep(30);
+        $this->hub->tick();
+        self::assertSame(['type' => 'ping'], $device->lastSent());
+
+        // A pong keeps the device alive.
+        $this->clock->sleep(30);
+        $this->hub->onMessage($device, '{"type":"pong"}');
+        $this->clock->sleep(60);
+        $this->hub->tick();
+        self::assertNull($device->closedWith);
+
+        $this->clock->sleep(30);
+        $this->hub->tick();
+        self::assertSame([LockerHub::CLOSE_GOING_AWAY, 'heartbeat timeout'], $device->closedWith);
+    }
+
+    public function testLastSeenIsRecordedAtMostOncePerThrottlePeriod(): void
+    {
+        $device = $this->connect(1, 'device-a');
+
+        $this->clock->sleep(10);
+        $this->hub->onMessage($device, '{"type":"pong"}');
+        self::assertCount(1, $this->activity->seen);
+
+        $this->clock->sleep(50);
+        $this->hub->onMessage($device, '{"type":"pong"}');
+        self::assertCount(2, $this->activity->seen);
+    }
+
+    public function testUnansweredCommandsAreForgottenAfterTheGracePeriod(): void
+    {
+        $this->connect(1, 'device-a');
+        $this->hub->dispatch($this->envelope('cid-1', 'device-a'));
+
+        // Expires 5 s after dispatch, then 30 s of grace.
+        $this->clock->sleep(34);
+        $this->hub->tick();
+        self::assertSame(1, $this->hub->pendingCount());
+
+        $this->clock->sleep(2);
+        $this->hub->tick();
+        self::assertSame(0, $this->hub->pendingCount());
+    }
+
+    public function testCloseAllClosesEveryConnection(): void
+    {
+        $a = $this->connect(1, 'device-a');
+        $b = new FakeDeviceConnection(2);
+        $this->hub->onOpen($b);
+
+        $this->hub->closeAll();
+
+        self::assertSame(LockerHub::CLOSE_GOING_AWAY, $a->closedWith[0]);
+        self::assertSame(LockerHub::CLOSE_GOING_AWAY, $b->closedWith[0]);
+    }
+
+    private function connect(int $id, string $deviceId): FakeDeviceConnection
+    {
+        $connection = new FakeDeviceConnection($id);
+        $this->hub->onOpen($connection);
+        $this->hub->onMessage($connection, json_encode(['type' => 'identify', 'deviceId' => $deviceId], JSON_THROW_ON_ERROR));
+
+        return $connection;
+    }
+
+    private function envelope(string $correlationId, string $deviceId, ?int $lockerId = null): CommandEnvelope
+    {
+        return new CommandEnvelope(
+            $correlationId,
+            $deviceId,
+            (float) $this->clock->now()->format('U.u') + 5,
+            ['type' => 'command', 'action' => 'open', 'locker' => $lockerId ?? 1],
+            $lockerId,
+        );
+    }
+}
