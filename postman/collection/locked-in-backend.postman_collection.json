@@ -505,20 +505,27 @@
           ]
         },
         {
-          "name": "Close reservation (with overtime)",
+          "name": "Cancel reservation",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"actualEndsAt\": \"2026-03-04T11:30:00+00:00\"\n}"
-            },
+            "header": [],
+            "url": "{{baseUrl}}{{apiPrefix}}/reservations/{{reservationId}}/cancel"
+          }
+        },
+        {
+          "name": "Close reservation (server time)",
+          "request": {
+            "method": "POST",
+            "header": [],
             "url": "{{baseUrl}}{{apiPrefix}}/reservations/{{reservationId}}/close"
+          }
+        },
+        {
+          "name": "Pay unpaid overtime",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}{{apiPrefix}}/reservations/{{reservationId}}/overtime-payment"
           }
         },
         {
