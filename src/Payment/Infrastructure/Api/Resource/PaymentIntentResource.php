@@ -25,7 +25,7 @@ use App\Payment\Infrastructure\Api\Processor\CreatePaymentIntentProcessor;
             processor: CreatePaymentIntentProcessor::class,
             openapi: new OpenApiOperation(
                 summary: 'Book a slot and create its payment',
-                description: 'Holds the slot (PENDING reservation) and creates the Stripe payment the app confirms (card only). offSessionConsent=true is required: the card is saved to charge a possible overtime (422 otherwise). 403 until the legal documents in force are accepted (GET /api/customers/me/legal-acceptances). Responds 200 with idempotentReuse=true when an identical PENDING reservation already exists. A booking priced under 0.50 EUR is charged 0.50 EUR. When Stripe fails the slot is released: 503 (retry later) when Stripe is unavailable, 502 when it rejected the payment.',
+                description: 'Holds the slot (PENDING reservation) and creates the Stripe payment the app confirms (card only). startsAt and endsAt are ISO 8601 dates and times with an offset (2026-12-24T10:00:00+01:00 or ...Z), 400 without one; every date is returned in UTC. offSessionConsent=true is required: the card is saved to charge a possible overtime (422 otherwise). 403 until the legal documents in force are accepted (GET /api/customers/me/legal-acceptances). Responds 200 with idempotentReuse=true when an identical PENDING reservation already exists. A booking priced under 0.50 EUR is charged 0.50 EUR. When Stripe fails the slot is released: 503 (retry later) when Stripe is unavailable, 502 when it rejected the payment.',
             ),
         ),
     ],

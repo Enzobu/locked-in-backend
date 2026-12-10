@@ -18,6 +18,7 @@ OpenLocker -> WebSocketLockerGateway
 - **Deux processus.** Apache ne peut pas garder des connexions WebSocket ouvertes ; le serveur WebSocket est un processus PHP séparé et permanent (boucle d'événements ReactPHP). Redis fait le lien entre les deux.
 - **Une seule file d'entrée** (`locker_ws:outbox`), consommée par le serveur. L'API attend la réponse avec un `BLPOP` sur une liste propre à la commande : plus d'attente active (`usleep`) qui occupait un worker Apache.
 - **Enveloppe.** L'API pousse `{correlationId, deviceId, expiresAt, lockerId, message}` (`CommandEnvelope`). Seul `message` + `correlationId` part vers la carte ; le reste sert au routage et au journal.
+- **Horodatages** (#85). Tous les horodatages du protocole (`serverTime`, `expiresAt`) sont des timestamps Unix en secondes, sans fuseau. Les événements des cartes sont horodatés par le serveur à la réception, en UTC comme toutes les dates du backend.
 - **Expiration.** `expiresAt` correspond à la fin de l'attente de l'API (5 s). Le serveur jette une commande expirée au lieu de la livrer : un casier ne s'ouvre jamais après que le client a reçu un 504 (voir aussi #71).
 - **Appareil absent.** Si la carte visée n'est pas connectée, le serveur répond tout de suite `{"type":"error","error":"device_offline"}` : l'API renvoie l'échec sans attendre les 5 s.
 - **File de contrôle** (`locker_ws:control`, #71). L'API y demande la déconnexion d'une carte dont le secret vient d'être changé ou révoqué ; le serveur la lit avant la file des commandes (même `BLPOP`).
