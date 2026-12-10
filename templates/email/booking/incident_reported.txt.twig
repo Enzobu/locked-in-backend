@@ -1,0 +1,17 @@
+{% extends 'email/layout.txt.twig' %}
+{% trans_default_domain 'emails' %}
+{% block content %}
+{{ 'incident_reported.intro'|trans({'%type%': ('incident_reported.type_' ~ incident.type)|trans}) }}
+
+{{ include('email/booking/_details.txt.twig', {extra_rows: [
+    {label: 'incident_reported.incident'|trans, value: '#' ~ incident.id},
+    {label: 'incident_reported.customer'|trans, value: incident.customer},
+    {label: 'incident_reported.locker_status'|trans, value: incident.lockerStatus},
+    {label: 'incident_reported.failure_confirmed'|trans, value: (incident.failureConfirmed ? 'incident_reported.yes' : 'incident_reported.no')|trans},
+]}) }}
+{% if incident.description %}
+{{ 'incident_reported.description'|trans }} {{ incident.description }}
+
+{% endif %}
+{{ 'incident_reported.action'|trans }}
+{% endblock %}

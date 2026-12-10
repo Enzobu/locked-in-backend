@@ -49,6 +49,10 @@ under `/api/admin/*` (JWT from `POST /api/admin/login`). The API documentation
 (Swagger UI) is at `/api/docs`, in dev only (#86). Test accounts are listed in
 [docs/test-accounts.md](docs/test-accounts.md).
 
+Reservation management in the back office (search, cancellation, refunds,
+manual closing, audit trail, CSV export, #88) and locker incidents (#99) are
+described in [docs/architecture.md](docs/architecture.md#gestion-des-réservations-88).
+
 ## Database
 
 The schema is built by the Doctrine migrations only (`make db-reset`,

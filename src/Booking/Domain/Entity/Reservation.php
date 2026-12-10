@@ -101,8 +101,14 @@ class Reservation
     #[ORM\Column(length: 50, enumType: RefundStatus::class, options: ['default' => 'none'])]
     private RefundStatus $refundStatus = RefundStatus::NONE;
 
+    // Total refunded or being refunded, in cents: one refund at cancellation,
+    // or several partial ones from the back office (#88).
     #[ORM\Column(options: ['default' => 0])]
     private int $refundAmountCents = 0;
+
+    // Number of refunds requested, each with its own idempotency key (#88).
+    #[ORM\Column(options: ['default' => 0])]
+    private int $refundRequests = 0;
 
     // Last end-of-reservation reminder sent (#93), so none is sent twice.
     #[ORM\Column(length: 20, enumType: ReservationReminder::class, options: ['default' => 'none'])]
@@ -319,6 +325,25 @@ class Reservation
     public function getRefundAmountCents(): int
     {
         return $this->refundAmountCents;
+    }
+
+    public function getRefundRequests(): int
+    {
+        return $this->refundRequests;
+    }
+
+    /**
+     * What can still be refunded on the initial payment, in cents: the amount
+     * paid minus what was already refunded or is being refunded. The overtime
+     * charge is never refunded here.
+     */
+    public function getRefundableAmountCents(): int
+    {
+        if (!$this->isPaid()) {
+            return 0;
+        }
+
+        return max(0, $this->plannedAmountCents - $this->refundAmountCents);
     }
 
     public function getOffSessionConsentAt(): ?\DateTimeImmutable
@@ -565,6 +590,72 @@ class Reservation
     public function updateOvertimePaymentStatus(PaymentStatus $status): void
     {
         $this->overtimePaymentStatus = $status;
+    }
+
+    /**
+     * Starts a new refund request and returns its idempotency key:
+     * "refund-{id}" for the first one (a replayed cancellation never refunds
+     * twice), then "refund-{id}-{n}" for each further partial refund (#88).
+     */
+    public function startRefundRequest(): string
+    {
+        ++$this->refundRequests;
+
+        $key = 'refund-'.(string) $this->id;
+
+        return $this->refundRequests === 1 ? $key : $key.'-'.$this->refundRequests;
+    }
+
+    /**
+     * Records a refund added to the previous ones (#88): a refund accepted by
+     * the provider adds its amount to the refunded total, a failed one only
+     * changes the status (the total stays what was really refunded).
+     */
+    public function recordAdditionalRefund(RefundStatus $status, ?string $refundId, int $amountCents): void
+    {
+        $this->refundStatus = $status;
+        if (!in_array($status, [RefundStatus::PENDING, RefundStatus::REQUIRES_ACTION, RefundStatus::SUCCEEDED], true)) {
+            return;
+        }
+
+        $this->refundId = $refundId ?? $this->refundId;
+        // Never more than what was paid (a replayed request returns the same refund).
+        $this->refundAmountCents = min(max($this->plannedAmountCents, 0), $this->refundAmountCents + max(0, $amountCents));
+    }
+
+    /**
+     * Moves an unstarted reservation to another locker (#99: the booked
+     * locker does not open). The window and the price stay the same.
+     *
+     * @throws InvalidReservationTransition when the reservation is not CONFIRMED
+     */
+    public function reassignTo(Locker $locker): void
+    {
+        if ($this->status !== ReservationStatus::CONFIRMED) {
+            throw InvalidReservationTransition::cannot('moved to another locker', $this->status);
+        }
+
+        $this->locker = $locker;
+    }
+
+    /**
+     * Extends a paid reservation free of charge (#99, commercial gesture
+     * after an incident). The planned amount does not change.
+     *
+     * @throws InvalidReservationTransition when the reservation is not CONFIRMED or ACTIVE
+     */
+    public function extendUntil(\DateTimeImmutable $endsAt): void
+    {
+        if (!in_array($this->status, ReservationStatus::paidAndOpen(), true)) {
+            throw InvalidReservationTransition::cannot('extended', $this->status);
+        }
+        if ($this->endsAt !== null && $endsAt <= $this->endsAt) {
+            throw new \InvalidArgumentException('An extension ends after the current end.');
+        }
+
+        $this->endsAt = $endsAt;
+        // The end-of-reservation reminders are sent again for the new end.
+        $this->lastReminder = ReservationReminder::NONE;
     }
 
     public function recordRefund(RefundStatus $status, ?string $refundId = null, int $amountCents = 0): void

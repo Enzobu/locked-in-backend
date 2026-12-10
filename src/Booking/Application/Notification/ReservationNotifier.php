@@ -2,6 +2,7 @@
 
 namespace App\Booking\Application\Notification;
 
+use App\Booking\Domain\Entity\Incident;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationReminder;
 use App\Booking\Domain\Port\BookingMailerInterface;
@@ -25,6 +26,10 @@ use Psr\Log\LoggerInterface;
  * | overtime starts        | -                         | yes (reminders)       |
  * | closed with overtime   | overtime charged          | -                     |
  * | late payment refunded  | refund                    | -                     |
+ * | refunded (back office) | refund                    | -                     |
+ * | incident resolved      | resolution                | yes (updates)         |
+ *
+ * The back office is told about a new incident (#99) by email.
  */
 final class ReservationNotifier
 {
@@ -80,6 +85,41 @@ final class ReservationNotifier
         $this->notify($reservation, 'late payment refunded', [
             fn () => $this->mailer->sendLatePaymentRefunded($reservation),
         ]);
+    }
+
+    /**
+     * A refund made by the back office, outside a cancellation (#88).
+     */
+    public function reservationRefunded(Reservation $reservation, int $amountCents): void
+    {
+        $this->notify($reservation, 'refunded', [
+            fn () => $this->mailer->sendReservationRefunded($reservation, $amountCents),
+        ]);
+    }
+
+    public function incidentResolved(Incident $incident): void
+    {
+        $this->notify($incident->getReservation(), 'incident resolved', [
+            fn () => $this->mailer->sendIncidentResolved($incident),
+            fn () => $this->push->notifyIncidentResolved($incident),
+        ]);
+    }
+
+    /**
+     * Alerts the back office of the locker's company (and the platform
+     * support) about a new incident. Never fails the report.
+     */
+    public function incidentReported(Incident $incident): void
+    {
+        try {
+            $this->mailer->sendIncidentReported($incident);
+        } catch (\Throwable $e) {
+            $this->logger->error('Alert of incident {id} failed: {error}', [
+                'id' => $incident->getId(),
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
+        }
     }
 
     /**

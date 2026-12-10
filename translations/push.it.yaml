@@ -13,3 +13,6 @@ reservation_ended:
 reservation_overtime:
     title: 'Sforamento in corso'
     body: 'La tua prenotazione %code% è scaduta: ogni blocco di %step% minuti viene addebitato %price%. Chiudila il prima possibile.'
+incident_resolved:
+    title: 'Segnalazione gestita'
+    body: 'Il problema segnalato sulla tua prenotazione %code% è stato gestito. I dettagli ti sono stati inviati via email.'

@@ -13,3 +13,6 @@ reservation_ended:
 reservation_overtime:
     title: 'Überziehung läuft'
     body: 'Ihre Reservierung %code% ist überzogen: Jeder Block von %step% Minuten kostet %price%. Schließen Sie sie so bald wie möglich ab.'
+incident_resolved:
+    title: 'Meldung bearbeitet'
+    body: 'Das gemeldete Problem zu Ihrer Reservierung %code% wurde bearbeitet. Die Details haben wir Ihnen per E-Mail geschickt.'

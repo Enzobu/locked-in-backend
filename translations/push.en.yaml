@@ -13,3 +13,6 @@ reservation_ended:
 reservation_overtime:
     title: 'Overtime running'
     body: 'Your reservation %code% has run over: each %step%-minute block is charged %price%. Close it as soon as possible.'
+incident_resolved:
+    title: 'Report handled'
+    body: 'The problem reported on your reservation %code% has been handled. The details have been sent to you by email.'

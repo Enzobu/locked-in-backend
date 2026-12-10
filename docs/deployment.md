@@ -49,6 +49,10 @@ sous Apache grâce à `variables_order = "EGPCS"`. Les DSN qui dépendent d'un
 mot de passe (`DATABASE_URL`, `LOCKER_WS_REDIS_DSN`) sont construits par
 `compose.prod.yml` à partir des mots de passe du fichier d'environnement.
 
+`SUPPORT_EMAIL` (obligatoire) et `SUPPORT_PHONE` (facultatif) sont les
+coordonnées du support, données au client par `GET /api/support` ; `SUPPORT_EMAIL`
+reçoit aussi les alertes d'incident (#99).
+
 ### Route de santé
 
 `GET /health` (publique, hors pare-feu) : `200 {"status":"ok"}` si PHP tourne et

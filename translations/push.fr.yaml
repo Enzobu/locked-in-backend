@@ -15,3 +15,6 @@ reservation_ended:
 reservation_overtime:
     title: 'Dépassement en cours'
     body: 'Votre réservation %code% est dépassée : chaque tranche de %step% minutes est facturée %price%. Clôturez-la dès que possible.'
+incident_resolved:
+    title: 'Signalement traité'
+    body: 'Le problème signalé sur votre réservation %code% a été traité. Le détail vous a été envoyé par email.'

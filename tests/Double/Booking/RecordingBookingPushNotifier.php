@@ -2,6 +2,7 @@
 
 namespace App\Tests\Double\Booking;
 
+use App\Booking\Domain\Entity\Incident;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationReminder;
 use App\Booking\Domain\Port\BookingPushNotifierInterface;
@@ -27,6 +28,11 @@ final class RecordingBookingPushNotifier implements BookingPushNotifierInterface
     public function notifyReminder(Reservation $reservation, ReservationReminder $reminder): void
     {
         $this->sent[] = ['type' => $reminder->value, 'reservation' => $reservation->getId()];
+    }
+
+    public function notifyIncidentResolved(Incident $incident): void
+    {
+        $this->sent[] = ['type' => 'incident_resolved', 'reservation' => $incident->getReservation()->getId()];
     }
 
     /**

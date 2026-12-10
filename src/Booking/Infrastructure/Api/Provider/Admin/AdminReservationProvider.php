@@ -7,20 +7,20 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Infrastructure\Api\Resource\Admin\AdminReservationResource;
+use App\Booking\Infrastructure\Doctrine\Admin\AdminReservationFilters;
 use App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository;
 use App\Identity\Application\AdminScope;
 use App\Shared\Infrastructure\Api\PaginatedCollection;
 use Symfony\Component\Clock\ClockInterface;
 
 /**
- * Reads the reservations made on the lockers inside the user's scope (#61).
+ * Reads the reservations made on the lockers inside the user's scope (#61),
+ * with the search filters of #88 (AdminReservationFilters).
  *
  * @implements ProviderInterface<AdminReservationResource>
  */
 final class AdminReservationProvider implements ProviderInterface
 {
-    private const PERIODS = [ReservationRepository::PERIOD_CURRENT, ReservationRepository::PERIOD_UPCOMING, ReservationRepository::PERIOD_PAST];
-
     public function __construct(
         private readonly ReservationRepository $reservations,
         private readonly AdminScope $scope,
@@ -37,15 +37,13 @@ final class AdminReservationProvider implements ProviderInterface
         $company = $this->scope->company();
 
         if ($operation instanceof CollectionOperationInterface) {
-            $lockerId = PaginatedCollection::intFilter($context, 'lockerId');
-            $period = PaginatedCollection::stringFilter($context, 'period');
-            $period = \in_array($period, self::PERIODS, true) ? $period : null;
+            $filters = AdminReservationFilters::fromContext($context);
             $now = $this->clock->now();
 
             return $this->paginatedCollection->provide(
                 $operation,
                 $context,
-                fn (int $offset, ?int $limit) => $this->reservations->paginateForAdmin($company, $lockerId, $period, $now, $offset, $limit),
+                fn (int $offset, ?int $limit) => $this->reservations->paginateForAdmin($company, $filters, $now, $offset, $limit),
                 static fn (Reservation $reservation) => AdminReservationResource::fromEntity($reservation),
             );
         }

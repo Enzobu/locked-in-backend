@@ -2,6 +2,7 @@
 
 namespace App\Booking\Domain\Port;
 
+use App\Booking\Domain\Entity\Incident;
 use App\Booking\Domain\Entity\Reservation;
 
 /**
@@ -42,4 +43,22 @@ interface BookingMailerInterface
      * expired has been refunded.
      */
     public function sendLatePaymentRefunded(Reservation $reservation): void;
+
+    /**
+     * The back office refunded the customer, in full or in part, outside a
+     * cancellation (#88): amount of this refund.
+     */
+    public function sendReservationRefunded(Reservation $reservation, int $amountCents): void;
+
+    /**
+     * An incident the customer reported is resolved (#99): how.
+     */
+    public function sendIncidentResolved(Incident $incident): void;
+
+    /**
+     * Alert to the back office: a customer reported an incident (#99). Sent
+     * to the active back-office users of the locker's company and to the
+     * platform support address.
+     */
+    public function sendIncidentReported(Incident $incident): void;
 }

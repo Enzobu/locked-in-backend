@@ -2,6 +2,7 @@
 
 namespace App\Booking\Domain\Port;
 
+use App\Booking\Domain\Entity\Incident;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationReminder;
 
@@ -20,4 +21,9 @@ interface BookingPushNotifierInterface
      * End-of-reservation reminder (ENDING_SOON, ENDED or OVERTIME).
      */
     public function notifyReminder(Reservation $reservation, ReservationReminder $reminder): void;
+
+    /**
+     * An incident the customer reported is resolved (#99).
+     */
+    public function notifyIncidentResolved(Incident $incident): void;
 }

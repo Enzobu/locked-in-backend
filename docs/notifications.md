@@ -34,7 +34,8 @@ Seul le push est concerné : les emails (reçu, rappel, dépassement, annulation
 | `data.type` | Déclencheur | Catégorie | Email associé |
 |---|---|---|---|
 | `reservation.confirmed` | premier paiement réussi | `reservation_updates` | `reservation_confirmed` |
-| `reservation.cancelled` | annulation par le client | `reservation_updates` | `reservation_cancelled` |
+| `reservation.cancelled` | annulation par le client ou le back office | `reservation_updates` | `reservation_cancelled` |
+| `reservation.incident_resolved` | incident résolu (`data.incidentId` en plus) | `reservation_updates` | `incident_resolved` |
 | `reservation.ending_soon` | 15 minutes avant `endsAt` | `reservation_reminders` | `reservation_ending_soon` |
 | `reservation.ended` | à `endsAt` : la tolérance de 5 minutes commence | `reservation_reminders` | - |
 | `reservation.overtime` | à `endsAt` + 5 minutes : le dépassement est facturé | `reservation_reminders` | - |
