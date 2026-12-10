@@ -8,10 +8,10 @@ Le backend est un **monolithe modulaire** avec un découpage hexagonal léger. L
 
 | Module | Responsabilité | Contenu actuel |
 |---|---|---|
-| `Identity` | Comptes, authentification, JWT, RGPD | `User`, `Customer`, `Address`, cas d'usage `RegisterCustomer`, `UpdateCustomerProfile`, `DeleteCustomerAccount`, `AnonymizeCustomer`, `ExportCustomerData`, `PurgeDeactivatedCustomers`, `SetCustomerPassword`, `CreateBackOfficeUser`, `UpdateBackOfficeUser` et `ChangeAccountActivation`, périmètre admin `AdminScope`, ressources API `Customer` et `BackOfficeUser` (DTO), ressources admin `AdminCustomer` et `AdminUser`, commande de purge, user checker, garde du type de compte JWT, handler d'échec de login, limiteur d'inscription, contrôleur de changement de mot de passe |
+| `Identity` | Comptes, authentification, JWT, RGPD | `User`, `Customer`, `Address`, `AccountToken` (jetons à usage unique envoyés par email), cas d'usage `RegisterCustomer`, `VerifyCustomerEmail`, `ResendEmailVerification`, `RequestPasswordReset`, `ResetPassword`, `ChangeCustomerPassword`, `UpdateCustomerProfile`, `DeleteCustomerAccount`, `AnonymizeCustomer`, `ExportCustomerData`, `PurgeDeactivatedCustomers`, `SetCustomerPassword`, `CreateBackOfficeUser`, `UpdateBackOfficeUser` et `ChangeAccountActivation`, port `AccountMailerInterface` et son adapter Symfony Mailer, périmètre admin `AdminScope`, ressources API `Customer`, `Password` et `BackOfficeUser` (DTO), ressources admin `AdminCustomer`, `AdminUser` et `AdminPassword`, commande de purge, user checker, garde du type de compte et de la version de session JWT, handler d'échec de login, limiteur des endpoints publics |
 | `Catalog` | Offre de casiers | `Company`, `LockerBay`, `Locker`, `Specification`, `LockerStatus`, interfaces de persistance (`Company`, `LockerBay`, `Locker`, `Specification`), cas d'usage `CreateCompany`, `UpdateCompany`, `CreateLockerBay`, `UpdateLockerBay`, `ChangeLockerBaySettings`, `CreateLocker` et `UpdateLocker`, ressources API en lecture seule `LockerBay`, `Locker` et `Specification` (DTO), ressources admin `AdminCompany`, `AdminLockerBay` et `AdminLocker` |
 | `Booking` | Réservations | `Reservation` (transitions d'état), `ReservationStatus`, tarification, disponibilité, synchronisation du statut des casiers, cas d'usage `CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`, `OpenReservationLocker`, politique d'accès au casier `LockerAccessPolicy`, ressource API `Reservation` (DTO, dont l'ouverture du casier), commande d'expiration, ressources admin `AdminReservation` et `AdminDashboard` (tableau de bord, lecture multi-modules) |
-| `Payment` | Paiement Stripe | port `PaymentGatewayInterface` et son adapter Stripe, enums `PaymentStatus` et `RefundStatus`, cas d'usage `CreatePaymentIntent` et `HandlePaymentEvent`, ressource API `PaymentIntent` (DTO), contrôleur du webhook |
+| `Payment` | Paiement Stripe | port `PaymentGatewayInterface` et son adapter Stripe, enums `PaymentStatus` et `RefundStatus`, cas d'usage `CreatePaymentIntent` et `HandlePaymentEvent`, ressource API `PaymentIntent` (DTO), limiteur de création de paiement, contrôleur du webhook |
 | `Device` | Pilotage physique des casiers | `LockerAction`, `LockerEvent`, `LockerActionStatus`, port `LockerGatewayInterface` (résultat `LockerCommandOutcome`), cas d'usage `OpenLocker`, `RecordRefusedOpening`, `RecordLockerEvent` et `RecordDeviceSeen`, ressources admin en lecture `AdminLockerAction` et `AdminLockerEvent`, passerelle WebSocket et serveur WebSocket des cartes (`app:locker:ws-server`, voir [locker-websocket.md](locker-websocket.md)). Pas de ressource API : l'ouverture est exposée par `Booking` (#58) |
 | `Shared` | Briques communes (horloge, exceptions, types) | `TransactionManagerInterface` et son implémentation Doctrine, listener `ResponseStatus` (statut HTTP qui dépend du résultat), `PaginatedCollection` (pagination API Platform d'une requête Doctrine, filtres de requête) |
 
@@ -44,7 +44,7 @@ src/<Module>/
     Doctrine/        repositories, extensions de requête API Platform
     Console/         commandes Symfony
     Security/        user checkers, handlers d'authentification
-    Stripe/, WebSocket/ …  adapters vers les systèmes externes
+    Mailer/, Stripe/, WebSocket/ …  adapters vers les systèmes externes
 ```
 
 Une couche sans contenu contient un `.gitkeep`.
@@ -86,10 +86,10 @@ En lecture, un provider (`Infrastructure/Api/Provider`) charge l'entité et renv
 | Élément | Emplacement | Exemple | Règles |
 |---|---|---|---|
 | Ressource API | `Infrastructure/Api/Resource` | `CustomerResource` (`shortName: 'Customer'`) | Porte `#[ApiResource]` et les opérations. C'est le DTO de sortie principal, construit par `fromEntity()`. Seuls ces dossiers sont dans `api_platform.mapping.paths`. |
-| DTO d'entrée | `Infrastructure/Api/Dto` | `RegisterCustomerInput`, `UpdateCustomerProfileInput`, `AddressInput` | Propriétés publiques nullables + contraintes `Assert` : un champ manquant donne un 422 par champ, pas une erreur de désérialisation. Méthode `toCommand()` appelée sur un DTO déjà validé. Jamais d'id ou d'IRI d'une entité existante quand l'objet doit être créé (#60). |
-| DTO de sortie secondaire | `Infrastructure/Api/Dto` | `RegisteredCustomerOutput`, `AddressOutput` | Opération déclarée avec `output:`. Objets embarqués : DTO simples, sans `#[ApiResource]`. |
+| DTO d'entrée | `Infrastructure/Api/Dto` | `RegisterCustomerInput`, `UpdateCustomerProfileInput`, `AddressInput`, `ResetPasswordInput` | Propriétés publiques nullables + contraintes `Assert` : un champ manquant donne un 422 par champ, pas une erreur de désérialisation. Méthode `toCommand()` appelée sur un DTO déjà validé. Jamais d'id ou d'IRI d'une entité existante quand l'objet doit être créé (#60). |
+| DTO de sortie secondaire | `Infrastructure/Api/Dto` | `AcceptedRequestOutput`, `AuthTokenOutput`, `AddressOutput` | Opération déclarée avec `output:`. Objets embarqués : DTO simples, sans `#[ApiResource]`. |
 | Provider | `Infrastructure/Api/Provider` | `CurrentCustomerProvider` | Ne lit jamais le JWT à la main : le client courant vient de `Security` (via `CurrentCustomer` dans `Identity`). |
-| Processor | `Infrastructure/Api/Processor` | `RegisterCustomerProcessor`, `UpdateCustomerProfileProcessor` | Pas de métier. Traduit les exceptions métier en exceptions HTTP. |
+| Processor | `Infrastructure/Api/Processor` | `RegisterCustomerProcessor`, `ResetPasswordProcessor` | Pas de métier. Traduit les exceptions métier en exceptions HTTP. |
 | Cas d'usage | `Application/<CasDUsage>/` | `RegisterCustomer` + `RegisterCustomerCommand` | Une classe invocable par cas d'usage, une commande `readonly` typée strictement. Aucun type HTTP, aucune classe d'`Infrastructure`. Retourne l'entité modifiée. |
 | Exception métier | `Domain/Exception` | `EmailAlreadyInUse` | Étend `\DomainException`. Message lisible, exposé tel quel dans le `detail` de la réponse d'erreur. |
 | Interface de persistance | `Domain/Repository` | `CustomerRepositoryInterface` | Méthodes minimales nécessaires aux cas d'usage (`findOneByEmail`, `save`). Implémentée par le repository Doctrine, liée par autowiring (une seule implémentation). Les tests unitaires utilisent un faux en mémoire. |
@@ -101,7 +101,7 @@ En lecture, un provider (`Infrastructure/Api/Provider`) charge l'entité et renv
 - **Validation de forme dans le DTO d'entrée, règles métier dans le cas d'usage.** Format d'email, longueurs, champs requis : `Assert` sur le DTO (422 avec `violations`). Unicité de l'email : cas d'usage (exception métier, 409).
 - **Mise à jour partielle** : les champs du DTO et de la commande sont nullables ; `null` ou absent veut dire « inchangé ». Une opération `Patch` déclare `read: false` (pas de provider) et accepte `application/merge-patch+json` et `application/json` via `inputFormats`.
 - **Sortie** : `normalizationContext: ['skip_null_values' => false]` pour garder les champs `null` dans la réponse, comme le faisaient les contrôleurs.
-- **Préoccupations HTTP transverses** (limitation de débit avant la validation, par exemple) : listener `kernel.request` dans `Infrastructure`, ciblé sur le nom de route de l'opération (`RegistrationRateLimitListener`).
+- **Préoccupations HTTP transverses** (limitation de débit avant la validation, par exemple) : listener `kernel.request` dans `Infrastructure`, ciblé sur le nom de route de l'opération (`PublicEndpointRateLimitListener`, `PaymentIntentRateLimitListener`).
 - **Relations vers une entité qui n'est plus une ressource** : une ressource encore exposée en entité qui référence `Customer` masque la propriété (`#[ApiProperty(readable: false, writable: false)]`) ; une entité embarquée comme `Address` ignore ses relations inverses (`#[Ignore]`). Sinon l'entité serait sérialisée en entier (hash du mot de passe compris).
 - **Erreurs** : format standard d'API Platform (`application/problem+json`, champ `detail`, `violations` pour les 422).
 - **Statut qui dépend du résultat** (200 au lieu de 201 pour une réutilisation idempotente, 402 quand un débit échoue) : le processor appelle `Shared\Infrastructure\Api\ResponseStatus::override($request, $status)`, appliqué sur `kernel.response` aux seules réponses en succès.
@@ -138,16 +138,16 @@ Mis en place par #77, pour que l'application mobile lise une page de réservatio
 
 | Endpoint | Rôle | Réponses |
 |---|---|---|
-| `DELETE /api/customers/me` | Suppression du compte par le client, confirmée par `{"password": "…"}` | 204 ; 403 mot de passe faux ; 429 après 5 mots de passe faux en 15 minutes (limiteur `account_deletion`, par client) ; 409 réservation ouverte ou paiement en cours ; 422 mot de passe absent ; 400 champ inconnu ; 415 sans corps JSON ; 503 Stripe indisponible |
+| `DELETE /api/customers/me` | Suppression du compte par le client, confirmée par `{"password": "…"}` | 204 ; 403 mot de passe faux ; 429 après 5 mots de passe faux en 15 minutes (limiteur `password_confirmation`, par client, partagé avec le changement de mot de passe) ; 409 réservation ouverte ou paiement en cours ; 422 mot de passe absent ; 400 champ inconnu ; 415 sans corps JSON ; 503 Stripe indisponible |
 | `GET /api/customers/me/export` | Portabilité : profil, adresses, réservations et paiements, actions sur les casiers du client connecté, en JSON | 200 |
 | `app:customers:purge-deactivated [--months=12] [--dry-run]` | Anonymise les comptes désactivés (soft delete `isDeleted`) depuis N mois | à planifier (cron quotidien) |
 
-- **Anonymisation immédiate, pas de suppression physique.** Les réservations (montants, identifiants de paiement Stripe, remboursements) sont des pièces comptables liées au client par une clé étrangère non nulle : la ligne `customer` est conservée mais vidée (`Customer::anonymize()`). Email `anonymized-<id>@anonymized.invalid` (unique, domaine réservé), prénom et nom `Anonymized`, date de naissance `1900-01-01` (colonnes non nulles), mot de passe inutilisable, rôles vidés, adresses supprimées, `stripeCustomerId` effacé, `isDeleted` et `anonymizedAt` positionnés. Les réservations et actions sur les casiers restent liées à cette ligne, sans donnée personnelle.
+- **Anonymisation immédiate, pas de suppression physique.** Les réservations (montants, identifiants de paiement Stripe, remboursements) sont des pièces comptables liées au client par une clé étrangère non nulle : la ligne `customer` est conservée mais vidée (`Customer::anonymize()`). Email `anonymized-<id>@anonymized.invalid` (unique, domaine réservé), prénom et nom `Anonymized` (colonnes non nulles), date de naissance effacée (facultative depuis #60), mot de passe inutilisable, sessions révoquées, rôles vidés, adresses supprimées, `stripeCustomerId` effacé, `isDeleted` et `anonymizedAt` positionnés. Les réservations et actions sur les casiers restent liées à cette ligne, sans donnée personnelle.
 - **Refus tant qu'un engagement est ouvert** (`Reservation::isUnsettled()`) : réservation `pending` (paiement en attente, expire seule après 30 minutes), `confirmed` ou `active`, ou supplément de dépassement `pending`/`processing`. Le client annule ou clôture d'abord ; le 409 liste les réservations concernées.
 - **Stripe** : le client Stripe est supprimé (`PaymentGatewayInterface::deleteCustomer()`, `DELETE /v1/customers/{id}`, moyens de paiement enregistrés compris) **avant** l'anonymisation. Si Stripe échoue, rien n'est modifié (503) et la demande peut être refaite ; un client déjà supprimé chez Stripe (`resource_missing`) est un succès.
 - **Déconnexion** : le JWT reste signé mais son identifiant (l'ancien email) ne correspond plus à aucun compte : 401 à la requête suivante. L'email peut servir à un nouveau compte.
 - **Export** : jamais le hash du mot de passe ni les rôles ; uniquement les données liées au client du jeton (aucun identifiant dans l'URL). Contrairement au modèle de lecture des réservations (#77), l'export inclut les identifiants Stripe (`paymentId`, `overtimePaymentId`, `refundId`, `paymentProviderCustomerId`) : la portabilité porte sur toutes les données du client, et ces références lui permettent de rapprocher ses paiements.
-- **Essais de mot de passe** : seuls les échecs consomment le limiteur `account_deletion` (5 par 15 minutes et par client). Au-delà, même le bon mot de passe reçoit 429 jusqu'à la fin de la fenêtre, pour qu'un jeton volé ne permette pas de deviner le mot de passe.
+- **Essais de mot de passe** : seuls les échecs consomment le limiteur `password_confirmation` (5 par 15 minutes et par client). Au-delà, même le bon mot de passe reçoit 429 jusqu'à la fin de la fenêtre, pour qu'un jeton volé ne permette pas de deviner le mot de passe.
 - **Purge** : vise les comptes désactivés par un administrateur (`isDeleted`, posé par l'ancien back office Twig et désormais par `POST /api/admin/customers/{id}/deactivate`, #108), qui gardaient toutes leurs données. `PurgeDeactivatedCustomers` passe par le même `AnonymizeCustomer`. Un compte bloqué (réservation ouverte, Stripe indisponible) est ignoré et retenté au passage suivant. Durée par défaut : 12 mois.
 
 ### Décisions de conservation (#66)
@@ -155,11 +155,11 @@ Mis en place par #77, pour que l'application mobile lise une page de réservatio
 - **Comptes désactivés** : anonymisés 12 mois après la désactivation. Ce délai laisse le temps à un administrateur de réactiver un compte ou de traiter un litige, sans garder indéfiniment des données qui ne servent plus.
 - **Réservations et paiements anonymisés** : conservés sans limite. Une fois le client anonymisé, ils ne sont plus des données personnelles au sens du RGPD et ne sont donc plus soumis à la limitation de durée. Ils couvrent l'obligation de conservation des pièces comptables (10 ans, art. L123-22 du Code de commerce). Les données détenues par Stripe sur les paiements passés relèvent de Stripe, responsable de traitement pour ses propres obligations.
 - **Supplément de dépassement impayé** (`failed`, `requires_action`) : il ne bloque pas la suppression. L'app ne permet pas de le régler, donc un blocage rendrait le compte impossible à supprimer, ce qui va contre les règles des stores. La perte, limitée au dépassement, est acceptée. Seul un supplément en cours de traitement (`pending`, `processing`) bloque, et seulement quelques instants.
-- **Valeurs de remplacement** (`Anonymized`, `1900-01-01`) plutôt que des colonnes nullables : l'inscription et le profil restent inchangés, et `anonymizedAt` indique sans ambiguïté qu'un compte est anonymisé.
+- **Valeurs de remplacement** (`Anonymized`) plutôt que des colonnes nullables : l'inscription et le profil restent inchangés, et `anonymizedAt` indique sans ambiguïté qu'un compte est anonymisé. La date de naissance, devenue facultative (#60), est simplement effacée.
 
 ## Port vers un système externe (référence : `Device`)
 
-Mis en place par #106. À reprendre pour les autres ports (paiement, email, push).
+Mis en place par #106. À reprendre pour les autres ports (paiement, email, push). Le port email d'`Identity` (`Domain/Port/AccountMailerInterface`, adapter `Infrastructure/Mailer/AccountMailer`, double `tests/Double/Identity/InMemoryAccountMailer`) suit ce modèle, voir [emails.md](emails.md).
 
 - **Le port parle métier.** `Domain/Port/LockerGatewayInterface::open()` renvoie un `LockerCommandResult` : une issue (`Domain/Enum/LockerCommandOutcome` : `OPENED`, `ALREADY_OPEN`, `FAILED`, `TIMEOUT`), l'appareil visé et la raison d'un échec. Aucun code HTTP. Un appareil qui ne répond pas est une issue (`TIMEOUT`), pas une exception.
 - **L'adapter traduit le protocole.** `Infrastructure/WebSocket/WebSocketLockerGateway` transforme la réponse de l'appareil en issue métier et résout l'appareil explicitement (`Locker::getDeviceId()`, sinon l'appareil par défaut `LOCKER_WS_DEFAULT_DEVICE_ID`, voir #70).
@@ -199,7 +199,43 @@ Deux populations de comptes, deux API, une seule clé de signature JWT (#107) :
 - Les firewalls admin sont déclarés avant `api_login` et `api`, sinon `^/api` capterait `/api/admin`.
 - **Type de compte dans le jeton.** `JwtAccountTypeListener` ajoute au JWT un claim signé `account_type` (`customer` ou `back_office`) et, à chaque requête authentifiée par JWT, vérifie qu'il correspond à la classe du compte chargé par le provider du firewall. Sans ce contrôle, un jeton client dont l'email existe aussi comme `User` serait accepté sur l'API admin, et inversement. Un jeton sans claim est refusé sur les deux API.
 - **Hiérarchie de rôles** : `ROLE_ADMIN` > `ROLE_OPERATOR` > `ROLE_USER`. Tout `User` est au moins `ROLE_OPERATOR` (opérateur d'une société, garanti par `User::getRoles()`) ; `ROLE_ADMIN` donne l'accès à toute la plateforme. Les clients n'ont que `ROLE_CUSTOMER`. `GET /api/admin/me` renvoie les rôles effectifs (hiérarchie appliquée) et la société.
-- Comptes désactivés refusés au login et à chaque requête (`ActiveUserChecker`) ; login admin limité à 5 échecs par minute (`login_throttling`), indépendamment du login client.
+- Comptes désactivés refusés au login et à chaque requête (`ActiveUserChecker`) ; logins client et admin limités chacun à 5 échecs par minute (`login_throttling`), indépendamment l'un de l'autre.
+- **Révocation des sessions** (#63, #64) : `Customer` et `User` portent une `sessionVersion`, copiée dans le JWT (claim `session_version`) et vérifiée à chaque requête par `JwtAccountTypeListener`. Un changement de mot de passe (par le client, par réinitialisation ou par un admin) l'incrémente : tous les jetons émis avant sont refusés (401). `POST /api/customers/me/password` renvoie un nouveau jeton à l'appelant. La durée de vie du jeton (24 h) et les refresh tokens relèvent de #67.
+
+### Compte client et mot de passe (#60, #62, #63, #64)
+
+| Endpoint | Accès | Réponses |
+|---|---|---|
+| `POST /api/register` | public | 202, toujours le même corps ; 422 validation ; 429 |
+| `POST /api/register/verify` `{token}` | public | 200 `{token}` (JWT) ; 400 lien invalide, expiré ou déjà utilisé ; 429 |
+| `POST /api/register/resend-verification` `{email}` | public | 202, toujours le même corps ; 429 |
+| `POST /api/password/forgot` `{email}` | public | 202, toujours le même corps ; 429 |
+| `POST /api/password/reset` `{token, password}` | public | 204 ; 400 lien invalide ; 422 ; 429 |
+| `POST /api/admin/password/forgot`, `POST /api/admin/password/reset` | public | idem, pour les comptes back office |
+| `POST /api/customers/me/password` `{currentPassword, newPassword}` | client | 200 `{token}` ; 403 mot de passe actuel faux ; 422 ; 429 après 5 erreurs en 15 minutes |
+
+- **Aucune réponse ne dit si une adresse a un compte** (#62). L'inscription répond toujours 202 : une nouvelle adresse reçoit un lien de confirmation, une adresse déjà utilisée reçoit un lien pour choisir un nouveau mot de passe (le compte existant n'est jamais modifié, même non confirmé : sinon quelqu'un pourrait préinscrire l'adresse d'un autre avec un mot de passe qu'il connaît). Le mot de passe est haché dans les deux cas, pour que le temps de réponse ne les distingue pas. Le mot de passe oublié et le renvoi du lien répondent de même.
+- **Adresse confirmée avant le premier login** : un compte non confirmé est refusé au login **exactement comme un mauvais mot de passe** (401 `Invalid credentials.`). Sinon, s'inscrire avec une adresse puis s'y connecter avec le mot de passe choisi révélerait si elle avait déjà un compte. L'app peut proposer « renvoyer le lien » sur un 401. Les comptes créés avant #62 sont considérés comme confirmés (migration). Un lien de réinitialisation confirme aussi l'adresse.
+- **Compte désactivé** : contrôlé après le mot de passe (`checkPostAuth`). Avec un mauvais mot de passe, la réponse est celle d'un compte inconnu ; seul celui qui connaît le mot de passe apprend que le compte est désactivé.
+- **Jetons envoyés par email** (`AccountToken`) : 256 bits aléatoires, seul le SHA-256 est stocké ; à usage unique (suppression atomique), un nouveau lien invalide le précédent ; confirmation valable 48 h, réinitialisation 1 h. Un jeton de compte back office est refusé sur l'endpoint client, et inversement.
+- **Mot de passe** : 8 à 4096 caractères (`PasswordRules`, robustesse : #84). Toute modification révoque les sessions et envoie l'email `password_changed`. Un changement d'email est signalé à l'ancienne adresse.
+- **`birthDate` facultative** (#60) : le service n'en a pas besoin et une date déclarée ne prouve rien, donc pas de contrôle d'âge (la majorité relève des CGU). Si elle est fournie : date passée, après le 1er janvier 1900.
+- **Langue des emails** : `locale` (`fr`, `en`, `de`, `it`) à l'inscription (sinon `Accept-Language`, sinon `fr`) et dans `PATCH /api/customers`, exposée par `GET /api/customers/me`. Les messages d'erreur de l'API restent en anglais (`default_locale: en`).
+
+### Limitation de débit (#62)
+
+| Limiteur | Clé | Limite | Endpoints |
+|---|---|---|---|
+| `login_throttling` (firewalls) | IP et identifiant | 5 échecs par minute | `POST /api/login`, `POST /api/admin/login` (séparément) |
+| `registration` | IP | 5 par 15 minutes | `POST /api/register` |
+| `account_email_ip` | IP | 5 par 15 minutes | mot de passe oublié (client et admin), renvoi du lien de confirmation |
+| `account_token` | IP | 10 par 15 minutes | confirmation de l'adresse, réinitialisation (client et admin) |
+| `account_email_address` | adresse | 3 emails par heure | mêmes endpoints ; au-delà rien n'est envoyé, la réponse ne change pas |
+| `password_confirmation` | client | 5 échecs par 15 minutes | changement de mot de passe, suppression du compte |
+| `payment_intent` | compte | 10 par 10 minutes | `POST /api/payments/intents` |
+| `locker_opening_*` | client, casier | voir [Ouverture d'un casier](#ouverture-dun-casier-58) | `POST /api/reservations/{id}/open` |
+
+Les limites par IP s'appliquent sur `kernel.request`, avant la désérialisation : une requête invalide compte aussi. Un refus répond 429 avec `Retry-After`. Les tests déplacent l'horloge du rate limiter (`tests/Double/RateLimiterClock`) pour vérifier le déblocage après la fenêtre.
 - **CORS** : `/api/admin/*` n'accepte que l'origine du front du back office, définie par la variable `BACKOFFICE_CORS_ALLOW_ORIGIN` (regex). Le reste de l'API garde la configuration par défaut.
 
 ## Ressources en lecture seule (référence : `Catalog`)
@@ -277,7 +313,6 @@ Autres écarts non détectables par deptrac :
 - `Booking` lit et verrouille les casiers via `Domain/Repository/LockerLookupInterface` (implémentation Doctrine dans `Booking/Infrastructure`), plutôt que via `LockerRepositoryInterface` de `Catalog`, pour garder le verrou pessimiste dans la transaction de réservation.
 - Une réservation `ACTIVE` n'est jamais clôturée automatiquement (#74) : tant qu'elle n'est pas clôturée, elle bloque l'ouverture du casier par la réservation suivante (409).
 - `POST /api/reservations` est conservé (utilisé par l'application mobile) alors que #59 propose de ne créer une réservation que via `POST /api/payments/intents`.
-- `ApiCustomerPasswordController` (`POST /api/customers/me/password`) reste un contrôleur écrit à la main : il n'était pas dans le périmètre de #103.
 - API admin (#108) : #88 (gestion des réservations : recherche, annulation, remboursement, export) et #89 (ouverture à distance, état temps réel, appareil, spécifications, journal d'audit) s'ajouteront sur cette base. La suppression et la création de clients, la suppression de sociétés, baies et casiers, et la saisie manuelle de `lastSeenAt`, possibles dans le Twig, ne sont pas reprises (hors liste de #108).
 
 ## Configuration liée à la structure
@@ -286,8 +321,9 @@ Autres écarts non détectables par deptrac :
 |---|---|
 | `config/packages/doctrine.yaml` | Un mapping par module (`Identity`, `Catalog`, `Booking`, `Device`) pointant sur `src/<Module>/Domain/Entity` |
 | `config/packages/api_platform.yaml` | `mapping.paths` : uniquement les dossiers `Infrastructure/Api/Resource` des modules qui exposent une API (`Device` n'en a plus) |
-| `config/routes.yaml` | Un import d'attributs par dossier `Infrastructure/Controller` (`Identity`, `Payment`) |
-| `config/packages/rate_limiter.yaml` | Limiteurs d'inscription et d'ouverture de casier (par client, par casier) |
+| `config/routes.yaml` | Un import d'attributs par dossier `Infrastructure/Controller` (`Payment`, seul module qui garde un contrôleur : le webhook Stripe) |
+| `config/packages/rate_limiter.yaml` | Limiteurs des endpoints publics du compte, de confirmation par mot de passe, de création de paiement et d'ouverture de casier (voir [Limitation de débit](#limitation-de-débit-62)) |
+| `config/packages/mailer.yaml`, `messenger.yaml`, `translation.yaml` | Envoi des emails, worker et langues (voir [emails.md](emails.md)) |
 | `config/services.yaml` | Autoconfiguration de `src/` (sauf les objets du serveur WebSocket construits sur la boucle d'événements), alias des ports `LockerGatewayInterface` (faux en mémoire en `when@test`) et `PaymentGatewayInterface` (adapter Stripe) |
 | `config/packages/security.yaml` | Providers sur `App\Identity\Domain\Entity\User` et `Customer`, firewalls client et admin, hiérarchie de rôles (voir [Authentification](#authentification)) |
 
