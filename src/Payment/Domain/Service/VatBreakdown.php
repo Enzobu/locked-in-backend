@@ -34,11 +34,4 @@ final readonly class VatBreakdown
         return new self($excludingTax, $includingTaxCents - $excludingTax, $includingTaxCents, $rateBasisPoints);
     }
 
-    /**
-     * The rate as a percentage string ("20", "5.5").
-     */
-    public function ratePercent(): string
-    {
-        return rtrim(rtrim(number_format($this->rateBasisPoints / 100, 2, '.', ''), '0'), '.');
-    }
 }
