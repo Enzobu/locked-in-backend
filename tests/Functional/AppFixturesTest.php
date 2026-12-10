@@ -2,6 +2,7 @@
 
 namespace App\Tests\Functional;
 
+use App\Booking\Domain\Service\ReservationPricingService;
 use App\Catalog\Domain\Entity\Company;
 use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Entity\LockerBay;
@@ -19,7 +20,7 @@ final class AppFixturesTest extends AbstractApiTestCase
         $_ENV['FIXTURES_MODE'] = 'light';
         putenv('FIXTURES_MODE=light');
 
-        $fixtures = new AppFixtures(static::getContainer()->get(UserPasswordHasherInterface::class), static::getContainer()->getParameter('app.legal_documents'));
+        $fixtures = new AppFixtures(static::getContainer()->get(UserPasswordHasherInterface::class), new ReservationPricingService(), static::getContainer()->getParameter('app.legal_documents'));
         $fixtures->load($this->em);
         $this->em->clear();
 

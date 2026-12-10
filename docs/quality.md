@@ -23,10 +23,10 @@ alors dans la stack de ce worktree.
 | Étape | Cible seule | Ce qui est vérifié |
 |---|---|---|
 | Outils | `make tools` | Installe PHPStan et PHP CS Fixer (`tools/*/`) |
-| Style | `make cs` (`make cs-fix` corrige) | PHP CS Fixer en dry-run, règles de `.php-cs-fixer.php` |
+| Style | `make cs` (`make cs-fix` corrige) | PHP CS Fixer en dry-run, règles de `.php-cs-fixer.php` (PSR-12, imports inutilisés) |
 | Architecture | `make deptrac` | Dépendances entre modules et couches (`deptrac.yaml`) |
 | Conteneur | `make lint-container` | Câblage des services (environnement de test) |
-| Analyse statique | `make phpstan` | PHPStan niveau 6 sur `src/`, avec la baseline |
+| Analyse statique | `make phpstan` | PHPStan niveau 8 sur `src/`, baseline vide |
 | Schéma | `make db-check` | Base de test reconstruite par les migrations, puis `doctrine:schema:validate` |
 | Tests | `make phpunit` | Toute la suite PHPUnit |
 | Dépendances | `make audit` | `composer audit --locked` |
@@ -43,19 +43,25 @@ versionné à la racine et qui a été supprimé).
 
 ## PHPStan
 
-- **Niveau 6** : types de retour et de paramètres, types des itérables
-  (`array<string, mixed>`...). Le code est déjà largement typé ; le niveau 8
-  (nullabilité stricte) ajouterait surtout des alertes sur les entités Doctrine,
-  à traiter plus tard.
+- **Niveau 8** (#97) : types de retour et de paramètres, types des itérables
+  (`array<string, mixed>`...), et nullabilité stricte (appel sur une valeur
+  peut-être `null`). Le niveau 9 (`mixed` explicite) donnerait environ 130
+  erreurs, surtout sur les tableaux décodés (JSON, Redis, Stripe) : à traiter
+  dans un ticket dédié.
+- **Entités Doctrine** : le type d'une propriété suit sa colonne. Une colonne
+  `NOT NULL` remplie par un setter est une propriété non nullable **sans valeur
+  par défaut** (`private string $name;`), son getter reste nullable
+  (`return $this->name ?? null;`) tant que l'entité n'est pas complète ; une
+  colonne remplie par le constructeur (`createdAt`...) a un getter non nullable.
+  Une entité incomplète échoue donc à l'enregistrement, comme avant.
 - Extensions `phpstan-symfony` (lit le conteneur compilé par `lint:container`)
   et `phpstan-doctrine`.
-- **Baseline** (`phpstan-baseline.neon`) : les erreurs présentes à
-  l'introduction de PHPStan, pour ne pas modifier le code applicatif dans le
-  même changement. Elle ne doit que diminuer : le nouveau code ne doit pas y
-  ajouter d'entrée. Après avoir corrigé des erreurs, `make phpstan-baseline` la
-  régénère. Principales familles : nullabilité des propriétés d'entités
-  (`doctrine.columnType`), appels Faker dans les fixtures (les entrées du
-  client Stripe maison ont disparu avec lui, #83).
+- **Baseline** (`phpstan-baseline.neon`) : **vide** depuis #97 (62 entrées à
+  l'introduction de PHPStan : nullabilité des propriétés d'entités, appels
+  Faker dans les fixtures, méthodes magiques du client Redis). Elle doit le
+  rester : une nouvelle erreur se corrige, elle ne s'ajoute pas à la baseline.
+  Les commandes Redis du serveur WebSocket passent par `Client::__call()`
+  (méthodes magiques de `clue/redis-react`), que PHPStan sait typer.
 - **Mémoire** : `phpunit.dist.xml` relève `memory_limit` à 512M : la suite
   dépasse les 128M par défaut du CLI depuis l'ajout du SDK Stripe (#83).
 

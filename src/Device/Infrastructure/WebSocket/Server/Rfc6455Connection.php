@@ -20,7 +20,9 @@ final class Rfc6455Connection implements DeviceConnection
     // Device messages are a few hundred bytes; anything bigger is refused.
     private const MAX_PAYLOAD_BYTES = 65_536;
 
-    private readonly MessageBuffer $buffer;
+    // Not readonly: the callbacks given to the buffer reference it, and PHPStan
+    // cannot tell they only run once the constructor has assigned it.
+    private MessageBuffer $buffer;
     private bool $closing = false;
 
     public function __construct(

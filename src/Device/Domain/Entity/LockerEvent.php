@@ -25,6 +25,7 @@ class LockerEvent
     #[ORM\Column(length: 100, enumType: LockerEventType::class)]
     private LockerEventType $type;
 
+    /** @var array<string, mixed>|null */
     #[ORM\Column(type: 'json', nullable: true)]
     private ?array $payload = null;
 
@@ -77,11 +78,17 @@ class LockerEvent
         return $this;
     }
 
+    /**
+     * @return array<string, mixed>|null
+     */
     public function getPayload(): ?array
     {
         return $this->payload;
     }
 
+    /**
+     * @param array<string, mixed>|null $payload
+     */
     public function setPayload(?array $payload): static
     {
         $this->payload = $payload;

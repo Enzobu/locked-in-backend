@@ -49,7 +49,8 @@ final class RedisOutboxConsumer
         }
 
         // Control requests first: a disconnect must not wait behind commands.
-        $this->redis->blpop(PendingCommandRegistry::CONTROL_KEY, PendingCommandRegistry::OUTBOX_KEY, self::POP_TIMEOUT)->then(
+        // Redis commands are magic methods of the client (see RedisResponseSink).
+        $this->redis->__call('blpop', [PendingCommandRegistry::CONTROL_KEY, PendingCommandRegistry::OUTBOX_KEY, (string) self::POP_TIMEOUT])->then(
             function (mixed $popped) use ($loop): void {
                 if (\is_array($popped) && \is_string($popped[1] ?? null)) {
                     $popped[0] === PendingCommandRegistry::CONTROL_KEY ? $this->handleControl($popped[1]) : $this->handle($popped[1]);

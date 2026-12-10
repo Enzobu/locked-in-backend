@@ -24,8 +24,10 @@ final class RedisResponseSink implements ResponseSink
     {
         $key = PendingCommandRegistry::responseKey($correlationId);
 
-        $this->redis->rpush($key, json_encode($response, JSON_THROW_ON_ERROR))
-            ->then(fn () => $this->redis->expire($key, PendingCommandRegistry::RESPONSE_TTL_SECONDS))
+        // Redis commands are magic methods of the client: called through __call()
+        // so that static analysis knows them.
+        $this->redis->__call('rpush', [$key, json_encode($response, JSON_THROW_ON_ERROR)])
+            ->then(fn () => $this->redis->__call('expire', [$key, (string) PendingCommandRegistry::RESPONSE_TTL_SECONDS]))
             ->then(null, function (\Throwable $error) use ($correlationId): void {
                 $this->logger->error('Could not hand a device answer back to the API.', [
                     'correlationId' => $correlationId,

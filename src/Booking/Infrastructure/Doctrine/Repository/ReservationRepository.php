@@ -141,7 +141,7 @@ class ReservationRepository extends ServiceEntityRepository implements Reservati
             $qb->andWhere('r.locker IN (:lockerIds)')->setParameter('lockerIds', $lockerIds);
         }
 
-        return array_map('intval', $qb->getQuery()->getSingleColumnResult());
+        return array_values(array_map('intval', $qb->getQuery()->getSingleColumnResult()));
     }
 
     /**

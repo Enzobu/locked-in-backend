@@ -4,11 +4,13 @@ namespace App\Tests\Unit\DataFixtures;
 
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
+use App\Booking\Domain\Service\ReservationPricingService;
 use App\Catalog\Domain\Entity\Locker;
 use App\Catalog\Domain\Entity\LockerBay;
 use App\Catalog\Domain\Enum\LockerStatus;
 use App\DataFixtures\AppFixtures;
 use App\Payment\Domain\Enum\PaymentStatus;
+use Faker\Generator;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -18,7 +20,7 @@ final class AppFixturesLogicTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->fixtures = new AppFixtures($this->createStub(UserPasswordHasherInterface::class));
+        $this->fixtures = new AppFixtures($this->createStub(UserPasswordHasherInterface::class), new ReservationPricingService());
     }
 
     public function testResolveFixturesProfileSupportsLightFullAndFallback(): void
@@ -62,12 +64,8 @@ final class AppFixturesLogicTest extends TestCase
         self::assertSame(ReservationStatus::ACTIVE, $activeStatus);
     }
 
-    public function testPaymentMappingAndPlannedAmount(): void
+    public function testPaymentMapping(): void
     {
-        $startsAt = new \DateTimeImmutable('2024-01-01 10:00:00');
-        $endsAt = new \DateTimeImmutable('2024-01-01 11:30:00');
-
-        self::assertSame(1500, $this->invoke('computePlannedAmountCents', 1000, $startsAt, $endsAt));
         self::assertSame(PaymentStatus::REQUIRES_PAYMENT_METHOD, $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::PENDING));
         self::assertSame(PaymentStatus::SUCCEEDED, $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::CONFIRMED));
         self::assertSame(PaymentStatus::SUCCEEDED, $this->invoke('mapPaymentStatusFromReservationStatus', ReservationStatus::ACTIVE));
@@ -109,7 +107,10 @@ final class AppFixturesLogicTest extends TestCase
     }
 }
 
-final class FakeFixturesFaker
+/**
+ * Faker returning the given values in order, then the lowest or first one.
+ */
+final class FakeFixturesFaker extends Generator
 {
     /**
      * @param list<int> $numbers
@@ -121,19 +122,23 @@ final class FakeFixturesFaker
         private array $elements = [],
         private array $booleans = [],
     ) {
+        parent::__construct();
     }
 
-    public function numberBetween(int $min = 0, int $max = 100): int
+    public function numberBetween($int1 = 0, $int2 = 2147483647): int
     {
-        return array_shift($this->numbers) ?? $min;
+        return array_shift($this->numbers) ?? $int1;
     }
 
-    public function randomElement(array $values): mixed
+    /**
+     * @param array<mixed> $array
+     */
+    public function randomElement(array $array = ['a', 'b', 'c']): mixed
     {
-        return array_shift($this->elements) ?? $values[0];
+        return array_shift($this->elements) ?? $array[0];
     }
 
-    public function boolean(int $chance = 50): bool
+    public function boolean(int $chanceOfGettingTrue = 50): bool
     {
         return array_shift($this->booleans) ?? false;
     }
