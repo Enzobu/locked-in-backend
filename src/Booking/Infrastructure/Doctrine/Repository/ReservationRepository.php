@@ -5,6 +5,7 @@ namespace App\Booking\Infrastructure\Doctrine\Repository;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Domain\Repository\ReservationRepositoryInterface;
+use App\Catalog\Domain\Entity\Company;
 use App\Catalog\Domain\Entity\Locker;
 use App\Identity\Domain\Entity\Customer;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -271,5 +272,74 @@ class ReservationRepository extends ServiceEntityRepository implements Reservati
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();
+    }
+
+    public const PERIOD_CURRENT = 'current';
+    public const PERIOD_UPCOMING = 'upcoming';
+    public const PERIOD_PAST = 'past';
+
+    /**
+     * Reservations listed by the admin API. $scope restricts them to the lockers
+     * of one company (operators); null means every company (platform admins).
+     * $period, relative to $now: current (window covers now, by start),
+     * upcoming (starts later, soonest first), past (ended, latest first);
+     * null lists everything, latest start first.
+     *
+     * @return Paginator<Reservation>
+     */
+    public function paginateForAdmin(
+        ?Company $scope,
+        ?int $lockerId,
+        ?string $period,
+        \DateTimeImmutable $now,
+        int $offset,
+        ?int $limit,
+    ): Paginator {
+        $qb = $this->adminQuery($scope)
+            ->setFirstResult($offset)
+            ->setMaxResults($limit);
+
+        if ($lockerId !== null) {
+            $qb->andWhere('l.id = :lockerId')->setParameter('lockerId', $lockerId);
+        }
+
+        match ($period) {
+            self::PERIOD_CURRENT => $qb->andWhere('r.startsAt <= :now AND r.endsAt >= :now')->orderBy('r.startsAt', 'ASC'),
+            self::PERIOD_UPCOMING => $qb->andWhere('r.startsAt > :now')->orderBy('r.startsAt', 'ASC'),
+            self::PERIOD_PAST => $qb->andWhere('r.endsAt < :now')->orderBy('r.endsAt', 'DESC'),
+            default => $qb->orderBy('r.startsAt', 'DESC'),
+        };
+        if ($period !== null) {
+            $qb->setParameter('now', $now);
+        }
+        $qb->addOrderBy('r.id', 'ASC');
+
+        return new Paginator($qb->getQuery(), fetchJoinCollection: false);
+    }
+
+    /**
+     * The reservation with this id when its locker is inside the scope (see paginateForAdmin()).
+     */
+    public function findOneForAdmin(int $id, ?Company $scope): ?Reservation
+    {
+        return $this->adminQuery($scope)
+            ->andWhere('r.id = :id')
+            ->setParameter('id', $id)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    private function adminQuery(?Company $scope): QueryBuilder
+    {
+        $qb = $this->createQueryBuilder('r')
+            ->innerJoin('r.locker', 'l')->addSelect('l')
+            ->innerJoin('l.lockerBay', 'b')->addSelect('b')
+            ->leftJoin('r.customer', 'c')->addSelect('c');
+
+        if ($scope !== null) {
+            $qb->andWhere('b.company = :scope')->setParameter('scope', $scope);
+        }
+
+        return $qb;
     }
 }
