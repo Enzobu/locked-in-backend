@@ -1,0 +1,36 @@
+<?php
+
+namespace App\Tests\Unit\Identity\Application;
+
+use App\Device\Domain\Entity\LockerAction;
+use App\Identity\Application\ExportCustomerData\ExportCustomerData;
+use App\Tests\Double\BookingFixtures;
+use App\Tests\Double\InMemoryReservationRepository;
+use App\Tests\Unit\Device\Application\InMemoryLockerActionRepository;
+use PHPUnit\Framework\TestCase;
+
+final class ExportCustomerDataTest extends TestCase
+{
+    use BookingFixtures;
+
+    public function testGathersOnlyTheCustomersOwnData(): void
+    {
+        $reservations = new InMemoryReservationRepository();
+        $actions = new InMemoryLockerActionRepository();
+        $me = $this->customer();
+        $other = $this->customer();
+        $locker = $this->locker();
+
+        $mine = $reservations->add($this->reservation($me, $locker, '2026-12-01 10:00', '2026-12-01 12:00'));
+        $reservations->add($this->reservation($other, $locker, '2026-12-02 10:00', '2026-12-02 12:00'));
+        $myAction = (new LockerAction())->setLocker($locker)->setType(LockerAction::TYPE_OPEN)->setRequestedByCustomer($me);
+        $actions->save($myAction);
+        $actions->save((new LockerAction())->setLocker($locker)->setType(LockerAction::TYPE_OPEN)->setRequestedByCustomer($other));
+
+        $export = (new ExportCustomerData($reservations, $actions))($me);
+
+        self::assertSame($me, $export->customer);
+        self::assertSame([$mine], $export->reservations);
+        self::assertSame([$myAction], $export->lockerActions);
+    }
+}

@@ -113,6 +113,14 @@ final class InMemoryReservationRepository implements ReservationRepositoryInterf
         )), 0, $limit);
     }
 
+    public function findByCustomer(Customer $customer): array
+    {
+        return array_values(array_filter(
+            $this->reservations,
+            static fn (Reservation $r): bool => $r->isOwnedBy($customer),
+        ));
+    }
+
     public function save(Reservation $reservation): void
     {
         ++$this->saveCount;

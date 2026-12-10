@@ -33,6 +33,16 @@ class ReservationRepository extends ServiceEntityRepository implements Reservati
             ?? $this->findOneBy(['overtimePaymentIntentId' => $paymentId]);
     }
 
+    public function findByCustomer(Customer $customer): array
+    {
+        return $this->createQueryBuilder('r')
+            ->andWhere('r.customer = :customer')
+            ->setParameter('customer', $customer)
+            ->orderBy('r.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function save(Reservation $reservation): void
     {
         $this->getEntityManager()->persist($reservation);

@@ -30,4 +30,18 @@ final class InMemoryCustomerRepository implements CustomerRepositoryInterface
             $this->customers[] = $customer;
         }
     }
+
+    public function findDeactivatedNotAnonymized(\DateTimeImmutable $deactivatedBefore, int $afterId, int $limit): array
+    {
+        $found = array_filter(
+            $this->customers,
+            static fn (Customer $c): bool => $c->isDeleted()
+                && !$c->isAnonymized()
+                && $c->getDeletedAt() !== null && $c->getDeletedAt() <= $deactivatedBefore
+                && (int) $c->getId() > $afterId,
+        );
+        usort($found, static fn (Customer $a, Customer $b): int => $a->getId() <=> $b->getId());
+
+        return array_slice($found, 0, $limit);
+    }
 }
