@@ -18,6 +18,15 @@ final class Version20261210140000 extends AbstractMigration
         return 'Add customer.anonymized_at (GDPR erasure)';
     }
 
+    /**
+     * DDL only: MariaDB commits implicitly after each statement, a transaction
+     * would not make it atomic.
+     */
+    public function isTransactional(): bool
+    {
+        return false;
+    }
+
     public function up(Schema $schema): void
     {
         $this->addSql('ALTER TABLE customer ADD anonymized_at DATETIME DEFAULT NULL COMMENT \'(DC2Type:datetime_immutable)\'');
