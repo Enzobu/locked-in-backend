@@ -21,6 +21,7 @@ final class UpdateLockerInput
     public ?int $priceCents = null;
 
     // true: out of order; false: back in service (#72). Other statuses are derived.
+    #[Assert\Type('bool')]
     public ?bool $outOfOrder = null;
 
     public function toCommand(): UpdateLockerCommand

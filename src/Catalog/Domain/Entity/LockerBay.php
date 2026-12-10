@@ -170,7 +170,7 @@ class LockerBay
 
     public function setMaxDuration(?int $maxDuration): static
     {
-        $this->maxDuration = $maxDuration;
+        $this->maxDuration = self::duration($maxDuration);
 
         return $this;
     }
@@ -182,9 +182,18 @@ class LockerBay
 
     public function setMinDuration(?int $minDuration): static
     {
-        $this->minDuration = $minDuration;
+        $this->minDuration = self::duration($minDuration);
 
         return $this;
+    }
+
+    private static function duration(?int $minutes): ?int
+    {
+        if ($minutes !== null && $minutes < 0) {
+            throw new \InvalidArgumentException('A duration bound cannot be negative.');
+        }
+
+        return $minutes;
     }
 
     /**
