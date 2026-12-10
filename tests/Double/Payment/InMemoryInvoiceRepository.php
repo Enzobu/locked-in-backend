@@ -5,6 +5,7 @@ namespace App\Tests\Double\Payment;
 use App\Booking\Domain\Entity\Reservation;
 use App\Payment\Domain\Entity\Invoice;
 use App\Payment\Domain\Repository\InvoiceRepositoryInterface;
+use App\Payment\Domain\Service\CompanyRevenue;
 
 /**
  * In-memory invoices for the use case tests. save() assigns an id; the
@@ -54,6 +55,14 @@ final class InMemoryInvoiceRepository implements InvoiceRepositoryInterface
     public function findInvoiceableReservationIds(\DateTimeImmutable $updatedSince, int $afterId = 0, int $limit = 100): array
     {
         return [];
+    }
+
+    /** @var array<int, CompanyRevenue> revenue returned by revenueByCompany() */
+    public array $revenue = [];
+
+    public function revenueByCompany(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $companyId = null): array
+    {
+        return $companyId === null ? $this->revenue : array_intersect_key($this->revenue, [$companyId => true]);
     }
 
     public function save(Invoice $invoice): void

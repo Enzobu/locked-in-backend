@@ -10,6 +10,7 @@ use App\Payment\Domain\Enum\InvoiceType;
 use App\Payment\Domain\Enum\PaymentStatus;
 use App\Payment\Domain\Enum\RefundStatus;
 use App\Payment\Domain\Repository\InvoiceRepositoryInterface;
+use App\Payment\Domain\Service\CompanyRevenue;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
@@ -112,6 +113,52 @@ final class InvoiceRepository implements InvoiceRepositoryInterface
             ->getSingleColumnResult();
 
         return array_map(intval(...), $ids);
+    }
+
+    public function revenueByCompany(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $companyId = null): array
+    {
+        $sql = <<<'SQL'
+            SELECT company_id, MIN(currency) AS currency,
+                   SUM(type = :invoice) AS invoices, SUM(type = :creditNote) AS credit_notes,
+                   SUM(IF(type = :invoice, amount_excluding_tax_cents, 0)) AS sales_ht,
+                   SUM(IF(type = :invoice, vat_amount_cents, 0)) AS sales_vat,
+                   SUM(IF(type = :invoice, amount_including_tax_cents, 0)) AS sales_ttc,
+                   SUM(IF(type = :creditNote, amount_excluding_tax_cents, 0)) AS refunds_ht,
+                   SUM(IF(type = :creditNote, vat_amount_cents, 0)) AS refunds_vat,
+                   SUM(IF(type = :creditNote, amount_including_tax_cents, 0)) AS refunds_ttc
+            FROM invoice
+            WHERE issued_at >= :from AND issued_at < :to
+            SQL;
+        $parameters = [
+            'invoice' => InvoiceType::INVOICE->value,
+            'creditNote' => InvoiceType::CREDIT_NOTE->value,
+            'from' => $from->format('Y-m-d H:i:s'),
+            'to' => $to->format('Y-m-d H:i:s'),
+        ];
+        if ($companyId !== null) {
+            $sql .= ' AND company_id = :companyId';
+            $parameters['companyId'] = $companyId;
+        }
+        $sql .= ' GROUP BY company_id ORDER BY company_id';
+
+        $revenue = [];
+        foreach ($this->em->getConnection()->fetchAllAssociative($sql, $parameters) as $row) {
+            $id = (int) $row['company_id'];
+            $revenue[$id] = new CompanyRevenue(
+                $id,
+                (string) $row['currency'],
+                (int) $row['invoices'],
+                (int) $row['credit_notes'],
+                (int) $row['sales_ht'],
+                (int) $row['sales_vat'],
+                (int) $row['sales_ttc'],
+                (int) $row['refunds_ht'],
+                (int) $row['refunds_vat'],
+                (int) $row['refunds_ttc'],
+            );
+        }
+
+        return $revenue;
     }
 
     public function save(Invoice $invoice): void

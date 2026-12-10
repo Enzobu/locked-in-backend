@@ -4,6 +4,7 @@ namespace App\Payment\Domain\Repository;
 
 use App\Booking\Domain\Entity\Reservation;
 use App\Payment\Domain\Entity\Invoice;
+use App\Payment\Domain\Service\CompanyRevenue;
 
 /**
  * Persistence of the invoices and credit notes (#91).
@@ -52,6 +53,14 @@ interface InvoiceRepositoryInterface
      * @return list<int>
      */
     public function findInvoiceableReservationIds(\DateTimeImmutable $updatedSince, int $afterId = 0, int $limit = 100): array;
+
+    /**
+     * Sales and refunds of each company with at least one document issued in
+     * [$from, $to[ (#98), by company id. Only the company $companyId when given.
+     *
+     * @return array<int, CompanyRevenue>
+     */
+    public function revenueByCompany(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $companyId = null): array;
 
     public function save(Invoice $invoice): void;
 }

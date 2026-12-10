@@ -58,6 +58,7 @@ services:
 
     App\Device\Domain\Port\LockerGatewayInterface: '@App\Device\Infrastructure\WebSocket\WebSocketLockerGateway'
     App\Payment\Domain\Port\PaymentGatewayInterface: '@App\Payment\Infrastructure\Stripe\StripePaymentGateway'
+    App\Payment\Domain\Port\PayoutGatewayInterface: '@App\Payment\Infrastructure\Stripe\StripePayoutGateway'
 
 when@test:
     services:
