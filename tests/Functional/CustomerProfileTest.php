@@ -266,7 +266,7 @@ final class CustomerProfileTest extends AbstractApiTestCase
         $token = $this->tokenFor($this->createCustomer('profile-errors@test.com', 'password'));
 
         $cases = [
-            'bad date' => [['birthDate' => 'not-a-date'], Response::HTTP_BAD_REQUEST],
+            'bad date' => [['birthDate' => 'not-a-date'], Response::HTTP_UNPROCESSABLE_ENTITY],
             'bad email' => [['email' => 'not-an-email'], Response::HTTP_UNPROCESSABLE_ENTITY],
             'blank firstname' => [['firstname' => ''], Response::HTTP_UNPROCESSABLE_ENTITY],
             'whitespace lastname' => [['lastname' => '   '], Response::HTTP_UNPROCESSABLE_ENTITY],

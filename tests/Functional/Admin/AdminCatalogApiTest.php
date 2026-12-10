@@ -301,8 +301,10 @@ final class AdminCatalogApiTest extends AbstractAdminApiTestCase
 
         self::assertSame(Response::HTTP_NOT_FOUND, $this->as($this->operatorA, 'PUT', '/api/admin/lockers/'.$this->lockerB->getId().'/price', ['priceCents' => 990])->getStatusCode());
         self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->as($this->operatorA, 'PUT', '/api/admin/lockers/'.$this->lockerA->getId().'/price', ['priceCents' => -1])->getStatusCode());
-        // euros are no longer parsed
-        self::assertSame(Response::HTTP_BAD_REQUEST, $this->as($this->operatorA, 'PUT', '/api/admin/lockers/'.$this->lockerA->getId().'/price', ['priceCents' => '9,90'])->getStatusCode());
+        // euros are no longer parsed: a string is a type error on the field (#84)
+        $euros = $this->as($this->operatorA, 'PUT', '/api/admin/lockers/'.$this->lockerA->getId().'/price', ['priceCents' => '9,90']);
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $euros->getStatusCode());
+        self::assertSame(['priceCents'], array_column($euros->toArray(false)['violations'], 'propertyPath'));
         self::assertSame(Response::HTTP_BAD_REQUEST, $this->as($this->operatorA, 'PUT', '/api/admin/lockers/'.$this->lockerA->getId().'/price', ['priceEuro' => '9.90'])->getStatusCode());
         self::assertSame(Response::HTTP_OK, $this->as($this->admin, 'PUT', '/api/admin/lockers/'.$this->lockerB->getId().'/price', ['priceCents' => 100])->getStatusCode());
     }

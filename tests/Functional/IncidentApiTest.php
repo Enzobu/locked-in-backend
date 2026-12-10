@@ -93,7 +93,9 @@ final class IncidentApiTest extends AbstractAdminApiTestCase
         self::assertSame(Response::HTTP_NOT_FOUND, $this->customerPost('/api/reservations/'.$this->current->getId().'/incidents', ['type' => 'other'], $this->customerB)->getStatusCode());
         // reservationA is still waiting for its payment.
         self::assertSame(Response::HTTP_CONFLICT, $this->reportOn($this->reservationA)->getStatusCode());
-        self::assertSame(Response::HTTP_BAD_REQUEST, $this->customerPost('/api/reservations/'.$this->current->getId().'/incidents', ['type' => 'fire'])->getStatusCode());
+        $unknownType = $this->customerPost('/api/reservations/'.$this->current->getId().'/incidents', ['type' => 'fire']);
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $unknownType->getStatusCode());
+        self::assertSame(['type'], array_column($unknownType->toArray(false)['violations'], 'propertyPath'));
     }
 
     public function testTheCustomerMovesToAnotherLocker(): void

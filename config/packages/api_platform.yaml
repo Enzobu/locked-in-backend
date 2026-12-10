@@ -33,6 +33,10 @@ api_platform:
         json: ['application/json']
     defaults:
         stateless: true
+        # A value of the wrong type ("priceCents": "abc") is a 422 with a
+        # violation on the field, like the other validation errors (#84),
+        # instead of a 400 "The input data is misformatted".
+        collect_denormalization_errors: true
         # Every list is paginated: 30 items per page, ?itemsPerPage= up to 100 (#89).
         pagination_items_per_page: 30
         pagination_client_items_per_page: true

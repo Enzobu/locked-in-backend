@@ -272,7 +272,7 @@ final class RegistrationTest extends AbstractApiTestCase
             'too long password' => [['password' => str_repeat('a', 4097)] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
             'whitespace name' => [['firstname' => '   '] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
             'too long name' => [['firstname' => str_repeat('a', 256)] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
-            'bad date' => [['birthDate' => 'bad-date'] + self::VALID, Response::HTTP_BAD_REQUEST],
+            'bad date' => [['birthDate' => 'bad-date'] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
             'future birth date' => [['birthDate' => (new \DateTimeImmutable('+1 day'))->format('Y-m-d')] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
             'implausible birth date' => [['birthDate' => '1899-12-31'] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
             'unsupported locale' => [['locale' => 'es'] + self::VALID, Response::HTTP_UNPROCESSABLE_ENTITY],
