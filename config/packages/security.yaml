@@ -14,10 +14,43 @@ security:
                 class: App\Identity\Domain\Entity\Customer
                 property: email
 
+    # Back-office accounts (User): every user is at least ROLE_OPERATOR
+    # (company scoped, see User::getRoles()); ROLE_ADMIN is platform wide.
+    # Customers only have ROLE_CUSTOMER and are outside this hierarchy.
+    role_hierarchy:
+        ROLE_ADMIN: [ROLE_OPERATOR]
+        ROLE_OPERATOR: [ROLE_USER]
+
     firewalls:
         dev:
             pattern: ^/(_(profiler|wdt)|css|images|js)/
             security: false
+
+        # Admin API (back-office users, provider User). Declared before the
+        # customer firewalls: ^/api would otherwise match /api/admin. Tokens are
+        # bound to their account type by JwtAccountTypeListener, so a customer
+        # token is rejected here and an admin token on the customer API.
+        api_admin_login:
+            pattern: ^/api/admin/login$
+            stateless: true
+            provider: app_user_provider
+            user_checker: App\Identity\Infrastructure\Security\ActiveUserChecker
+            json_login:
+                check_path: /api/admin/login
+                username_path: email
+                password_path: password
+                success_handler: lexik_jwt_authentication.handler.authentication_success
+                failure_handler: App\Identity\Infrastructure\Security\ApiAuthenticationFailureHandler
+            login_throttling:
+                max_attempts: 5
+                interval: '1 minute'
+
+        api_admin:
+            pattern: ^/api/admin(/|$)
+            stateless: true
+            provider: app_user_provider
+            user_checker: App\Identity\Infrastructure\Security\ActiveUserChecker
+            jwt: ~
 
         api_login:
             pattern: ^/api/login$
@@ -58,6 +91,8 @@ security:
     # Note: Only the *first* access control that matches will be used
     access_control:
         - { path: ^/admin/login$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/admin/login$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/admin(/|$), roles: ROLE_OPERATOR }
         - { path: ^/api/register$, roles: PUBLIC_ACCESS }
         - { path: ^/api/login$, roles: PUBLIC_ACCESS }
         - { path: ^/api($|/docs|/docs\.jsonopenapi), roles: PUBLIC_ACCESS }

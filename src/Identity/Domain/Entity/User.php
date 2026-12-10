@@ -94,10 +94,13 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function getRoles(): array
     {
         $roles = $this->roles;
-        // guarantee every user at least has ROLE_USER
+        // Every back-office account is at least an operator (company scoped);
+        // ROLE_ADMIN adds platform-wide access. ROLE_USER is kept for the Twig
+        // back office until #109. See role_hierarchy in security.yaml.
+        $roles[] = 'ROLE_OPERATOR';
         $roles[] = 'ROLE_USER';
 
-        return array_unique($roles);
+        return array_values(array_unique($roles));
     }
 
     /**
