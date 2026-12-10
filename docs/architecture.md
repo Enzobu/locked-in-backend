@@ -138,7 +138,7 @@ Mis en place par #77, pour que l'application mobile lise une page de réservatio
 
 | Endpoint | Rôle | Réponses |
 |---|---|---|
-| `DELETE /api/customers/me` | Suppression du compte par le client, confirmée par `{"password": "…"}` | 204 ; 403 mot de passe faux ; 409 réservation ouverte ou paiement en cours ; 422 mot de passe absent ; 400 champ inconnu ; 415 sans corps JSON ; 503 Stripe indisponible |
+| `DELETE /api/customers/me` | Suppression du compte par le client, confirmée par `{"password": "…"}` | 204 ; 403 mot de passe faux ; 429 après 5 mots de passe faux en 15 minutes (limiteur `account_deletion`, par client) ; 409 réservation ouverte ou paiement en cours ; 422 mot de passe absent ; 400 champ inconnu ; 415 sans corps JSON ; 503 Stripe indisponible |
 | `GET /api/customers/me/export` | Portabilité : profil, adresses, réservations et paiements, actions sur les casiers du client connecté, en JSON | 200 |
 | `app:customers:purge-deactivated [--months=12] [--dry-run]` | Anonymise les comptes désactivés (soft delete `isDeleted`) depuis N mois | à planifier (cron quotidien) |
 
@@ -147,7 +147,15 @@ Mis en place par #77, pour que l'application mobile lise une page de réservatio
 - **Stripe** : le client Stripe est supprimé (`PaymentGatewayInterface::deleteCustomer()`, `DELETE /v1/customers/{id}`, moyens de paiement enregistrés compris) **avant** l'anonymisation. Si Stripe échoue, rien n'est modifié (503) et la demande peut être refaite ; un client déjà supprimé chez Stripe (`resource_missing`) est un succès.
 - **Déconnexion** : le JWT reste signé mais son identifiant (l'ancien email) ne correspond plus à aucun compte : 401 à la requête suivante. L'email peut servir à un nouveau compte.
 - **Export** : jamais le hash du mot de passe ni les rôles ; uniquement les données liées au client du jeton (aucun identifiant dans l'URL). Contrairement au modèle de lecture des réservations (#77), l'export inclut les identifiants Stripe (`paymentId`, `overtimePaymentId`, `refundId`, `paymentProviderCustomerId`) : la portabilité porte sur toutes les données du client, et ces références lui permettent de rapprocher ses paiements.
-- **Purge** : vise les comptes désactivés par un administrateur (`isDeleted`, posé par l'ancien back office Twig et, demain, par le back office API), qui gardaient toutes leurs données. `PurgeDeactivatedCustomers` passe par le même `AnonymizeCustomer`. Un compte bloqué (réservation ouverte, Stripe indisponible) est ignoré et retenté au passage suivant. La durée de 12 mois est une proposition à valider.
+- **Essais de mot de passe** : seuls les échecs consomment le limiteur `account_deletion` (5 par 15 minutes et par client). Au-delà, même le bon mot de passe reçoit 429 jusqu'à la fin de la fenêtre, pour qu'un jeton volé ne permette pas de deviner le mot de passe.
+- **Purge** : vise les comptes désactivés par un administrateur (`isDeleted`, posé par l'ancien back office Twig et, demain, par le back office API), qui gardaient toutes leurs données. `PurgeDeactivatedCustomers` passe par le même `AnonymizeCustomer`. Un compte bloqué (réservation ouverte, Stripe indisponible) est ignoré et retenté au passage suivant. Durée par défaut : 12 mois.
+
+### Décisions de conservation (#66)
+
+- **Comptes désactivés** : anonymisés 12 mois après la désactivation. Ce délai laisse le temps à un administrateur de réactiver un compte ou de traiter un litige, sans garder indéfiniment des données qui ne servent plus.
+- **Réservations et paiements anonymisés** : conservés sans limite. Une fois le client anonymisé, ils ne sont plus des données personnelles au sens du RGPD et ne sont donc plus soumis à la limitation de durée. Ils couvrent l'obligation de conservation des pièces comptables (10 ans, art. L123-22 du Code de commerce). Les données détenues par Stripe sur les paiements passés relèvent de Stripe, responsable de traitement pour ses propres obligations.
+- **Supplément de dépassement impayé** (`failed`, `requires_action`) : il ne bloque pas la suppression. L'app ne permet pas de le régler, donc un blocage rendrait le compte impossible à supprimer, ce qui va contre les règles des stores. La perte, limitée au dépassement, est acceptée. Seul un supplément en cours de traitement (`pending`, `processing`) bloque, et seulement quelques instants.
+- **Valeurs de remplacement** (`Anonymized`, `1900-01-01`) plutôt que des colonnes nullables : l'inscription et le profil restent inchangés, et `anonymizedAt` indique sans ambiguïté qu'un compte est anonymisé.
 
 ## Port vers un système externe (référence : `Device`)
 
