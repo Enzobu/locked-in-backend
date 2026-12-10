@@ -10,6 +10,12 @@ doctrine:
         profiling: false
         profiling_collect_backtrace: false
         use_savepoints: true
+
+        # Dates are stored in UTC (#85): the DATETIME columns are written and
+        # read as UTC, whatever the time zone of PHP. The database sessions
+        # also run in UTC (App\Shared\Infrastructure\Doctrine\UtcSessionMiddleware).
+        types:
+            datetime_immutable: App\Shared\Infrastructure\Doctrine\Type\UtcDateTimeImmutableType
     orm:
         auto_generate_proxy_classes: true
         enable_lazy_ghost_objects: true
