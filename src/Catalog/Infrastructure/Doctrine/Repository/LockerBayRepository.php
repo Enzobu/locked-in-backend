@@ -2,8 +2,13 @@
 
 namespace App\Catalog\Infrastructure\Doctrine\Repository;
 
+use App\Catalog\Domain\Entity\Company;
 use App\Catalog\Domain\Entity\LockerBay;
+use App\Catalog\Domain\Exception\DuplicateCatalogEntry;
+use App\Catalog\Domain\Repository\LockerBayRepositoryInterface;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use App\Identity\Domain\Entity\User;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -11,7 +16,7 @@ use Doctrine\Persistence\ManagerRegistry;
 /**
  * @extends ServiceEntityRepository<LockerBay>
  */
-class LockerBayRepository extends ServiceEntityRepository
+class LockerBayRepository extends ServiceEntityRepository implements LockerBayRepositoryInterface
 {
     public function __construct(ManagerRegistry $registry)
     {
@@ -78,5 +83,72 @@ class LockerBayRepository extends ServiceEntityRepository
             ->getQuery();
 
         return new Paginator($query, fetchJoinCollection: false);
+    }
+
+    public function findById(int $id): ?LockerBay
+    {
+        return $this->find($id);
+    }
+
+    public function save(LockerBay $lockerBay): void
+    {
+        $this->getEntityManager()->persist($lockerBay);
+
+        try {
+            $this->getEntityManager()->flush();
+        } catch (UniqueConstraintViolationException $e) {
+            throw DuplicateCatalogEntry::lockerBay($e);
+        }
+    }
+
+    /**
+     * Locker bays listed by the admin API, by name. $scope restricts them to one
+     * company (operators); null means every company (platform admins).
+     *
+     * @return Paginator<LockerBay>
+     */
+    public function paginateForAdmin(?Company $scope, ?int $companyId, ?string $search, int $offset, ?int $limit): Paginator
+    {
+        $qb = $this->createQueryBuilder('b')
+            ->innerJoin('b.company', 'c')->addSelect('c')
+            ->orderBy('b.name', 'ASC')
+            ->addOrderBy('b.id', 'ASC')
+            ->setFirstResult($offset)
+            ->setMaxResults($limit);
+
+        self::restrictToCompany($qb, $scope);
+
+        if ($companyId !== null) {
+            $qb->andWhere('c.id = :companyId')->setParameter('companyId', $companyId);
+        }
+
+        if ($search !== null) {
+            $qb->andWhere('LOWER(b.name) LIKE :q OR LOWER(c.name) LIKE :q')
+                ->setParameter('q', '%'.mb_strtolower($search).'%');
+        }
+
+        return new Paginator($qb->getQuery(), fetchJoinCollection: false);
+    }
+
+    /**
+     * The bay with this id when it is inside the scope (see paginateForAdmin()).
+     */
+    public function findOneForAdmin(int $id, ?Company $scope): ?LockerBay
+    {
+        $qb = $this->createQueryBuilder('b')
+            ->innerJoin('b.company', 'c')->addSelect('c')
+            ->andWhere('b.id = :id')
+            ->setParameter('id', $id);
+
+        self::restrictToCompany($qb, $scope);
+
+        return $qb->getQuery()->getOneOrNullResult();
+    }
+
+    private static function restrictToCompany(\Doctrine\ORM\QueryBuilder $qb, ?Company $scope): void
+    {
+        if ($scope !== null) {
+            $qb->andWhere('b.company = :scope')->setParameter('scope', $scope);
+        }
     }
 }
