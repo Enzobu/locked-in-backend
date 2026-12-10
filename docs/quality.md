@@ -40,7 +40,7 @@ versionné à la racine et qui a été supprimé).
   à traiter plus tard.
 - Extensions `phpstan-symfony` (lit le conteneur compilé par `lint:container`)
   et `phpstan-doctrine`.
-- **Baseline** (`phpstan-baseline.neon`) : les 78 erreurs présentes à
+- **Baseline** (`phpstan-baseline.neon`) : les erreurs présentes (77 aujourd'hui) à
   l'introduction de PHPStan, pour ne pas modifier le code applicatif dans le
   même changement. Elle ne doit que diminuer : le nouveau code ne doit pas y
   ajouter d'entrée. Après avoir corrigé des erreurs, `make phpstan-baseline` la

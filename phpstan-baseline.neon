@@ -301,12 +301,6 @@ parameters:
 			path: src/Identity/Domain/Entity/Address.php
 
 		-
-			message: '#^Property App\\Identity\\Domain\\Entity\\Customer\:\:\$birthDate type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
-			identifier: doctrine.columnType
-			count: 1
-			path: src/Identity/Domain/Entity/Customer.php
-
-		-
 			message: '#^Property App\\Identity\\Domain\\Entity\\Customer\:\:\$createdAt type mapping mismatch\: property can contain DateTimeImmutable\|null but database expects DateTimeImmutable\.$#'
 			identifier: doctrine.columnType
 			count: 1
