@@ -35,10 +35,14 @@ final class Utc
     }
 
     /**
-     * The same instant, expressed in UTC.
+     * The same instant, expressed in UTC (the date itself when it already is).
      */
     public static function of(\DateTimeInterface $dateTime): \DateTimeImmutable
     {
+        if ($dateTime instanceof \DateTimeImmutable && $dateTime->getTimezone()->getName() === 'UTC') {
+            return $dateTime;
+        }
+
         return \DateTimeImmutable::createFromInterface($dateTime)->setTimezone(self::zone());
     }
 
