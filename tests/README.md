@@ -57,12 +57,13 @@ docker compose exec apache php vendor/bin/phpunit tests/Functional/ReservationGu
 | Profile read / update (`/api/customers/me`, `PATCH /api/customers`) | `Functional/CustomerProfileTest.php` |
 | No generic Customer / Address endpoints, no customer leak in other resources | `Functional/CustomerResourceLockdownTest.php` |
 | Identity use cases (`RegisterCustomer`, `UpdateCustomerProfile`) | `Unit/Identity/Application/*Test.php` |
-| Locker opening (`GET /api/locker/{id}/open`), no `LockerAction` / `LockerEvent` endpoints | `Functional/LockerOpeningTest.php` |
+| Locker opening (`POST /api/reservations/{id}/open`): ownership, payment, status, window, throttling, journal | `Functional/ReservationLockerOpeningTest.php` |
+| Removed `GET /api/locker/{id}/open`, no `LockerAction` / `LockerEvent` endpoints | `Functional/LockerOpeningTest.php` |
 | Device use case (`OpenLocker`) and WebSocket gateway | `Unit/Device/**/*Test.php` |
 | Schema built by the migrations matches the mapping | `Functional/DatabaseSchemaTest.php` |
 | Pricing / overtime / availability / locker state | `Unit/Service/*Test.php` |
-| Reservation state transitions | `Unit/Booking/Domain/ReservationTransitionsTest.php` |
-| Booking use cases (`CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`) | `Unit/Booking/Application/*Test.php` |
+| Reservation state transitions, locker access policy | `Unit/Booking/Domain/*Test.php` |
+| Booking use cases (`CreateReservation`, `CancelReservation`, `CloseReservation`, `ExpireStaleReservations`, `OpenReservationLocker`) | `Unit/Booking/Application/*Test.php` |
 | Payment use cases (`CreatePaymentIntent`, `HandlePaymentEvent`) and Stripe adapter | `Unit/Payment/**/*Test.php` |
 
 ## Test doubles

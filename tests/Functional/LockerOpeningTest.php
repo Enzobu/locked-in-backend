@@ -4,17 +4,17 @@ namespace App\Tests\Functional;
 
 use App\Device\Domain\Entity\LockerAction;
 use App\Device\Domain\Entity\LockerEvent;
-use App\Device\Domain\Enum\LockerActionStatus;
-use App\Device\Domain\Enum\LockerCommandOutcome;
 use App\Tests\Double\Device\InMemoryLockerGateway;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * GET /api/locker/{id}/open, driven by the in-memory locker gateway
- * (see config/services.yaml, when@test).
+ * Locker journal and the removed unchecked opening route (#56, #58). The
+ * opening itself is covered by ReservationLockerOpeningTest.
  */
 final class LockerOpeningTest extends AbstractApiTestCase
 {
+    use ReservationFactory;
+
     private InMemoryLockerGateway $gateway;
 
     protected function setUp(): void
@@ -23,123 +23,22 @@ final class LockerOpeningTest extends AbstractApiTestCase
         $this->gateway = static::getContainer()->get(InMemoryLockerGateway::class);
     }
 
-    public function testOpensTheLockerAndRecordsTheAction(): void
+    /**
+     * #58: the opening by locker id, with no reservation check, is gone.
+     */
+    public function testTheOpeningByLockerIdNoLongerExists(): void
     {
         $customer = $this->createCustomer();
         $locker = $this->createLocker();
+        $this->createReservation($customer, $locker);
+        $token = $this->tokenFor($customer);
 
-        $response = $this->openRequest('GET', '/api/locker/'.$locker->getId().'/open', $this->tokenFor($customer));
-
-        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
-        self::assertStringStartsWith('application/json', $response->getHeaders()['content-type'][0]);
-        self::assertSame(['locker' => $locker->getId(), 'status' => 'opened'], $response->toArray());
-        self::assertCount(1, $this->gateway->openedLockers);
-        self::assertSame($locker->getId(), $this->gateway->openedLockers[0]->getId());
-
-        $action = $this->singleAction();
-        self::assertSame($locker->getId(), $action->getLocker()->getId());
-        self::assertSame('open', $action->getType());
-        self::assertSame(LockerActionStatus::SUCCESS, $action->getStatus());
-        self::assertSame($customer->getId(), $action->getRequestedByCustomer()?->getId());
-        self::assertNotNull($action->getProcessedAt());
-        self::assertNull($action->getErrorMessage());
-    }
-
-    public function testAnAlreadyOpenDoorAnswers200(): void
-    {
-        $this->gateway->willAnswer(LockerCommandOutcome::ALREADY_OPEN);
-        $locker = $this->createLocker();
-
-        $response = $this->openRequest('GET', '/api/locker/'.$locker->getId().'/open', $this->tokenFor($this->createCustomer()));
-
-        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
-        self::assertSame(['locker' => $locker->getId(), 'status' => 'already_open'], $response->toArray());
-        self::assertSame(LockerActionStatus::SUCCESS, $this->singleAction()->getStatus());
-    }
-
-    public function testAnyAcceptHeaderGetsPlainJson(): void
-    {
-        $locker = $this->createLocker();
-
-        $response = $this->client->request('GET', '/api/locker/'.$locker->getId().'/open', [
-            'headers' => ['Authorization' => 'Bearer '.$this->tokenFor($this->createCustomer()), 'Accept' => '*/*'],
-        ]);
-
-        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
-        self::assertStringStartsWith('application/json', $response->getHeaders()['content-type'][0]);
-        self::assertSame(['locker' => $locker->getId(), 'status' => 'opened'], $response->toArray());
-    }
-
-    public function testJsonLdIsAvailableOnRequest(): void
-    {
-        $locker = $this->createLocker();
-
-        $response = $this->client->request('GET', '/api/locker/'.$locker->getId().'/open', [
-            'headers' => ['Authorization' => 'Bearer '.$this->tokenFor($this->createCustomer()), 'Accept' => 'application/ld+json'],
-        ]);
-
-        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
-        $body = $response->toArray();
-        self::assertSame('LockerOpening', $body['@type']);
-        self::assertSame('/api/locker/'.$locker->getId().'/open', $body['@id']);
-        self::assertSame('opened', $body['status']);
-    }
-
-    public function testADeviceTimeoutAnswers504(): void
-    {
-        $this->gateway->willAnswer(LockerCommandOutcome::TIMEOUT, 'timeout');
-        $locker = $this->createLocker();
-
-        $response = $this->openRequest('GET', '/api/locker/'.$locker->getId().'/open', $this->tokenFor($this->createCustomer()));
-
-        self::assertSame(Response::HTTP_GATEWAY_TIMEOUT, $response->getStatusCode());
-        self::assertStringStartsWith('application/problem+json', $response->getHeaders(false)['content-type'][0]);
-        $action = $this->singleAction();
-        self::assertSame(LockerActionStatus::FAILED, $action->getStatus());
-        self::assertSame('timeout', $action->getErrorMessage());
-    }
-
-    public function testADeviceFailureAnswers500(): void
-    {
-        $this->gateway->willAnswer(LockerCommandOutcome::FAILED, 'jammed');
-        $locker = $this->createLocker();
-
-        $response = $this->openRequest('GET', '/api/locker/'.$locker->getId().'/open', $this->tokenFor($this->createCustomer()));
-
-        self::assertSame(Response::HTTP_INTERNAL_SERVER_ERROR, $response->getStatusCode());
-        $action = $this->singleAction();
-        self::assertSame(LockerActionStatus::FAILED, $action->getStatus());
-        self::assertSame('jammed', $action->getErrorMessage());
-    }
-
-    public function testAnUnknownLockerAnswers404WithoutContactingTheDevice(): void
-    {
-        $token = $this->tokenFor($this->createCustomer());
-
-        self::assertSame(Response::HTTP_NOT_FOUND, $this->openRequest('GET', '/api/locker/999999/open', $token)->getStatusCode());
-        self::assertSame(Response::HTTP_NOT_FOUND, $this->openRequest('GET', '/api/locker/abc/open', $token)->getStatusCode());
+        foreach (['GET', 'POST'] as $method) {
+            $response = $this->openRequest($method, '/api/locker/'.$locker->getId().'/open', $token);
+            self::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode(), $method);
+        }
         self::assertSame([], $this->gateway->openedLockers);
         self::assertSame(0, $this->em->getRepository(LockerAction::class)->count([]));
-    }
-
-    public function testAnonymousCallersAreRejected(): void
-    {
-        $locker = $this->createLocker();
-
-        $response = $this->client->request('GET', '/api/locker/'.$locker->getId().'/open');
-
-        self::assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
-        self::assertSame([], $this->gateway->openedLockers);
-    }
-
-    public function testOnlyGetIsExposed(): void
-    {
-        $locker = $this->createLocker();
-
-        $response = $this->openRequest('POST', '/api/locker/'.$locker->getId().'/open', $this->tokenFor($this->createCustomer()));
-
-        self::assertSame(Response::HTTP_METHOD_NOT_ALLOWED, $response->getStatusCode());
-        self::assertSame([], $this->gateway->openedLockers);
     }
 
     /**
@@ -202,14 +101,5 @@ final class LockerOpeningTest extends AbstractApiTestCase
         self::assertSame(Response::HTTP_OK, $response->getStatusCode());
         self::assertArrayNotHasKey('actions', $response->toArray());
         self::assertArrayNotHasKey('events', $response->toArray());
-    }
-
-    private function singleAction(): LockerAction
-    {
-        $this->em->clear();
-        $actions = $this->em->getRepository(LockerAction::class)->findAll();
-        self::assertCount(1, $actions);
-
-        return $actions[0];
     }
 }

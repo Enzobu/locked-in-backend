@@ -83,6 +83,17 @@ final class InMemoryReservationRepository implements ReservationRepositoryInterf
         return false;
     }
 
+    public function hasOtherActiveReservation(Locker $locker, int $excludeReservationId): bool
+    {
+        foreach ($this->onLocker($locker, [ReservationStatus::ACTIVE]) as $r) {
+            if ($r->getId() !== $excludeReservationId) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function findReusablePending(Customer $customer, Locker $locker, \DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt): ?Reservation
     {
         foreach ($this->onLocker($locker, [ReservationStatus::PENDING]) as $r) {

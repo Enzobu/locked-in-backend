@@ -9,14 +9,17 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\OpenApi\Model\Operation as OpenApiOperation;
+use ApiPlatform\OpenApi\Model\Response as OpenApiResponse;
 use App\Booking\Domain\Entity\Reservation;
 use App\Booking\Domain\Enum\ReservationStatus;
 use App\Booking\Infrastructure\Api\Dto\CloseReservationOutput;
 use App\Booking\Infrastructure\Api\Dto\CreateReservationInput;
+use App\Booking\Infrastructure\Api\Dto\LockerOpeningOutput;
 use App\Booking\Infrastructure\Api\Dto\ReservedLockerOutput;
 use App\Booking\Infrastructure\Api\Dto\UpdateReservationInput;
 use App\Booking\Infrastructure\Api\Processor\CloseReservationProcessor;
 use App\Booking\Infrastructure\Api\Processor\CreateReservationProcessor;
+use App\Booking\Infrastructure\Api\Processor\OpenReservationLockerProcessor;
 use App\Booking\Infrastructure\Api\Processor\UpdateReservationProcessor;
 use App\Booking\Infrastructure\Api\Provider\ReservationCollectionProvider;
 use App\Booking\Infrastructure\Api\Provider\ReservationProvider;
@@ -90,6 +93,33 @@ use App\Payment\Domain\Enum\RefundStatus;
             openapi: new OpenApiOperation(
                 summary: 'Close a reservation',
                 description: 'Completes a CONFIRMED or ACTIVE reservation and charges the overtime off session. Responds 402 when the overtime charge fails (the reservation is completed anyway).',
+            ),
+        ),
+        new Post(
+            uriTemplate: '/reservations/{id}/open',
+            name: 'api_reservations_open',
+            status: 200,
+            security: "is_granted('ROLE_CUSTOMER')",
+            // No body.
+            input: false,
+            output: LockerOpeningOutput::class,
+            read: false,
+            deserialize: false,
+            processor: OpenReservationLockerProcessor::class,
+            outputFormats: ['json' => ['application/json'], 'jsonld' => ['application/ld+json']],
+            openapi: new OpenApiOperation(
+                summary: 'Open the locker of a reservation',
+                description: 'Sends an open command to the locker of the authenticated customer\'s reservation and waits for the device (5 s). The reservation must be CONFIRMED or ACTIVE and paid. It opens from 15 minutes before startsAt; a CONFIRMED reservation until endsAt, an ACTIVE one (already opened once) until it is closed, overtime included. The first successful opening makes the reservation ACTIVE. Every attempt is recorded as a locker action. No request body.',
+                responses: [
+                    '200' => new OpenApiResponse(description: 'Door opened (status "opened") or already open ("already_open").'),
+                    '401' => new OpenApiResponse(description: 'Not authenticated.'),
+                    '403' => new OpenApiResponse(description: 'Reservation not paid, or not CONFIRMED or ACTIVE (pending, cancelled, expired, completed).'),
+                    '404' => new OpenApiResponse(description: 'Unknown reservation, or reservation of another customer.'),
+                    '409' => new OpenApiResponse(description: 'Outside the opening window (too early, or a CONFIRMED reservation that has ended), or the locker is still in use by a previous reservation.'),
+                    '429' => new OpenApiResponse(description: 'Too many attempts (per customer, or per locker). See the Retry-After header.'),
+                    '502' => new OpenApiResponse(description: 'The device reported a failure (door not opened).'),
+                    '504' => new OpenApiResponse(description: 'The device did not answer in time.'),
+                ],
             ),
         ),
     ],

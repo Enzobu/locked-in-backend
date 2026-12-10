@@ -5,3 +5,13 @@ framework:
             policy: 'sliding_window'
             limit: 5
             interval: '15 minutes'
+        # Locker opening (#58): every request of a customer, refused ones included…
+        locker_opening_customer:
+            policy: 'sliding_window'
+            limit: 10
+            interval: '1 minute'
+        # …and the commands actually sent to a locker's device.
+        locker_opening_locker:
+            policy: 'sliding_window'
+            limit: 5
+            interval: '1 minute'

@@ -153,6 +153,20 @@ class ReservationRepository extends ServiceEntityRepository implements Reservati
             ->getSingleScalarResult() > 0;
     }
 
+    public function hasOtherActiveReservation(Locker $locker, int $excludeReservationId): bool
+    {
+        return (int) $this->createQueryBuilder('r')
+            ->select('COUNT(r.id)')
+            ->andWhere('r.locker = :locker')
+            ->andWhere('r.status = :active')
+            ->andWhere('r.id != :excludeId')
+            ->setParameter('locker', $locker)
+            ->setParameter('active', ReservationStatus::ACTIVE->value)
+            ->setParameter('excludeId', $excludeReservationId)
+            ->getQuery()
+            ->getSingleScalarResult() > 0;
+    }
+
     /**
      * Finds an existing PENDING reservation for the exact same customer/locker/slot,
      * used to make POST /api/payments/intents idempotent on duplicate submits.

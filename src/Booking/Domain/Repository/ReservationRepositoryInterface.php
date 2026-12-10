@@ -37,6 +37,11 @@ interface ReservationRepositoryInterface
     public function hasActiveReservation(Locker $locker, \DateTimeImmutable $now): bool;
 
     /**
+     * True when another reservation on the locker is ACTIVE (in use, not closed yet).
+     */
+    public function hasOtherActiveReservation(Locker $locker, int $excludeReservationId): bool;
+
+    /**
      * An existing PENDING reservation for the exact same customer, locker and window.
      */
     public function findReusablePending(Customer $customer, Locker $locker, \DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt): ?Reservation;
