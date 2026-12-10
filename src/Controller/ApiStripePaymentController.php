@@ -8,6 +8,8 @@ use App\Entity\Reservation;
 use App\Enum\ReservationStatus;
 use App\Repository\LockerRepository;
 use App\Repository\ReservationRepository;
+use App\Service\Reservation\ReservationAvailabilityChecker;
+use App\Service\Reservation\ReservationLifecycleService;
 use App\Service\ReservationPricingService;
 use App\Service\StripeClient;
 use Doctrine\ORM\EntityManagerInterface;
@@ -15,6 +17,7 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/api')]
@@ -24,9 +27,11 @@ class ApiStripePaymentController extends AbstractController
     public function createIntent(
         Request $request,
         LockerRepository $lockerRepository,
+        ReservationRepository $reservationRepository,
         ReservationPricingService $pricingService,
         StripeClient $stripeClient,
         EntityManagerInterface $entityManager,
+        ReservationAvailabilityChecker $availabilityChecker,
     ): JsonResponse {
         $customer = $this->getUser();
         if (!$customer instanceof Customer) {
@@ -59,8 +64,29 @@ class ApiStripePaymentController extends AbstractController
             return $this->json(['message' => 'Invalid startsAt or endsAt format.'], Response::HTTP_BAD_REQUEST);
         }
 
-        if ($endsAt <= $startsAt) {
-            return $this->json(['message' => 'endsAt must be greater than startsAt.'], Response::HTTP_BAD_REQUEST);
+        // Idempotency: if an identical PENDING hold already exists for this customer,
+        // locker and slot, reuse it instead of creating a duplicate reservation/charge.
+        $existing = $reservationRepository->findReusablePending($customer, $locker, $startsAt, $endsAt);
+        if ($existing instanceof Reservation) {
+            $clientSecret = null;
+            $existingIntentId = $existing->getPaymentIntentId();
+            if (is_string($existingIntentId) && $existingIntentId !== '') {
+                try {
+                    $clientSecret = $stripeClient->retrievePaymentIntent($existingIntentId)['client_secret'] ?? null;
+                } catch (\Throwable) {
+                    $clientSecret = null;
+                }
+            }
+
+            return $this->json([
+                'reservationId' => $existing->getId(),
+                'amountCents' => $existing->getPlannedAmountCents(),
+                'currency' => $existing->getCurrency(),
+                'paymentIntentId' => $existing->getPaymentIntentId(),
+                'clientSecret' => $clientSecret,
+                'status' => $existing->getPaymentStatus(),
+                'idempotentReuse' => true,
+            ], Response::HTTP_OK);
         }
 
         $plannedAmountCents = $pricingService->computePlannedAmountCents($locker, $startsAt, $endsAt);
@@ -68,21 +94,31 @@ class ApiStripePaymentController extends AbstractController
             return $this->json(['message' => 'Invalid computed payment amount.'], Response::HTTP_BAD_REQUEST);
         }
 
+        $reservation = (new Reservation())
+            ->setCustomer($customer)
+            ->setLocker($locker)
+            ->setStartsAt($startsAt)
+            ->setEndsAt($endsAt)
+            ->setStatus(ReservationStatus::PENDING)
+            ->setCurrency('eur')
+            ->setPlannedAmountCents($plannedAmountCents)
+            ->setPaymentStatus('requires_payment_method');
+
+        // Reserve the slot atomically BEFORE talking to Stripe: lock the locker row,
+        // reject overlaps / invalid durations / unavailable lockers, then persist the
+        // PENDING reservation. Committing here books the slot and prevents double-booking.
+        try {
+            $entityManager->wrapInTransaction(function () use ($availabilityChecker, $locker, $startsAt, $endsAt, $reservation, $entityManager): void {
+                $availabilityChecker->lockLocker($locker);
+                $availabilityChecker->assertBookable($locker, $startsAt, $endsAt);
+                $entityManager->persist($reservation);
+            });
+        } catch (HttpException $e) {
+            return $this->json(['message' => $e->getMessage()], $e->getStatusCode());
+        }
+
         try {
             $stripeCustomerId = $this->ensureStripeCustomer($customer, $stripeClient, $entityManager);
-
-            $reservation = (new Reservation())
-                ->setCustomer($customer)
-                ->setLocker($locker)
-                ->setStartsAt($startsAt)
-                ->setEndsAt($endsAt)
-                ->setStatus(ReservationStatus::PENDING)
-                ->setCurrency('eur')
-                ->setPlannedAmountCents($plannedAmountCents)
-                ->setPaymentStatus('requires_payment_method');
-
-            $entityManager->persist($reservation);
-            $entityManager->flush();
 
             $intent = $stripeClient->createPaymentIntent([
                 'amount' => $plannedAmountCents,
@@ -94,7 +130,7 @@ class ApiStripePaymentController extends AbstractController
                 'metadata[flow]' => 'initial',
                 'metadata[customer_id]' => (string) $customer->getId(),
                 'metadata[locker_id]' => (string) $locker->getId(),
-            ]);
+            ], 'pi-resv-'.$reservation->getId());
 
             $reservation
                 ->setPaymentIntentId($intent['id'] ?? null)
@@ -216,6 +252,7 @@ class ApiStripePaymentController extends AbstractController
         StripeClient $stripeClient,
         ReservationRepository $reservationRepository,
         EntityManagerInterface $entityManager,
+        ReservationLifecycleService $lifecycleService,
     ): JsonResponse {
         $payload = $request->getContent();
         $signatureHeader = $request->headers->get('Stripe-Signature');
@@ -259,21 +296,24 @@ class ApiStripePaymentController extends AbstractController
             $flow = $reservation->getPaymentIntentId() === $paymentIntentId ? 'initial' : 'overtime';
         }
 
-        if (in_array($eventType, ['payment_intent.succeeded', 'payment_intent.payment_failed', 'payment_intent.canceled'], true)) {
-            $status = (string) ($object['status'] ?? 'unknown');
+        $status = (string) ($object['status'] ?? 'unknown');
 
+        // Only react to the payment-intent lifecycle events we care about; ignore
+        // everything else (Stripe sends many event types) but still ack with 200 so
+        // Stripe stops retrying. All handlers below are idempotent on retries.
+        if ($eventType === 'payment_intent.succeeded') {
             if ($flow === 'initial') {
-                $reservation->setPaymentStatus($status);
-                if ($eventType === 'payment_intent.succeeded') {
-                    $reservation->setStatus(ReservationStatus::CONFIRMED);
-                }
-                if (in_array($eventType, ['payment_intent.payment_failed', 'payment_intent.canceled'], true)) {
-                    $reservation->setStatus(ReservationStatus::CANCELLED);
-                }
+                $lifecycleService->confirmPaid($reservation);
             } else {
                 $reservation->setOvertimePaymentStatus($status);
             }
-
+            $entityManager->flush();
+        } elseif (in_array($eventType, ['payment_intent.payment_failed', 'payment_intent.canceled'], true)) {
+            if ($flow === 'initial') {
+                $lifecycleService->markPaymentFailed($reservation, $status);
+            } else {
+                $reservation->setOvertimePaymentStatus($status);
+            }
             $entityManager->flush();
         }
 
