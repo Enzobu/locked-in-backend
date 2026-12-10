@@ -46,4 +46,8 @@ docker compose exec apache php vendor/bin/phpunit tests/Functional/ReservationGu
 | Stripe webhook (confirm/fail, locker sync, idempotency, signature) | `Functional/StripeWebhookTest.php` |
 | Payment idempotency | `Functional/PaymentIdempotencyTest.php` |
 | Password change | `Functional/CustomerPasswordTest.php` |
+| Registration, embedded address, validation, rate limit | `Functional/RegistrationTest.php`, `Functional/RateLimitTest.php` |
+| Profile read / update (`/api/customers/me`, `PATCH /api/customers`) | `Functional/CustomerProfileTest.php` |
+| No generic Customer / Address endpoints, no customer leak in other resources | `Functional/CustomerResourceLockdownTest.php` |
+| Identity use cases (`RegisterCustomer`, `UpdateCustomerProfile`) | `Unit/Identity/Application/*Test.php` |
 | Pricing / overtime / availability / locker state | `Unit/Service/*Test.php` |

@@ -2,13 +2,13 @@
 
 Le backend est un **monolithe modulaire** avec un découpage hexagonal léger. Le code est rangé par contexte métier (module), puis par couche. La cible et les décisions sont décrites dans l'epic #101 ; ce document décrit la structure en place et les règles à respecter.
 
-> **État de transition.** La structure a été posée par #102, par un déplacement mécanique sans changement de comportement. Plusieurs écarts à la cible restent volontairement en place ; ils sont listés dans [Écarts connus](#écarts-connus) et seront résorbés par les sous-tickets #103 à #109.
+> **État de transition.** La structure a été posée par #102, par un déplacement mécanique sans changement de comportement. `Identity` a été migré vers la cible par #103 : c'est le [modèle de référence](#modèle-dapi-référence--identity) pour les modules suivants. Les écarts restants sont listés dans [Écarts connus](#écarts-connus) et seront résorbés par les sous-tickets #104 à #109.
 
 ## Modules
 
 | Module | Responsabilité | Contenu actuel |
 |---|---|---|
-| `Identity` | Comptes, authentification, JWT | `User`, `Customer`, `Address`, user checker, handler d'échec de login, contrôleurs client (`me`, mise à jour, mot de passe, inscription) |
+| `Identity` | Comptes, authentification, JWT | `User`, `Customer`, `Address`, cas d'usage `RegisterCustomer` et `UpdateCustomerProfile`, ressource API `Customer` (DTO), user checker, handler d'échec de login, limiteur d'inscription, contrôleur de changement de mot de passe |
 | `Catalog` | Offre de casiers | `Company`, `LockerBay`, `Locker`, `Specification`, `LockerStatus`, filtre de collection des casiers |
 | `Booking` | Réservations | `Reservation`, `ReservationStatus`, tarification, disponibilité, cycle de vie, synchronisation du statut des casiers, processors API, commande d'expiration |
 | `Payment` | Paiement Stripe | `StripeClient`, contrôleur paiements / clôture / webhook |
@@ -30,11 +30,17 @@ src/<Module>/
   Domain/            entités Doctrine, enums, règles métier pures, interfaces des ports
     Entity/
     Enum/
+    Exception/       exceptions métier (ex. EmailAlreadyInUse)
     Port/            interfaces vers les systèmes externes (ex. LockerGatewayInterface)
+    Repository/      interfaces de persistance utilisées par les cas d'usage
     Service/         règles métier sans dépendance technique (ex. ReservationPricingService)
-  Application/       cas d'usage : un cas d'usage par classe à terme
+  Application/       cas d'usage : un dossier et une classe par cas d'usage, avec sa commande
   Infrastructure/
-    Api/             ressources API Platform (DTO), providers, processors
+    Api/
+      Resource/      ressources API Platform (DTO de sortie portant #[ApiResource])
+      Dto/           DTO d'entrée (validation) et DTO de sortie secondaires
+      Provider/      lecture : construit le DTO de sortie
+      Processor/     écriture : DTO d'entrée -> commande -> cas d'usage -> DTO de sortie
     Controller/      contrôleurs HTTP écrits à la main (seul le webhook Stripe restera)
     Doctrine/        repositories, extensions de requête API Platform
     Console/         commandes Symfony
@@ -52,10 +58,58 @@ Une couche sans contenu contient un `.gitkeep`.
 4. `Shared` ne dépend d'aucun module ; tous les modules peuvent utiliser `Shared`.
 5. Aucun type HTTP (`Request`, `Response`, exceptions `HttpKernel\Exception\*`) dans `Domain` ni `Application`. Les cas d'usage lèvent des exceptions métier, traduites en HTTP dans `Infrastructure`.
 6. Les entités gardent leurs attributs Doctrine : on ne sépare pas modèle de domaine et mapping. Conséquence assumée : `#[ORM\Entity(repositoryClass: …)]` fait pointer chaque entité vers son repository, dans `Infrastructure/Doctrine`. Cette dépendance est autorisée explicitement dans `deptrac.yaml` (`skip_violations`), uniquement pour le couple entité → son propre repository.
-7. Cible (pas encore appliquée) : aucune entité ne porte `#[ApiResource]` ; l'API expose des DTO dédiés, via des providers et processors qui appellent un cas d'usage. Seule exception : le webhook Stripe, qui reste un contrôleur.
+7. Aucune entité ne porte `#[ApiResource]` ; l'API expose des DTO dédiés, via des providers et processors qui appellent un cas d'usage. Seule exception : le webhook Stripe, qui reste un contrôleur. Appliqué dans `Identity` (#103), voir le [modèle de référence](#modèle-dapi-référence--identity) ; pas encore dans les autres modules.
 8. Les ports (interfaces dans `Domain/Port`) sont réservés aux systèmes externes : paiement, casiers, email, push.
 
 Les règles 1 à 5 sont vérifiées automatiquement par [deptrac](https://github.com/deptrac/deptrac).
+
+## Modèle d'API (référence : `Identity`)
+
+Mis en place par #103 sur le module `Identity`. Les modules suivants (#104 à #106) reprennent le même découpage.
+
+### Flux d'une requête
+
+```
+HTTP JSON
+  -> API Platform : désérialise dans le DTO d'entrée (Infrastructure/Api/Dto), le valide (422 sinon)
+  -> Processor (Infrastructure/Api/Processor)
+       DTO d'entrée -> commande (Application)            $input->toCommand()
+       appelle le cas d'usage (Application)              ($this->registerCustomer)($command)
+       exception métier -> exception HTTP                EmailAlreadyInUse -> ConflictHttpException (409)
+       entité -> DTO de sortie                           CustomerResource::fromEntity($customer)
+  -> API Platform : sérialise le DTO de sortie
+```
+
+En lecture, un provider (`Infrastructure/Api/Provider`) charge l'entité et renvoie le DTO de sortie. Il n'appelle un cas d'usage que s'il y a une règle métier à appliquer.
+
+### Où va quoi
+
+| Élément | Emplacement | Exemple | Règles |
+|---|---|---|---|
+| Ressource API | `Infrastructure/Api/Resource` | `CustomerResource` (`shortName: 'Customer'`) | Porte `#[ApiResource]` et les opérations. C'est le DTO de sortie principal, construit par `fromEntity()`. Seuls ces dossiers sont dans `api_platform.mapping.paths`. |
+| DTO d'entrée | `Infrastructure/Api/Dto` | `RegisterCustomerInput`, `UpdateCustomerProfileInput`, `AddressInput` | Propriétés publiques nullables + contraintes `Assert` : un champ manquant donne un 422 par champ, pas une erreur de désérialisation. Méthode `toCommand()` appelée sur un DTO déjà validé. Jamais d'id ou d'IRI d'une entité existante quand l'objet doit être créé (#60). |
+| DTO de sortie secondaire | `Infrastructure/Api/Dto` | `RegisteredCustomerOutput`, `AddressOutput` | Opération déclarée avec `output:`. Objets embarqués : DTO simples, sans `#[ApiResource]`. |
+| Provider | `Infrastructure/Api/Provider` | `CurrentCustomerProvider` | Ne lit jamais le JWT à la main : le client courant vient de `Security` (via `CurrentCustomer` dans `Identity`). |
+| Processor | `Infrastructure/Api/Processor` | `RegisterCustomerProcessor`, `UpdateCustomerProfileProcessor` | Pas de métier. Traduit les exceptions métier en exceptions HTTP. |
+| Cas d'usage | `Application/<CasDUsage>/` | `RegisterCustomer` + `RegisterCustomerCommand` | Une classe invocable par cas d'usage, une commande `readonly` typée strictement. Aucun type HTTP, aucune classe d'`Infrastructure`. Retourne l'entité modifiée. |
+| Exception métier | `Domain/Exception` | `EmailAlreadyInUse` | Étend `\DomainException`. Message lisible, exposé tel quel dans le `detail` de la réponse d'erreur. |
+| Interface de persistance | `Domain/Repository` | `CustomerRepositoryInterface` | Méthodes minimales nécessaires aux cas d'usage (`findOneByEmail`, `save`). Implémentée par le repository Doctrine, liée par autowiring (une seule implémentation). Les tests unitaires utilisent un faux en mémoire. |
+
+### Choix et conventions
+
+- **Interfaces de persistance dans `Domain/Repository`.** Un cas d'usage ne dépend pas d'un repository Doctrine (`Infrastructure`). Ces interfaces ne sont pas des « ports » au sens de la règle 8 (réservés aux systèmes externes) : elles décrivent l'accès aux entités du module, sans changer le modèle de persistance. `save()` fait `persist` + `flush` ; une violation d'index unique y est traduite en exception métier.
+- **Hachage de mot de passe** : le cas d'usage utilise directement `UserPasswordHasherInterface` de Symfony, qui n'est ni HTTP ni un système externe.
+- **Validation de forme dans le DTO d'entrée, règles métier dans le cas d'usage.** Format d'email, longueurs, champs requis : `Assert` sur le DTO (422 avec `violations`). Unicité de l'email : cas d'usage (exception métier, 409).
+- **Mise à jour partielle** : les champs du DTO et de la commande sont nullables ; `null` ou absent veut dire « inchangé ». Une opération `Patch` déclare `read: false` (pas de provider) et accepte `application/merge-patch+json` et `application/json` via `inputFormats`.
+- **Sortie** : `normalizationContext: ['skip_null_values' => false]` pour garder les champs `null` dans la réponse, comme le faisaient les contrôleurs.
+- **Préoccupations HTTP transverses** (limitation de débit avant la validation, par exemple) : listener `kernel.request` dans `Infrastructure`, ciblé sur le nom de route de l'opération (`RegistrationRateLimitListener`).
+- **Relations vers une entité qui n'est plus une ressource** : une ressource encore exposée en entité qui référence `Customer` masque la propriété (`#[ApiProperty(readable: false, writable: false)]`) ; une entité embarquée comme `Address` ignore ses relations inverses (`#[Ignore]`). Sinon l'entité serait sérialisée en entier (hash du mot de passe compris).
+- **Erreurs** : format standard d'API Platform (`application/problem+json`, champ `detail`, `violations` pour les 422).
+
+### Tests attendus
+
+- Un test unitaire par cas d'usage (`tests/Unit/<Module>/Application`), avec un faux repository en mémoire.
+- Des tests fonctionnels par endpoint : cas nominal, forme exacte de la réponse, erreurs de validation, exceptions métier, et accès d'un client aux données d'un autre.
 
 ## Vérification avec deptrac
 
@@ -81,22 +135,22 @@ Puis vérifier dans le diff que seules des lignes ont été retirées.
 
 ## Écarts connus
 
-La baseline contient 14 dépendances interdites au moment de #102, regroupées par cause :
+La baseline contenait 14 dépendances interdites au moment de #102. #103 en a retiré 4 (`Customer` → contrôleurs, `ReservationPostProcessor` → `CustomerRepository`). Il en reste 10, regroupées par cause :
 
 | Cause | Violations | Résorbé par |
 |---|---|---|
-| Les entités `Customer` et `Reservation` référencent des contrôleurs et processors API Platform dans leurs attributs `#[ApiResource]` | 5 | Passage aux DTO (#103 à #108) |
+| L'entité `Reservation` référence ses processors API Platform dans son attribut `#[ApiResource]` | 2 | Passage aux DTO (#104 à #108) |
 | Services `Booking/Application` qui utilisent des repositories Doctrine, `StripeClient` sans interface, ou lèvent des exceptions HTTP | 6 | Sous-tickets Booking et Payment |
-| Contrôleur de paiement et processor de réservation qui utilisent les repositories d'autres modules | 3 | Sous-tickets Booking et Payment |
+| Contrôleur de paiement qui utilise les repositories d'autres modules | 2 | Sous-tickets Booking et Payment |
 
 Le lien entité → repository (`repositoryClass`, 8 entités) n'est pas dans la baseline : c'est une exception permanente, déclarée dans `deptrac.yaml` (voir la règle 6).
 
 Autres écarts non détectables par deptrac :
 
-- Toutes les entités portent encore `#[ApiResource]` ; `api_platform.mapping.paths` pointe donc sur les dossiers `Domain/Entity`.
+- Les entités de `Catalog`, `Booking` et `Device` portent encore `#[ApiResource]` ; `api_platform.mapping.paths` pointe donc encore sur leurs dossiers `Domain/Entity`.
 - `LockerCommandResult` (port `Device`) transporte un code de statut HTTP sous forme d'entier.
 - `ApiStripePaymentController` regroupe paiement, clôture de réservation et webhook ; il a été déplacé d'un bloc dans `Payment`.
-- `ReservationPostProcessor` re-parse le JWT à la main.
+- `ApiCustomerPasswordController` (`POST /api/customers/me/password`) reste un contrôleur écrit à la main : il n'était pas dans le périmètre de #103.
 - `src/BackOffice` est autorisé à dépendre de tout, en attendant sa suppression par #109.
 
 ## Configuration liée à la structure
@@ -104,7 +158,7 @@ Autres écarts non détectables par deptrac :
 | Fichier | Rôle |
 |---|---|
 | `config/packages/doctrine.yaml` | Un mapping par module (`Identity`, `Catalog`, `Booking`, `Device`) pointant sur `src/<Module>/Domain/Entity` |
-| `config/packages/api_platform.yaml` | `mapping.paths` sur les mêmes dossiers, tant que les entités portent `#[ApiResource]` |
+| `config/packages/api_platform.yaml` | `mapping.paths` : `Infrastructure/Api/Resource` des modules migrés, `Domain/Entity` des autres tant que leurs entités portent `#[ApiResource]` |
 | `config/routes.yaml` | Un import d'attributs par dossier `Infrastructure/Controller`, plus `src/BackOffice/Controller` |
 | `config/services.yaml` | Autoconfiguration de `src/`, alias du port `LockerGatewayInterface`, tags des extensions Doctrine |
 | `config/packages/security.yaml` | Providers sur `App\Identity\Domain\Entity\User` et `Customer` |
@@ -112,6 +166,7 @@ Autres écarts non détectables par deptrac :
 ## Ajouter du code
 
 - Une nouvelle entité va dans `src/<Module>/Domain/Entity`. Si elle appartient à un module qui n'a pas encore d'entité (`Payment`, `Shared`), ajouter le mapping Doctrine correspondant.
-- Un nouveau cas d'usage va dans `src/<Module>/Application`, une classe par cas d'usage, sans type HTTP.
+- Un nouveau cas d'usage va dans `src/<Module>/Application/<CasDUsage>/`, une classe par cas d'usage avec sa commande, sans type HTTP.
+- Un nouvel endpoint suit le [modèle de référence](#modèle-dapi-référence--identity) : ressource DTO, DTO d'entrée validé, provider ou processor qui appelle le cas d'usage.
 - Un appel à un système externe passe par une interface dans `Domain/Port` et une implémentation dans `Infrastructure`.
 - Avant chaque push : `make test` et `docker compose exec apache vendor/bin/deptrac analyse`.

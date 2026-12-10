@@ -12,12 +12,6 @@ deptrac:
     App\Booking\Domain\Entity\Reservation:
       - App\Booking\Infrastructure\Api\Processor\ReservationPatchProcessor
       - App\Booking\Infrastructure\Api\Processor\ReservationPostProcessor
-    App\Booking\Infrastructure\Api\Processor\ReservationPostProcessor:
-      - App\Identity\Infrastructure\Doctrine\Repository\CustomerRepository
-    App\Identity\Domain\Entity\Customer:
-      - App\Identity\Infrastructure\Controller\ApiCustomerMeController
-      - App\Identity\Infrastructure\Controller\ApiCustomerUpdateController
-      - App\Identity\Infrastructure\Controller\ApiRegisterController
     App\Payment\Infrastructure\Controller\ApiStripePaymentController:
       - App\Booking\Infrastructure\Doctrine\Repository\ReservationRepository
       - App\Catalog\Infrastructure\Doctrine\Repository\LockerRepository
