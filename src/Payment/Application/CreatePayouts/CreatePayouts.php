@@ -57,7 +57,7 @@ final class CreatePayouts
             }
 
             $latest = $this->payouts->findLatest($company);
-            if ($latest !== null && $latest->getPeriodStart() >= $period->start) {
+            if ($latest !== null && $latest->getPeriodStart()->format('Y-m-d') >= $period->start->format('Y-m-d')) {
                 continue;
             }
 

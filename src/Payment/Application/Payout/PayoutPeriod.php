@@ -2,9 +2,12 @@
 
 namespace App\Payment\Application\Payout;
 
+use App\Shared\Domain\Time\Utc;
+
 /**
- * A calendar month in the display time zone (#98), and its bounds as
- * instants in the time zone the database stores (PHP's default, UTC).
+ * A calendar month in the display time zone (#98), and its bounds as UTC
+ * instants, the time zone of the database (#85). The bounds follow the
+ * changes of time: March in Paris runs from 02-28T23:00Z to 03-31T22:00Z.
  */
 final readonly class PayoutPeriod
 {
@@ -22,9 +25,8 @@ final readonly class PayoutPeriod
     {
         $start = new \DateTimeImmutable($anyDayOfTheMonth->setTimezone($timezone)->format('Y-m-01').' 00:00:00', $timezone);
         $end = $start->modify('first day of next month');
-        $storage = new \DateTimeZone(date_default_timezone_get());
 
-        return new self($start, $end, $start->setTimezone($storage), $end->setTimezone($storage));
+        return new self($start, $end, Utc::of($start), Utc::of($end));
     }
 
     /**
